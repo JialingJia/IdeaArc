@@ -1,0 +1,125 @@
+import React, { useCallback, useMemo } from 'react';
+import { ReactFlow, Controls, Background, useReactFlow, ReactFlowProvider } from '@xyflow/react';
+import { v4 as uuidv4 } from 'uuid';
+import '@xyflow/react/dist/style.css';
+import { useStore } from './store/useStore';
+import { IdeaNode } from './components/IdeaNode';
+import { GlobalModals } from './components/Modals';
+import { HistoryTracker } from './components/HistoryTracker';
+
+const nodeTypes = {
+    ideaNode: IdeaNode,
+};
+
+function TrackerCanvas() {
+    const { nodes, edges, onNodesChange, onEdgesChange, addNode, addHistoryLog } = useStore();
+    const { screenToFlowPosition } = useReactFlow();
+
+    const onPaneDoubleClick = useCallback(
+        (event: React.MouseEvent) => {
+            // Only trigger if double clicking on the background pane itself
+            if (!(event.target as Element).classList.contains('react-flow__pane')) {
+                return;
+            }
+
+            // Calculate position based on mouse click
+            const position = screenToFlowPosition({
+                x: event.clientX,
+                y: event.clientY,
+            });
+
+            const newNodeId = uuidv4();
+            addNode({
+                id: newNodeId,
+                type: 'ideaNode',
+                position,
+                style: { width: 250, height: 'auto' }, // Added default shorter width
+                data: {
+                    title: '',
+                    description: '',
+                    isExpanded: true,
+                    isEditing: true, // Start in editing mode
+                },
+            });
+
+            addHistoryLog({ type: 'manual', action: 'Created new idea', nodeId: newNodeId });
+        },
+        [addNode, screenToFlowPosition, addHistoryLog]
+    );
+
+    // Compute visible nodes based on isExpanded state
+    const { visibleNodes, visibleEdges } = useMemo(() => {
+        const visibleNodeIds = new Set<string>();
+
+        // Find root nodes (no incoming edges)
+        const incomingCount = new Map<string, number>();
+        nodes.forEach(n => incomingCount.set(n.id, 0));
+        edges.forEach(edge => {
+            incomingCount.set(edge.target, (incomingCount.get(edge.target) || 0) + 1);
+        });
+
+        const rootIds = nodes.filter(n => incomingCount.get(n.id) === 0).map(n => n.id);
+
+        // Map edges from source to targets
+        const childrenMap = new Map<string, string[]>();
+        edges.forEach(edge => {
+            if (!childrenMap.has(edge.source)) {
+                childrenMap.set(edge.source, []);
+            }
+            childrenMap.get(edge.source)!.push(edge.target);
+        });
+
+        // Traverse down from roots
+        const queue = [...rootIds];
+        rootIds.forEach(id => visibleNodeIds.add(id));
+
+        while (queue.length > 0) {
+            const currentId = queue.shift()!;
+            const currentNode = nodes.find(n => n.id === currentId);
+
+            // Only explore children if this node isn't explicitly collapsed
+            if (currentNode && currentNode.data.isExpanded) {
+                const children = childrenMap.get(currentId) || [];
+                children.forEach(childId => {
+                    if (!visibleNodeIds.has(childId)) {
+                        visibleNodeIds.add(childId);
+                        queue.push(childId);
+                    }
+                });
+            }
+        }
+
+        const finalVisibleNodes = nodes.filter(n => visibleNodeIds.has(n.id));
+        const finalVisibleEdges = edges.filter(e => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target));
+
+        return { visibleNodes: finalVisibleNodes, visibleEdges: finalVisibleEdges };
+    }, [nodes, edges]);
+
+    return (
+        <div style={{ width: '100vw', height: '100vh' }}>
+            <ReactFlow
+                nodes={visibleNodes}
+                edges={visibleEdges}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                nodeTypes={nodeTypes}
+                onDoubleClick={onPaneDoubleClick}
+                zoomOnDoubleClick={false}
+                fitView
+            >
+                <Background />
+                <Controls />
+                <HistoryTracker />
+            </ReactFlow>
+        </div>
+    );
+}
+
+export default function App() {
+    return (
+        <ReactFlowProvider>
+            <TrackerCanvas />
+            <GlobalModals />
+        </ReactFlowProvider>
+    );
+}

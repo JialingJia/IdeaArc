@@ -1,0 +1,65 @@
+import { create } from 'zustand';
+
+// Actions
+export type TextAction = 'distill' | 'elevate' | 'revise';
+export type NodeAction = 'reframe' | 'elaborate' | 'critique' | 'associate' | 'think-outside-the-box';
+
+export interface ChatMessage {
+    id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    timestamp: number;
+}
+
+interface UiState {
+    activeModal: {
+        type: TextAction | NodeAction | null;
+        nodeId: string | null;
+        selectedText: string | null;
+    };
+    chatHistory: ChatMessage[];
+    openModal: (type: TextAction | NodeAction, nodeId: string, selectedText?: string | null) => void;
+    closeModal: () => void;
+    addChatMessage: (role: 'user' | 'assistant', content: string, id?: string) => void;
+    updateChatMessage: (id: string, content: string) => void;
+    clearChatHistory: () => void;
+}
+
+export const useUiStore = create<UiState>((set) => ({
+    activeModal: {
+        type: null,
+        nodeId: null,
+        selectedText: null,
+    },
+    chatHistory: [],
+    openModal: (type, nodeId, selectedText = null) => {
+        set({
+            activeModal: { type, nodeId, selectedText },
+            chatHistory: [] // Clear chat when opening a new modal
+        });
+    },
+    closeModal: () => {
+        set({
+            activeModal: { type: null, nodeId: null, selectedText: null },
+            chatHistory: [] // Clear chat when closing
+        });
+    },
+    addChatMessage: (role, content, id) => {
+        set((state) => ({
+            chatHistory: [
+                ...state.chatHistory,
+                { id: id || crypto.randomUUID(), role, content, timestamp: Date.now() }
+            ]
+        }));
+    },
+    updateChatMessage: (id, content) => {
+        set((state) => ({
+            chatHistory: state.chatHistory.map(msg =>
+                msg.id === id ? { ...msg, content } : msg
+            )
+        }));
+    },
+    clearChatHistory: () => {
+        set({ chatHistory: [] });
+    }
+}));

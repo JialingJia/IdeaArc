@@ -1,0 +1,290 @@
+import React, { useEffect, useState, useMemo } from 'react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import { MathExtension } from '@aarkue/tiptap-math-extension';
+import { useStore } from '../store/useStore';
+import { Handle, Position, NodeToolbar, NodeResizer } from '@xyflow/react';
+import { IdeaNodeType } from '../types';
+import { useUiStore } from '../store/useUiStore';
+import {
+    Wand2, ArrowUpCircle, Edit3,
+    GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb, RefreshCw
+} from 'lucide-react';
+
+export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeType['data'], selected?: boolean }) {
+    const nodes = useStore(state => state.nodes);
+    const updateNodeData = useStore(state => state.updateNodeData);
+    const toggleNodeExpansion = useStore(state => state.toggleNodeExpansion);
+    const edges = useStore(state => state.edges);
+    const openModal = useUiStore(state => state.openModal);
+
+    const [localSelectedText, setLocalSelectedText] = useState('');
+    const [isRefreshing, setIsRefreshing] = useState(false);
+
+    const handleRefreshCritique = async (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!data.critiquePayload) return;
+
+        const sourceNode = nodes.find(n => n.id === data.critiquePayload?.sourceNodeId);
+        if (!sourceNode) {
+            alert("Original idea node not found.");
+            return;
+        }
+
+        setIsRefreshing(true);
+        try {
+            const res = await fetch('http://localhost:5001/api/agent', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    operation: 'critique',
+                    nodeContent: { title: sourceNode.data.title, description: sourceNode.data.description },
+                    userInput: data.critiquePayload.criteria
+                })
+            });
+            const resData = await res.json();
+            const output = resData.payload?.output;
+
+            if (Array.isArray(output)) {
+                const outHtml = `<h1>Critique Summary</h1>` + output.map((c: any, idx: number) => {
+                    const critDef = data.critiquePayload?.criteria.find((cl: any) => cl.name === c.criterion) || data.critiquePayload?.criteria[idx];
+                    const descHtml = critDef?.description ? `<p><em>${critDef.description}</em></p>` : '';
+                    return `<h3>${c.criterion || 'Criterion'}</h3>${descHtml}<p>${c.critique}</p>`;
+                }).join('');
+                editor?.commands.setContent(outHtml);
+            }
+        } catch (error) {
+            console.error("Failed to refresh critique", error);
+        } finally {
+            setIsRefreshing(false);
+        }
+    };
+
+    // Initial content setup for Tiptap
+    const initialContent = useMemo(() => {
+        let content = '';
+        if (data.title) {
+            content += `<h1>${data.title}</h1>`;
+        }
+        if (data.description) {
+            // Use description as-is: AI nodes store HTML, manual nodes start empty
+            content += data.description;
+        }
+        return content;
+    }, []); // Only run once on mount
+
+    const editor = useEditor({
+        extensions: [
+            StarterKit.configure({
+                heading: {
+                    levels: [1, 2, 3]
+                }
+            }),
+            MathExtension.configure({
+                evaluation: false,
+            }),
+        ],
+        content: initialContent,
+        onUpdate: ({ editor }) => {
+            const json = editor.getJSON();
+
+            // Extract title (first paragraph or heading) and description (everything else)
+            let newTitle = '';
+            let newDesc = '';
+
+            if (json.content && json.content.length > 0) {
+                // First element is title
+                const firstChild = json.content[0];
+                if (firstChild.content && firstChild.content.length > 0) {
+                    newTitle = firstChild.content.map((c: any) => c.text || '').join('');
+                }
+
+                // Rest is description (render as plain text with newlines for now, or keep HTML if preferred)
+                if (json.content.length > 1) {
+                    const descBlocks = json.content.slice(1);
+                    newDesc = descBlocks.map((block: any) => {
+                        if (!block.content) return '';
+                        return block.content.map((c: any) => c.text || '').join('');
+                    }).filter(Boolean).join('\n\n');
+                }
+            }
+
+            updateNodeData(id, { title: newTitle, description: newDesc });
+        },
+        onSelectionUpdate: ({ editor }) => {
+            const text = editor.state.doc.textBetween(
+                editor.state.selection.from,
+                editor.state.selection.to,
+                ' '
+            );
+            setLocalSelectedText(text);
+        }
+    });
+
+    useEffect(() => {
+        if (data.isEditing && editor) {
+            // Give the editor a tiny delay to ensure it's fully mounted in the DOM
+            // before attempting to set content and focus.
+            setTimeout(() => {
+                if (data.title === '' && data.description === '') {
+                    // Insert a default heading if it's completely empty and focus at the end
+                    editor.chain().setContent('<h1></h1>').focus('end').run();
+                } else {
+                    editor.commands.focus('end');
+                }
+                updateNodeData(id, { isEditing: false });
+            }, 50);
+        }
+    }, [data.isEditing, editor, id, updateNodeData]);
+
+
+    useEffect(() => {
+        const handleAppend = (e: Event) => {
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string }>;
+            if (customEvent.detail.nodeId === id && editor) {
+                editor.commands.insertContentAt(editor.state.doc.content.size - 1, customEvent.detail.content);
+                updateNodeData(id, { description: editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n\n') });
+            }
+        };
+
+        const handleReplace = (e: Event) => {
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string }>;
+            if (customEvent.detail.nodeId === id && editor) {
+                // Replace the last known selection
+                editor.chain()
+                    .focus()
+                    .insertContentAt(
+                        { from: editor.state.selection.from, to: editor.state.selection.to },
+                        customEvent.detail.content
+                    )
+                    .run();
+                updateNodeData(id, { description: editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n\n') });
+            }
+        };
+
+        window.addEventListener('editor:append', handleAppend);
+        window.addEventListener('editor:replace', handleReplace);
+        return () => {
+            window.removeEventListener('editor:append', handleAppend);
+            window.removeEventListener('editor:replace', handleReplace);
+        };
+    }, [editor, id, updateNodeData]);
+
+    const onDotClick = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (data.scaffoldType === 'critique') return; // Cannot expand/collapse a leaf critique node
+        toggleNodeExpansion(id);
+    };
+
+    const hasDescription = editor ? editor.getText().length > 0 : false;
+    const hasTextSelected = Boolean(localSelectedText && localSelectedText.trim() !== '');
+
+    const descendantsCount = useMemo(() => {
+        if (data.isExpanded) return 0; // Don't compute/show if expanded
+
+        let count = 0;
+        const queue = [id];
+        const visited = new Set<string>([id]);
+
+        const childrenMap = new Map<string, string[]>();
+        edges.forEach(edge => {
+            if (!childrenMap.has(edge.source)) childrenMap.set(edge.source, []);
+            childrenMap.get(edge.source)!.push(edge.target);
+        });
+
+        while (queue.length > 0) {
+            const currentId = queue.shift()!;
+            const children = childrenMap.get(currentId) || [];
+            children.forEach(childId => {
+                if (!visited.has(childId)) {
+                    visited.add(childId);
+                    queue.push(childId);
+                    count++;
+                }
+            });
+        }
+        return count;
+    }, [data.isExpanded, id, edges]);
+
+    return (
+        <div
+            className={`idea-node tp-node ${selected ? 'selected' : ''}`}
+            style={{ backgroundColor: data.backgroundColor }}
+        >
+            <NodeResizer
+                isVisible={selected}
+                minWidth={200}
+                minHeight={80}
+            />
+
+            {data.scaffoldType && (
+                <div className={`scaffold-badge type-${data.scaffoldType}`}>
+                    <Wand2 size={12} />
+                    <span>{data.scaffoldType.replace(/-/g, ' ')}</span>
+                </div>
+            )}
+
+            {data.scaffoldType !== 'critique' && (
+                <NodeToolbar
+                    isVisible={selected || hasTextSelected}
+                    position={Position.Top}
+                    className="custom-node-toolbar"
+                >
+                    <div className="toolbar-container">
+                        {hasTextSelected ? (
+                            <div className="toolbar-group text-toolbar">
+                                <span className="toolbar-label">Text:</span>
+                                <button onClick={() => openModal('distill', id, localSelectedText)} title="Distill"><Wand2 size={14} /> Distill</button>
+                                <button onClick={() => openModal('elevate', id, localSelectedText)} title="Elevate"><ArrowUpCircle size={14} /> Elevate</button>
+                                <button onClick={() => openModal('revise', id, localSelectedText)} title="Revise"><Edit3 size={14} /> Revise</button>
+                            </div>
+                        ) : (
+                            <div className="toolbar-group node-toolbar-inner">
+                                <span className="toolbar-label">Idea:</span>
+                                <button onClick={() => openModal('reframe', id)} title="Reframe"><GitMerge size={14} /> Reframe</button>
+                                <button onClick={() => openModal('elaborate', id)} title="Elaborate"><PlusCircle size={14} /> Elaborate</button>
+                                <button disabled={!hasDescription} onClick={() => openModal('critique', id)} title="Critique (requires description)"><CheckSquare size={14} /> Critique</button>
+                                <button disabled={!hasDescription} onClick={() => openModal('associate', id)} title="Associate (requires description)"><LinkIcon size={14} /> Associate</button>
+                                <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', id)} title="Think Outside the Box (requires description)"><Lightbulb size={14} /> Outside Box</button>
+                            </div>
+                        )}
+                    </div>
+                </NodeToolbar>
+            )}
+
+            <Handle type="target" position={Position.Top} className="handle-target" />
+
+            <div className="node-content tiptap-container nodrag">
+                <EditorContent editor={editor} />
+                {!editor?.getText() && !editor?.isFocused && (
+                    <div className="tiptap-placeholder" onClick={() => editor?.chain().focus().run()}>Start typing...</div>
+                )}
+            </div>
+
+            <div className={`node-footer ${data.scaffoldType === 'critique' ? 'critique-footer' : ''}`} onClick={onDotClick} title="Minimize/Expand iterations">
+                {data.scaffoldType === 'critique' && data.critiquePayload && (
+                    <button
+                        className="critique-refresh-btn"
+                        onClick={handleRefreshCritique}
+                        disabled={isRefreshing}
+                        title="Refresh Critique from Source"
+                    >
+                        <RefreshCw size={12} className={isRefreshing ? 'spin' : ''} />
+                        {isRefreshing ? 'Refreshing...' : 'Refresh'}
+                    </button>
+                )}
+                {data.scaffoldType !== 'critique' && (
+                    <div className="footer-right">
+                        {descendantsCount > 0 ? (
+                            <div className="minimized-indicator">{descendantsCount}</div>
+                        ) : (
+                            <div className={`expansion-dot ${data.isExpanded ? 'expanded' : 'collapsed'}`} />
+                        )}
+                    </div>
+                )}
+            </div>
+
+            <Handle type="source" position={Position.Bottom} className="handle-source" />
+        </div>
+    );
+}

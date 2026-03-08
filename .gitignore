@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+dist/
+
+# Python virtual environment & cache
+backend/venv/
+backend/__pycache__/
+backend/*.pyc
+backend/*.pyo
+**/__pycache__/
+*.py[cod]
+
+# Environment variables (never commit secrets!)
+.env
+backend/.env
+*.env
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# Editor
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Build output
+dist/
+build/
