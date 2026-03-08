@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/historytracker.tsx","./src/components/ideanode.tsx","./src/components/modals.tsx","./src/store/usestore.ts","./src/store/useuistore.ts"],"version":"5.9.3"}
