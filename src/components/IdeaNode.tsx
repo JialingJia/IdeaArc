@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import Link from '@tiptap/extension-link';
+import { v4 as uuidv4 } from 'uuid';
 import { MathExtension } from '@aarkue/tiptap-math-extension';
 import { useStore } from '../store/useStore';
 import { Handle, Position, NodeToolbar, NodeResizer } from '@xyflow/react';
@@ -10,6 +12,7 @@ import {
     Wand2, ArrowUpCircle, Edit3,
     GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb, RefreshCw
 } from 'lucide-react';
+import { buildRefsHtml } from '../utils';
 
 export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeType['data'], selected?: boolean }) {
     const nodes = useStore(state => state.nodes);
@@ -17,6 +20,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
     const toggleNodeExpansion = useStore(state => state.toggleNodeExpansion);
     const edges = useStore(state => state.edges);
     const openModal = useUiStore(state => state.openModal);
+    const setGraphDelta = useUiStore(state => state.setGraphDelta);
 
     const [localSelectedText, setLocalSelectedText] = useState('');
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -39,18 +43,21 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                 body: JSON.stringify({
                     operation: 'critique',
                     nodeContent: { title: sourceNode.data.title, description: sourceNode.data.description },
-                    userInput: data.critiquePayload.criteria
+                    userInput: data.critiquePayload.criteria,
+                    context: { nodeId: sourceNode.id }
                 })
             });
             const resData = await res.json();
             const output = resData.payload?.output;
+            const references: string = resData.payload?.refs || '';
 
             if (Array.isArray(output)) {
-                const outHtml = `<h1>Critique Summary</h1>` + output.map((c: any, idx: number) => {
+                let outHtml = `<h1>Critique Summary</h1>` + output.map((c: any, idx: number) => {
                     const critDef = data.critiquePayload?.criteria.find((cl: any) => cl.name === c.criterion) || data.critiquePayload?.criteria[idx];
                     const descHtml = critDef?.description ? `<p><em>${critDef.description}</em></p>` : '';
                     return `<h3>${c.criterion || 'Criterion'}</h3>${descHtml}<p>${c.critique}</p>`;
                 }).join('');
+                outHtml += buildRefsHtml(references);
                 editor?.commands.setContent(outHtml);
             }
         } catch (error) {
@@ -83,31 +90,27 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             MathExtension.configure({
                 evaluation: false,
             }),
+            Link.configure({
+                openOnClick: true,
+                autolink: true,
+                HTMLAttributes: {
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                },
+            }),
         ],
         content: initialContent,
         onUpdate: ({ editor }) => {
-            const json = editor.getJSON();
+            const html = editor.getHTML();
 
-            // Extract title (first paragraph or heading) and description (everything else)
-            let newTitle = '';
-            let newDesc = '';
-
-            if (json.content && json.content.length > 0) {
-                // First element is title
-                const firstChild = json.content[0];
-                if (firstChild.content && firstChild.content.length > 0) {
-                    newTitle = firstChild.content.map((c: any) => c.text || '').join('');
-                }
-
-                // Rest is description (render as plain text with newlines for now, or keep HTML if preferred)
-                if (json.content.length > 1) {
-                    const descBlocks = json.content.slice(1);
-                    newDesc = descBlocks.map((block: any) => {
-                        if (!block.content) return '';
-                        return block.content.map((c: any) => c.text || '').join('');
-                    }).filter(Boolean).join('\n\n');
-                }
-            }
+            // Split the first heading (title) from the rest (description HTML).
+            // This preserves ALL HTML content including refs-block, so it is never
+            // stripped when the user edits the node.
+            const titleMatch = html.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
+            const newTitle = titleMatch
+                ? titleMatch[1].replace(/<[^>]*>/g, '')  // plain text for the title
+                : '';
+            const newDesc = titleMatch ? html.slice(titleMatch[0].length) : html;
 
             updateNodeData(id, { title: newTitle, description: newDesc });
         },
@@ -172,8 +175,93 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
 
     const onDotClick = (e: React.MouseEvent) => {
         e.stopPropagation();
-        if (data.scaffoldType === 'critique') return; // Cannot expand/collapse a leaf critique node
         toggleNodeExpansion(id);
+    };
+
+    const handleReviseFromCritique = async (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (data.scaffoldType !== 'critique') return;
+
+        // Use critiquePayload.sourceNodeId (most reliable), fall back to edge traversal
+        let parentId: string | undefined = data.critiquePayload?.sourceNodeId;
+        if (!parentId) {
+            const incomingEdge = edges.find(edge => edge.target === id);
+            parentId = incomingEdge?.source;
+        }
+        if (!parentId) {
+            alert("Parent idea node not found.");
+            return;
+        }
+
+        const parentNode = nodes.find(n => n.id === parentId);
+        if (!parentNode) {
+            alert("Parent idea content not found.");
+            return;
+        }
+
+        setIsRefreshing(true);
+        try {
+            const res = await fetch('http://localhost:5001/api/agent', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    operation: 'critique-revise',
+                    nodeContent: { title: data.title, description: data.description },
+                    userInput: {},
+                    context: {
+                        nodeId: id,
+                        parentId: parentId,
+                        parentContent: { title: parentNode.data.title, description: parentNode.data.description }
+                    }
+                })
+            });
+            const resData = await res.json();
+            if (resData.graphDelta) setGraphDelta(resData.graphDelta);
+            console.log('[critique-revise] backend response:', resData);
+
+            const output = resData.payload?.output;
+            if (!output) {
+                console.error('[critique-revise] No output in response:', resData);
+                alert("Revision failed: no output from AI. Check console for details.");
+                return;
+            }
+
+            const { title, description } = output;
+            const refs = resData.payload.refs || '';
+            const newNodeId = uuidv4();
+
+            const critiqueNode = nodes.find(n => n.id === id);
+            const newNode = {
+                id: newNodeId,
+                type: 'ideaNode',
+                position: {
+                    x: (critiqueNode?.position.x ?? parentNode.position.x) + 300,
+                    y: (critiqueNode?.position.y ?? parentNode.position.y) + 300
+                },
+                data: {
+                    title,
+                    description: description + buildRefsHtml(refs),
+                    isExpanded: true,
+                    isEditing: false,
+                    scaffoldType: 'iteration'
+                },
+                width: 450,
+                height: 600
+            };
+
+            useStore.getState().addNode(newNode as any);
+            useStore.getState().addEdge({
+                id: uuidv4(),
+                source: id, // Link to the critique node directly
+                target: newNodeId,
+                label: 'revision'
+            });
+        } catch (error) {
+            console.error("Failed to revise from critique", error);
+            alert("Revision failed: " + error);
+        } finally {
+            setIsRefreshing(false);
+        }
     };
 
     const hasDescription = editor ? editor.getText().length > 0 : false;
@@ -224,33 +312,42 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                 </div>
             )}
 
-            {data.scaffoldType !== 'critique' && (
-                <NodeToolbar
-                    isVisible={selected || hasTextSelected}
-                    position={Position.Top}
-                    className="custom-node-toolbar"
-                >
-                    <div className="toolbar-container">
-                        {hasTextSelected ? (
-                            <div className="toolbar-group text-toolbar">
-                                <span className="toolbar-label">Text:</span>
-                                <button onClick={() => openModal('distill', id, localSelectedText)} title="Distill"><Wand2 size={14} /> Distill</button>
-                                <button onClick={() => openModal('elevate', id, localSelectedText)} title="Elevate"><ArrowUpCircle size={14} /> Elevate</button>
-                                <button onClick={() => openModal('revise', id, localSelectedText)} title="Revise"><Edit3 size={14} /> Revise</button>
-                            </div>
-                        ) : (
-                            <div className="toolbar-group node-toolbar-inner">
-                                <span className="toolbar-label">Idea:</span>
-                                <button onClick={() => openModal('reframe', id)} title="Reframe"><GitMerge size={14} /> Reframe</button>
-                                <button onClick={() => openModal('elaborate', id)} title="Elaborate"><PlusCircle size={14} /> Elaborate</button>
-                                <button disabled={!hasDescription} onClick={() => openModal('critique', id)} title="Critique (requires description)"><CheckSquare size={14} /> Critique</button>
-                                <button disabled={!hasDescription} onClick={() => openModal('associate', id)} title="Associate (requires description)"><LinkIcon size={14} /> Associate</button>
-                                <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', id)} title="Think Outside the Box (requires description)"><Lightbulb size={14} /> Outside Box</button>
-                            </div>
-                        )}
-                    </div>
-                </NodeToolbar>
-            )}
+            <NodeToolbar
+                isVisible={selected || (hasTextSelected && data.scaffoldType !== 'critique')}
+                position={Position.Top}
+                className="custom-node-toolbar"
+            >
+                <div className="toolbar-container">
+                    {data.scaffoldType === 'critique' ? (
+                        <div className="toolbar-group critique-toolbar">
+                            <button onClick={handleReviseFromCritique} disabled={isRefreshing}>
+                                <RefreshCw size={14} className={isRefreshing ? 'spin' : ''} />
+                                {isRefreshing ? 'Revising...' : 'Apply Critique & Revise'}
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            {hasTextSelected ? (
+                                <div className="toolbar-group text-toolbar">
+                                    <span className="toolbar-label">Text:</span>
+                                    <button onClick={() => openModal('distill', id, localSelectedText)} title="Distill"><Wand2 size={14} /> Distill</button>
+                                    <button onClick={() => openModal('elevate', id, localSelectedText)} title="Elevate"><ArrowUpCircle size={14} /> Elevate</button>
+                                    <button onClick={() => openModal('revise', id, localSelectedText)} title="Revise"><Edit3 size={14} /> Revise</button>
+                                </div>
+                            ) : (
+                                <div className="toolbar-group node-toolbar-inner">
+                                    <span className="toolbar-label">Idea:</span>
+                                    <button onClick={() => openModal('reframe', id)} title="Reframe"><GitMerge size={14} /> Reframe</button>
+                                    <button onClick={() => openModal('elaborate', id)} title="Elaborate"><PlusCircle size={14} /> Elaborate</button>
+                                    <button disabled={!hasDescription} onClick={() => openModal('critique', id)} title="Critique (requires description)"><CheckSquare size={14} /> Critique</button>
+                                    <button disabled={!hasDescription} onClick={() => openModal('associate', id)} title="Associate (requires description)"><LinkIcon size={14} /> Associate</button>
+                                    <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', id)} title="Think Outside the Box (requires description)"><Lightbulb size={14} /> Outside Box</button>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
+            </NodeToolbar>
 
             <Handle type="target" position={Position.Top} className="handle-target" />
 
@@ -262,26 +359,26 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             </div>
 
             <div className={`node-footer ${data.scaffoldType === 'critique' ? 'critique-footer' : ''}`} onClick={onDotClick} title="Minimize/Expand iterations">
-                {data.scaffoldType === 'critique' && data.critiquePayload && (
-                    <button
-                        className="critique-refresh-btn"
-                        onClick={handleRefreshCritique}
-                        disabled={isRefreshing}
-                        title="Refresh Critique from Source"
-                    >
-                        <RefreshCw size={12} className={isRefreshing ? 'spin' : ''} />
-                        {isRefreshing ? 'Refreshing...' : 'Refresh'}
-                    </button>
-                )}
-                {data.scaffoldType !== 'critique' && (
-                    <div className="footer-right">
-                        {descendantsCount > 0 ? (
-                            <div className="minimized-indicator">{descendantsCount}</div>
-                        ) : (
-                            <div className={`expansion-dot ${data.isExpanded ? 'expanded' : 'collapsed'}`} />
-                        )}
-                    </div>
-                )}
+                <div className="footer-left">
+                    {data.scaffoldType === 'critique' && data.critiquePayload && (
+                        <button
+                            className="critique-refresh-btn"
+                            onClick={handleRefreshCritique}
+                            disabled={isRefreshing}
+                            title="Refresh Critique from Source"
+                        >
+                            <RefreshCw size={12} className={isRefreshing ? 'spin' : ''} />
+                            {isRefreshing ? 'Refreshing...' : 'Refresh'}
+                        </button>
+                    )}
+                </div>
+                <div className="footer-right">
+                    {descendantsCount > 0 ? (
+                        <div className="minimized-indicator">{descendantsCount}</div>
+                    ) : (
+                        <div className={`expansion-dot ${data.isExpanded ? 'expanded' : 'collapsed'}`} />
+                    )}
+                </div>
             </div>
 
             <Handle type="source" position={Position.Bottom} className="handle-source" />

@@ -23,6 +23,8 @@ interface UiState {
     addChatMessage: (role: 'user' | 'assistant', content: string, id?: string) => void;
     updateChatMessage: (id: string, content: string) => void;
     clearChatHistory: () => void;
+    graphDelta: import('../types').GraphDelta | null;
+    setGraphDelta: (delta: import('../types').GraphDelta | null) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -61,5 +63,7 @@ export const useUiStore = create<UiState>((set) => ({
     },
     clearChatHistory: () => {
         set({ chatHistory: [] });
-    }
+    },
+    graphDelta: null,
+    setGraphDelta: (delta) => set({ graphDelta: delta })
 }));

@@ -6,10 +6,37 @@ import { useStore } from './store/useStore';
 import { IdeaNode } from './components/IdeaNode';
 import { GlobalModals } from './components/Modals';
 import { HistoryTracker } from './components/HistoryTracker';
+import { useUiStore } from './store/useUiStore';
 
 const nodeTypes = {
     ideaNode: IdeaNode,
 };
+
+// Global helper to show short-lived graphDelta notification
+function GlobalGraphDeltaToast() {
+    const graphDelta = useUiStore(state => state.graphDelta);
+    const setGraphDelta = useUiStore(state => state.setGraphDelta);
+
+    React.useEffect(() => {
+        if (!graphDelta) return;
+        const t = setTimeout(() => setGraphDelta(null), 4000);
+        return () => clearTimeout(t);
+    }, [graphDelta, setGraphDelta]);
+
+    if (!graphDelta) return null;
+
+    const parts: string[] = [];
+    if (graphDelta.addedPapers > 0) parts.push(`${graphDelta.addedPapers} paper${graphDelta.addedPapers > 1 ? 's' : ''}`);
+    if (graphDelta.addedConcepts > 0) parts.push(`${graphDelta.addedConcepts} concept${graphDelta.addedConcepts > 1 ? 's' : ''}`);
+
+    if (parts.length === 0) return null;
+
+    return (
+        <div className="graph-delta-toast">
+            📚 {parts.join(' · ')} added to knowledge base
+        </div>
+    );
+}
 
 function TrackerCanvas() {
     const { nodes, edges, onNodesChange, onEdgesChange, addNode, addHistoryLog } = useStore();
@@ -120,6 +147,7 @@ export default function App() {
         <ReactFlowProvider>
             <TrackerCanvas />
             <GlobalModals />
+            <GlobalGraphDeltaToast />
         </ReactFlowProvider>
     );
 }

@@ -332,3 +332,9 @@ Because the Knowledge Graph accumulates across all operations:
 ---
 
 *This unified architecture transforms IdeaTracker from a collection of isolated AI tools into a cumulative knowledge system that grows smarter with every interaction.*
+
+
+
+## todo
+- let users leave memo
+- document uesr actions, including editing and revert...

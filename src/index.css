@@ -111,7 +111,7 @@ body {
 
 .scaffold-badge {
     position: absolute;
-    top: -16px;
+    top: -20px;
     left: 8px;
     padding: 2px 6px;
     border-radius: 4px;
@@ -158,6 +158,39 @@ body {
     color: #ec4899;
     /* Pink */
 }
+
+/* -----------------------------------------------------------------------
+   References block — appended to AI-generated nodes
+----------------------------------------------------------------------- */
+.tiptap .refs-block {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.tiptap .refs-heading {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: #94a3b8;
+    margin: 0 0 8px 0;
+}
+
+.tiptap .refs-list {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tiptap .refs-list li {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.5;
+}
+
 
 .idea-node.tp-node .node-footer {
     opacity: 0;
@@ -319,6 +352,7 @@ body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    position: relative;
     animation: slideInRight 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -433,6 +467,20 @@ body {
 
 .btn-primary:hover {
     background: #2563eb;
+}
+
+/* Inline spinner inside loading buttons */
+.btn-spinner {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: spinnerTurn 0.65s linear infinite;
+    margin-right: 6px;
+    vertical-align: middle;
+    flex-shrink: 0;
 }
 
 /* AI Suggestion Tabs */
@@ -891,5 +939,144 @@ body {
     to {
         opacity: 1;
         transform: translateX(-50%) translateY(0);
+    }
+}
+
+/* -----------------------------------------------------------------------
+   Elaborate — selected article chips
+----------------------------------------------------------------------- */
+.selected-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--primary-color);
+    background: rgba(59, 130, 246, 0.08);
+    border: 1px solid rgba(59, 130, 246, 0.25);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    user-select: none;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.selected-chip:hover {
+    background: rgba(59, 130, 246, 0.16);
+    border-color: var(--primary-color);
+}
+
+/* -----------------------------------------------------------------------
+   Modal animated loading overlay
+----------------------------------------------------------------------- */
+.modal-loading-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 500;
+    animation: overlayFadeIn 0.2s ease;
+}
+
+@keyframes overlayFadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.modal-loading-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+}
+
+.loading-spinner {
+    width: 42px;
+    height: 42px;
+    border: 3px solid rgba(59, 130, 246, 0.15);
+    border-top-color: var(--primary-color);
+    border-radius: 50%;
+    animation: spinnerTurn 0.7s linear infinite;
+}
+
+@keyframes spinnerTurn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.loading-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+    letter-spacing: 0.3px;
+    animation: labelPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes labelPulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.4;
+    }
+}
+
+/* -----------------------------------------------------------------------
+   Typing Indicator for Dialogue
+----------------------------------------------------------------------- */
+.typing-indicator {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 16px !important;
+    min-height: 44px;
+    min-width: 50px;
+    box-sizing: border-box;
+}
+
+.typing-dot {
+    width: 6px;
+    height: 6px;
+    background: #94a3b8;
+    border-radius: 50%;
+    animation: typingBounce 1.4s infinite ease-in-out both;
+}
+
+.typing-dot:nth-child(1) {
+    animation-delay: -0.32s;
+}
+
+.typing-dot:nth-child(2) {
+    animation-delay: -0.16s;
+}
+
+@keyframes typingBounce {
+
+    0%,
+    80%,
+    100% {
+        transform: scale(0);
+        opacity: 0.3;
+    }
+
+    40% {
+        transform: scale(1.0);
+        opacity: 1;
     }
 }

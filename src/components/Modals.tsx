@@ -1,27 +1,16 @@
 import { useState, useRef, useEffect } from 'react';
 import { useUiStore } from '../store/useUiStore';
-import { X, Send, Plus } from 'lucide-react';
+import { X, Send, Plus, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import { useStore } from '../store/useStore';
-import { GraphDelta } from '../types';
+import { buildRefsHtml } from '../utils';
 
 const API = 'http://localhost:5001';
 
-// ---------------------------------------------------------------------------
+
 // Small helper: show a short-lived graphDelta notification
 // ---------------------------------------------------------------------------
-function GraphDeltaToast({ delta }: { delta: GraphDelta }) {
-    const parts: string[] = [];
-    if (delta.addedPapers > 0) parts.push(`${delta.addedPapers} paper${delta.addedPapers > 1 ? 's' : ''}`);
-    if (delta.addedConcepts > 0) parts.push(`${delta.addedConcepts} concept${delta.addedConcepts > 1 ? 's' : ''}`);
-    if (parts.length === 0) return null;
-    return (
-        <div className="graph-delta-toast">
-            📚 {parts.join(' · ')} added to knowledge base
-        </div>
-    );
-}
 
 export function GlobalModals() {
     const { activeModal, closeModal, chatHistory, addChatMessage } = useUiStore();
@@ -35,13 +24,19 @@ export function GlobalModals() {
     const [userInput, setUserInput] = useState('');
     const [motivation, setMotivation] = useState(''); // For Elaborate, 2nd friction field
     const [seedInput, setSeedInput] = useState('');   // For Associate / TOTB pre-chat friction
-    const [criteriaList, setCriteriaList] = useState<{ name: string, description: string }[]>([{ name: '', description: '' }]);
+    const [criteriaList, setCriteriaList] = useState<{ name: string, description: string }[]>([
+        { name: 'Novelty', description: 'Does this idea offer a new perspective or solve a problem in a unique way?' },
+        { name: 'Feasibility', description: 'Can this idea be implemented given current technology and resources?' },
+        { name: 'Impact', description: 'How significant would the contribution of this idea be to its field?' }
+    ]);
     const [chatInput, setChatInput] = useState('');
     const [searchResults, setSearchResults] = useState<any[]>([]);
     const [searchOffset, setSearchOffset] = useState(0);
     const [isFetchingMore, setIsFetchingMore] = useState(false);
     const [selectedArticles, setSelectedArticles] = useState<string[]>([]);
-    const [graphDelta, setGraphDelta] = useState<GraphDelta | null>(null);
+    const [selectedArticleObjs, setSelectedArticleObjs] = useState<any[]>([]); // full objects for persistent chips
+    const [isSelectedExpanded, setIsSelectedExpanded] = useState(true);
+    const setGraphDelta = useUiStore(state => state.setGraphDelta);
     const [chatStarted, setChatStarted] = useState(false); // whether seed step passed
     const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -57,21 +52,16 @@ export function GlobalModals() {
             setUserInput(node.data.title || '');
             setSearchResults([]);
             setSelectedArticles([]);
+            setSelectedArticleObjs([]);
             setSearchOffset(0);
             setMotivation('');
+            setIsSelectedExpanded(true);
         }
         if (modalType === 'associate' || modalType === 'think-outside-the-box') {
             setChatStarted(false);
             setSeedInput('');
         }
     }, [modalType]);
-
-    // Auto-dismiss graph delta toast
-    useEffect(() => {
-        if (!graphDelta) return;
-        const t = setTimeout(() => setGraphDelta(null), 4000);
-        return () => clearTimeout(t);
-    }, [graphDelta]);
 
     if (!modalType) return null;
     const node = nodes.find(n => n.id === activeModal.nodeId);
@@ -84,15 +74,21 @@ export function GlobalModals() {
         setUserInput('');
         setMotivation('');
         setSeedInput('');
-        setCriteriaList([{ name: '', description: '' }]);
+        setCriteriaList([
+            { name: 'Novelty', description: 'Does this idea offer a new perspective or solve a problem in a unique way?' },
+            { name: 'Feasibility', description: 'Can this idea be implemented given current technology and resources?' },
+            { name: 'Impact', description: 'How significant would the contribution of this idea be to its field?' }
+        ]);
         setChatInput('');
         setSearchResults([]);
         setSearchOffset(0);
         setIsFetchingMore(false);
         setSelectedArticles([]);
+        setSelectedArticleObjs([]);
         setGenResponse(null);
         setSelectedOptionIndex(0);
         setChatStarted(false);
+        setIsSelectedExpanded(true);
         closeModal();
     };
 
@@ -167,7 +163,12 @@ export function GlobalModals() {
                     ...(extraData || {})
                 }
             });
-            addEdge({ id: `edge-${node.id}-${newNodeId}`, source: node.id, target: newNodeId });
+            addEdge({
+                id: `edge-${node.id}-${newNodeId}`,
+                source: node.id,
+                target: newNodeId,
+                label: modalType // Add descriptive label for all core scaffolding functions
+            });
             updateNodeData(node.id, { isExpanded: true });
             addHistoryLog({ type: 'ai', action: `Generated ${modalType} node`, nodeId: newNodeId });
         }
@@ -234,7 +235,8 @@ export function GlobalModals() {
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
                 const title = output?.title || 'Elaborated Idea';
-                const outHtml = `<p>${output?.description || ''}</p>`;
+                const refsHtml = buildRefsHtml(data.payload?.refs || '');
+                const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
                 const extraData: any = { title };
                 if (output?.abstractsContext) extraData.abstractsContext = output.abstractsContext;
                 applyContent(outHtml, extraData);
@@ -257,7 +259,7 @@ export function GlobalModals() {
                 const data = await res.json();
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
-                const references: string = data.payload?.references || '';
+                const references: string = data.payload?.refs || '';
                 let outHtml = `<h1>Critique Summary</h1>`;
                 if (Array.isArray(output)) {
                     outHtml += output.map((c: any, index: number) => {
@@ -268,7 +270,7 @@ export function GlobalModals() {
                 } else {
                     outHtml += `<p>${output?.description || JSON.stringify(output)}</p>`;
                 }
-                if (references) outHtml += `<p><strong>References:</strong><br/>${references.replace(/\n/g, '<br/>')}</p>`;
+                outHtml += buildRefsHtml(references);
                 const extraData = { critiquePayload: { sourceNodeId: node.id, criteria: criteriaList } };
                 applyContent(outHtml, extraData);
                 setIsLoading(false);
@@ -309,7 +311,8 @@ export function GlobalModals() {
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
                 const title = output?.title || 'Reframed Idea';
-                const outHtml = `<p>${output?.description || ''}</p>`;
+                const refsHtml = buildRefsHtml(data.payload?.refs || '');
+                const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
                 applyContent(outHtml, { title });
             } catch (error) {
                 console.error(error);
@@ -359,6 +362,7 @@ export function GlobalModals() {
         setChatInput('');
         addChatMessage('user', messageText);
         const aiMessageId = uuidv4();
+        setIsLoading(true);
         addChatMessage('assistant', '', aiMessageId);
         try {
             const response = await fetch(`${API}/api/agent/stream`, {
@@ -384,6 +388,7 @@ export function GlobalModals() {
                         try {
                             const data = JSON.parse(line.slice(6));
                             if (data.token) {
+                                setIsLoading(false);
                                 fullText += data.token;
                                 useUiStore.getState().updateChatMessage(aiMessageId, fullText);
                             }
@@ -397,6 +402,8 @@ export function GlobalModals() {
         } catch (error) {
             console.error('Chat error:', error);
             useUiStore.getState().updateChatMessage(aiMessageId, "Error connecting to backend.");
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -419,7 +426,8 @@ export function GlobalModals() {
             if (data.graphDelta) setGraphDelta(data.graphDelta);
             const output = data.payload?.output;
             const title = output?.title || 'Synthesized Idea';
-            const outHtml = `<p>${output?.description || ''}</p>`;
+            const refsHtml = buildRefsHtml(data.payload?.refs || '');
+            const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
             applyContent(outHtml, { title });
         } catch (error) {
             console.error(error);
@@ -457,11 +465,6 @@ export function GlobalModals() {
     // -----------------------------------------------------------------------
     return (
         <div className="modal-overlay">
-            {/* Graph delta toast */}
-            {graphDelta && (graphDelta.addedPapers > 0 || graphDelta.addedConcepts > 0) && (
-                <GraphDeltaToast delta={graphDelta} />
-            )}
-
             {isChatMode ? (
                 <div className="modal-content chat-interface">
                     <div className="modal-header">
@@ -500,16 +503,24 @@ export function GlobalModals() {
                                 ) : (
                                     chatHistory.map((msg) => (
                                         <div key={msg.id} className={`chat-message-row ${msg.role}`}>
-                                            <div className={`chat-bubble ${msg.role}`}>
-                                                <ReactMarkdown
-                                                    components={{
-                                                        a: ({ node, ...props }) => (
-                                                            <a {...props} target="_blank" rel="noopener noreferrer" />
-                                                        )
-                                                    }}
-                                                >
-                                                    {msg.content}
-                                                </ReactMarkdown>
+                                            <div className={`chat-bubble ${msg.role} ${isLoading && msg.role === 'assistant' && !msg.content.trim() ? 'typing-indicator' : ''}`}>
+                                                {isLoading && msg.role === 'assistant' && !msg.content.trim() ? (
+                                                    <>
+                                                        <div className="typing-dot"></div>
+                                                        <div className="typing-dot"></div>
+                                                        <div className="typing-dot"></div>
+                                                    </>
+                                                ) : (
+                                                    <ReactMarkdown
+                                                        components={{
+                                                            a: ({ node, ...props }) => (
+                                                                <a {...props} target="_blank" rel="noopener noreferrer" />
+                                                            )
+                                                        }}
+                                                    >
+                                                        {msg.content}
+                                                    </ReactMarkdown>
+                                                )}
                                             </div>
                                         </div>
                                     ))
@@ -550,8 +561,8 @@ export function GlobalModals() {
                         <>
                             <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                                 {/* Paper search */}
-                                <div style={{ paddingBottom: '4px' }}>
-                                    <div style={{ display: 'flex', gap: '4px' }}>
+                                <div style={{ paddingBottom: '0px' }}>
+                                    <div style={{ display: 'flex', gap: '8px' }}>
                                         <input
                                             type="text"
                                             value={userInput}
@@ -563,40 +574,126 @@ export function GlobalModals() {
                                         <button className="btn-secondary" onClick={() => handleSearch(false)} disabled={isLoading}>Search</button>
                                     </div>
                                 </div>
-                                <div
-                                    className="search-results-list"
-                                    onScroll={handleScroll}
-                                    style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, overflowY: 'auto', paddingRight: '4px' }}
-                                >
-                                    {searchResults.length === 0 ? (
-                                        <p style={{ fontSize: '12px', color: '#64748b', textAlign: 'center' }}>Search to find relevant literature.</p>
-                                    ) : searchResults.map((paper: any) => (
-                                        <label key={paper.id} style={{ display: 'flex', gap: '8px', padding: '8px', background: selectedArticles.includes(paper.id) ? 'rgba(59, 130, 246, 0.05)' : 'rgba(0,0,0,0.02)', borderRadius: '8px', cursor: 'pointer', border: selectedArticles.includes(paper.id) ? '1px solid var(--primary-color)' : '1px solid transparent' }}>
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedArticles.includes(paper.id)}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) setSelectedArticles([...selectedArticles, paper.id]);
-                                                    else setSelectedArticles(selectedArticles.filter(id => id !== paper.id));
-                                                }}
-                                                style={{ marginTop: '4px' }}
-                                            />
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                                <span style={{ fontSize: '14px', fontWeight: 600, color: '#334155' }}>{paper.title}</span>
-                                                <span style={{ fontSize: '12px', color: '#64748b' }}>{paper.authors?.join(', ')} • {paper.year} • {paper.venue}</span>
-                                                <span style={{ fontSize: '12px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
+                                {(() => {
+                                    const selectedIds = new Set(selectedArticles);
+                                    const pinnedItems = selectedArticleObjs;
+                                    const restItems = searchResults.filter((r: any) => !selectedIds.has(r.id));
+
+                                    if (pinnedItems.length === 0 && restItems.length === 0 && searchResults.length === 0) {
+                                        return (
+                                            <div className="search-results-list" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                <p style={{ fontSize: '12px', color: '#64748b' }}>Search to find relevant literature.</p>
                                             </div>
-                                        </label>
-                                    ))}
-                                    {isFetchingMore && (
-                                        <div style={{ padding: '10px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>Loading more papers...</div>
-                                    )}
-                                </div>
+                                        );
+                                    }
+
+                                    return (
+                                        <>
+                                            {/* Sticky Selected Section */}
+                                            {pinnedItems.length > 0 && (
+                                                <div style={{ marginBottom: '6px', flexShrink: 0 }}>
+                                                    <div
+                                                        onClick={() => setIsSelectedExpanded(!isSelectedExpanded)}
+                                                        style={{
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            gap: '0px',
+                                                            cursor: 'pointer',
+                                                            padding: '6px 8px',
+                                                            background: 'rgba(59, 130, 246, 0.08)',
+                                                            borderRadius: '6px',
+                                                            userSelect: 'none'
+                                                        }}
+                                                    >
+                                                        {isSelectedExpanded ? <ChevronDown size={14} color="var(--primary-color)" /> : <ChevronRight size={14} color="var(--primary-color)" />}
+                                                        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--primary-color)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                                                            Selected ({pinnedItems.length})
+                                                        </span>
+                                                    </div>
+                                                    {isSelectedExpanded && (
+                                                        <div style={{
+                                                            display: 'flex',
+                                                            flexDirection: 'column',
+                                                            gap: '8px',
+                                                            marginTop: '8px',
+                                                            maxHeight: '30vh',
+                                                            overflowY: 'auto',
+                                                            paddingBottom: '8px',
+                                                            borderBottom: '1px solid #e2e8f0'
+                                                        }}>
+                                                            {pinnedItems.map((paper: any) => (
+                                                                <label key={paper.id} style={{ display: 'flex', gap: '8px', padding: '8px', background: 'rgba(59, 130, 246, 0.05)', borderRadius: '8px', cursor: 'pointer', border: '1px solid var(--primary-color)' }}>
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={true}
+                                                                        onChange={() => {
+                                                                            setSelectedArticles(selectedArticles.filter(id => id !== paper.id));
+                                                                            setSelectedArticleObjs(selectedArticleObjs.filter((o: any) => o.id !== paper.id));
+                                                                        }}
+                                                                        style={{ marginTop: '4px', flexShrink: 0 }}
+                                                                    />
+                                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+                                                                        {paper.url ? (
+                                                                            <a href={paper.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ fontSize: '13px', fontWeight: 600, color: '#2563eb', textDecoration: 'none' }}>
+                                                                                {paper.title}
+                                                                            </a>
+                                                                        ) : (
+                                                                            <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{paper.title}</span>
+                                                                        )}
+                                                                        <span style={{ fontSize: '11px', color: '#64748b' }}>{paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}</span>
+                                                                        <span style={{ fontSize: '11px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
+                                                                    </div>
+                                                                </label>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            {/* Scrollable Search Results */}
+                                            <div
+                                                className="search-results-list"
+                                                onScroll={handleScroll}
+                                                style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, overflowY: 'auto', paddingRight: '4px' }}
+                                            >
+                                                {restItems.map((paper: any) => (
+                                                    <label key={paper.id} style={{ display: 'flex', gap: '8px', padding: '8px', background: 'rgba(0,0,0,0.02)', borderRadius: '8px', cursor: 'pointer', border: '1px solid transparent' }}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={false}
+                                                            onChange={(e) => {
+                                                                if (e.target.checked) {
+                                                                    setSelectedArticles([...selectedArticles, paper.id]);
+                                                                    setSelectedArticleObjs([...selectedArticleObjs, paper]);
+                                                                }
+                                                            }}
+                                                            style={{ marginTop: '4px', flexShrink: 0 }}
+                                                        />
+                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+                                                            {paper.url ? (
+                                                                <a href={paper.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ fontSize: '13px', fontWeight: 600, color: '#2563eb', textDecoration: 'none' }}>
+                                                                    {paper.title}
+                                                                </a>
+                                                            ) : (
+                                                                <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{paper.title}</span>
+                                                            )}
+                                                            <span style={{ fontSize: '11px', color: '#64748b' }}>{paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}</span>
+                                                            <span style={{ fontSize: '11px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
+                                                        </div>
+                                                    </label>
+                                                ))}
+                                                {isFetchingMore && (
+                                                    <div style={{ padding: '10px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>Loading more papers...</div>
+                                                )}
+                                            </div>
+                                        </>
+                                    );
+                                })()}
                                 {/* Motivation field (2nd friction) */}
                                 {selectedArticles.length > 0 && (
                                     <div style={{ paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
                                         <label className="modal-label" style={{ marginBottom: '6px', display: 'block' }}>
-                                            Briefly describe your motivation — why does your idea stand out?
+                                            Motivation: why does your idea stand out?
                                         </label>
                                         <textarea
                                             className="modal-textarea"
@@ -611,7 +708,7 @@ export function GlobalModals() {
                             <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
                                 <button className="btn-secondary" onClick={handleClose} disabled={isLoading}>Cancel</button>
                                 <button className="btn-primary" onClick={handleNextStep} disabled={isLoading || selectedArticles.length === 0}>
-                                    {isLoading ? 'Generating Elaborated Idea...' : `Elaborate with ${selectedArticles.length} paper(s)`}
+                                    {isLoading ? <><span className="btn-spinner" />Generating…</> : `Elaborate with ${selectedArticles.length} paper(s)`}
                                 </button>
                             </div>
                         </>
@@ -620,22 +717,56 @@ export function GlobalModals() {
                             <div className="modal-body" style={{ flexGrow: 1, overflowY: 'auto' }}>
                                 {modalType === 'critique' ? (
                                     <>
-                                        <label className="modal-label">Define Critique Criteria:</label>
-                                        <div className="criteria-list" style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '50vh', overflowY: 'auto' }}>
+                                        <div style={{
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'center',
+                                            marginBottom: '0px',
+                                            position: 'sticky',
+                                            top: '-24px',
+                                            backgroundColor: '#fff',
+                                            zIndex: 20,
+                                            padding: '24px 0 12px 0',
+                                            marginTop: '-24px',
+                                            borderBottom: '1px solid #e2e8f0'
+                                        }}>
+                                            <label className="modal-label" style={{ marginBottom: 0 }}>Define Critique Criteria:</label>
+                                            <button
+                                                className="btn-icon-small"
+                                                onClick={() => setCriteriaList([...criteriaList, { name: '', description: '' }])}
+                                                title="Add Criterion"
+                                                style={{ padding: '4px' }}
+                                            >
+                                                <Plus size={16} />
+                                            </button>
+                                        </div>
+                                        <div className="criteria-list" style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingRight: '4px', paddingBottom: '20px' }}>
                                             {criteriaList.map((crit, idx) => (
-                                                <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '5px', padding: '10px', background: 'rgba(0,0,0,0.05)', borderRadius: '8px' }}>
-                                                    <input
-                                                        type="text"
-                                                        placeholder="Criterion Name (e.g. Novelty)"
-                                                        value={crit.name}
-                                                        onChange={e => {
-                                                            const newList = [...criteriaList];
-                                                            newList[idx].name = e.target.value;
-                                                            setCriteriaList(newList);
-                                                        }}
-                                                        className="modal-textarea"
-                                                        style={{ minHeight: '30px', padding: '8px' }}
-                                                    />
+                                                <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '5px', padding: '12px', background: 'rgba(0,0,0,0.04)', borderRadius: '8px', border: '1px solid #e2e8f0', position: 'relative' }}>
+                                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Criterion Name (e.g. Novelty)"
+                                                            value={crit.name}
+                                                            onChange={e => {
+                                                                const newList = [...criteriaList];
+                                                                newList[idx].name = e.target.value;
+                                                                setCriteriaList(newList);
+                                                            }}
+                                                            className="modal-textarea"
+                                                            style={{ minHeight: '30px', padding: '6px 10px', flexGrow: 1 }}
+                                                        />
+                                                        {criteriaList.length > 1 && (
+                                                            <button
+                                                                className="btn-icon-small"
+                                                                style={{ color: '#ef4444', padding: '4px' }}
+                                                                onClick={() => setCriteriaList(criteriaList.filter((_, i) => i !== idx))}
+                                                                title="Delete Criterion"
+                                                            >
+                                                                <Trash2 size={14} />
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                     <textarea
                                                         placeholder="Description (e.g. Does this idea offer a new perspective?)"
                                                         value={crit.description}
@@ -645,18 +776,12 @@ export function GlobalModals() {
                                                             setCriteriaList(newList);
                                                         }}
                                                         className="modal-textarea"
-                                                        rows={3}
+                                                        rows={2}
+                                                        style={{ padding: '6px 10px' }}
                                                     />
                                                 </div>
                                             ))}
                                         </div>
-                                        <button
-                                            className="btn-secondary"
-                                            onClick={() => setCriteriaList([...criteriaList, { name: '', description: '' }])}
-                                            style={{ marginTop: '10px', alignSelf: 'flex-start', padding: '6px 10px', display: 'flex', alignItems: 'center' }}
-                                        >
-                                            <Plus size={14} style={{ marginRight: '5px' }} /> Add Criterion
-                                        </button>
                                     </>
                                 ) : (
                                     <>
@@ -675,7 +800,7 @@ export function GlobalModals() {
                             <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
                                 <button className="btn-secondary" onClick={handleClose} disabled={isLoading}>Cancel</button>
                                 <button className="btn-primary" onClick={handleNextStep} disabled={isLoading || (modalType === 'critique' && !criteriaList[0].name)}>
-                                    {isLoading ? 'Processing...' : 'Enter to Confirm'}
+                                    {isLoading ? <><span className="btn-spinner" />Processing…</> : 'Enter to Confirm'}
                                 </button>
                             </div>
                         </>
@@ -743,7 +868,7 @@ export function GlobalModals() {
                                 <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0, flexShrink: 0 }}>
                                     <button className="btn-secondary" onClick={() => setStep(1)} disabled={isLoading}>Back</button>
                                     <button className="btn-primary" onClick={handleConfirmSetup} disabled={isLoading}>
-                                        {isLoading ? 'Processing...' : 'Confirm Selection'}
+                                        {isLoading ? <><span className="btn-spinner" />Processing…</> : 'Confirm Selection'}
                                     </button>
                                 </div>
                             </>

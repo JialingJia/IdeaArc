@@ -81,6 +81,7 @@ class KnowledgeGraph:
                 "authors": paper.get("authors", []),
                 "year": paper.get("year"),
                 "venue": paper.get("venue", ""),
+                "url": paper.get("url", ""),
             }
             if is_new:
                 self._paper_count += 1
