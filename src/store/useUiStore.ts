@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 // Actions
 export type TextAction = 'distill' | 'elevate' | 'revise';
-export type NodeAction = 'reframe' | 'elaborate' | 'critique' | 'associate' | 'think-outside-the-box';
+export type NodeAction = 'reframe' | 'elaborate' | 'critique' | 'associate' | 'think-outside-the-box' | 'chatgpt-import';
 
 export interface ChatMessage {
     id: string;
@@ -18,7 +18,7 @@ interface UiState {
         selectedText: string | null;
     };
     chatHistory: ChatMessage[];
-    openModal: (type: TextAction | NodeAction, nodeId: string, selectedText?: string | null) => void;
+    openModal: (type: TextAction | NodeAction, nodeId?: string | null, selectedText?: string | null) => void;
     closeModal: () => void;
     addChatMessage: (role: 'user' | 'assistant', content: string, id?: string) => void;
     updateChatMessage: (id: string, content: string) => void;
@@ -34,7 +34,7 @@ export const useUiStore = create<UiState>((set) => ({
         selectedText: null,
     },
     chatHistory: [],
-    openModal: (type, nodeId, selectedText = null) => {
+    openModal: (type, nodeId = null, selectedText = null) => {
         set({
             activeModal: { type, nodeId, selectedText },
             chatHistory: [] // Clear chat when opening a new modal

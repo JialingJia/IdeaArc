@@ -469,6 +469,19 @@ body {
     background: #2563eb;
 }
 
+.btn-clear-canvas:hover {
+    background: #fef2f2 !important;
+    border-color: #fecaca !important;
+    transform: translateY(-1px);
+}
+
+.btn-memo-icon:hover {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+    transform: translateY(-1px);
+}
+
 /* Inline spinner inside loading buttons */
 .btn-spinner {
     display: inline-block;

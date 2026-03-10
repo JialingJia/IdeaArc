@@ -24,6 +24,8 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
 
     const [localSelectedText, setLocalSelectedText] = useState('');
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const contentOnFocus = React.useRef<string>('');
+    const addHistoryLog = useStore(state => state.addHistoryLog);
 
     const handleRefreshCritique = async (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -59,6 +61,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                 }).join('');
                 outHtml += buildRefsHtml(references);
                 editor?.commands.setContent(outHtml);
+                addHistoryLog({ type: 'ai', action: 'Refreshed critique result', nodeId: id });
             }
         } catch (error) {
             console.error("Failed to refresh critique", error);
@@ -113,6 +116,20 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             const newDesc = titleMatch ? html.slice(titleMatch[0].length) : html;
 
             updateNodeData(id, { title: newTitle, description: newDesc });
+        },
+        onFocus: ({ editor }) => {
+            contentOnFocus.current = editor.getHTML();
+        },
+        onBlur: ({ editor }) => {
+            const finalContent = editor.getHTML();
+            if (finalContent !== contentOnFocus.current) {
+                const label = data.scaffoldType === 'memo' ? 'memo' : 'idea';
+                addHistoryLog({
+                    type: 'manual',
+                    action: `Edited ${label} content`,
+                    nodeId: id
+                });
+            }
         },
         onSelectionUpdate: ({ editor }) => {
             const text = editor.state.doc.textBetween(
@@ -283,6 +300,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                 target: newNodeId,
                 label: 'revision'
             });
+            addHistoryLog({ type: 'ai', action: 'Applied critique revision', nodeId: newNodeId });
 
             // --- LINKING TO BACKEND GRAPH ---
             // 1. Link parent idea (source of critique) to new idea
@@ -363,7 +381,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                 minHeight={80}
             />
 
-            {data.scaffoldType && (
+            {data.scaffoldType && data.scaffoldType !== 'memo' && (
                 <div className={`scaffold-badge type-${data.scaffoldType}`}>
                     <Wand2 size={12} />
                     <span>{data.scaffoldType.replace(/-/g, ' ')}</span>
@@ -371,7 +389,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             )}
 
             <NodeToolbar
-                isVisible={selected || (hasTextSelected && data.scaffoldType !== 'critique')}
+                isVisible={(selected || (hasTextSelected && data.scaffoldType !== 'critique')) && data.scaffoldType !== 'memo'}
                 position={Position.Top}
                 className="custom-node-toolbar"
             >

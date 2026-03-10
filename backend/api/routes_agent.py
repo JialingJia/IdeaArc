@@ -111,8 +111,9 @@ def agent_stream():
     context_text = (
         f"Context Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
         f"IMPORTANT GUIDELINE:\n"
-        f"Do NOT output a 'References' or bibliography section at the end of your response. "
-        f"The system will append the formatted reference links automatically."
+        f"1. Do NOT output a 'References' or bibliography section at the end of your response. The system will append the formatted reference links automatically.\n"
+        f"2. If this is the start of the conversation (only 1 user message so far), treat it as an initial research direction/instruction. "
+        f"Your goal is to ground your response in the 'Context Idea' above and the user's specific instruction to provide a brief, professional, and thought-provoking probing question that opens up the inquiry."
     )
     messages = [("system", f"{cfg['persona']}\n\n{context_text}")]
     messages.extend(history.messages)
@@ -122,20 +123,37 @@ def agent_stream():
     def generate():
         current_messages = messages.copy()
         final_state = None
+        is_thinking = False
         try:
+            # Pass session_id in config so tools (like search_papers) can use it for linking
+            config = {"configurable": {"node_id": session_id}}
             for event in react_agent.stream(
                 {"messages": current_messages},
+                config=config,
                 stream_mode=["messages", "values"]
             ):
                 mode, payload = event
                 if mode == "messages":
                     msg, metadata = payload
-                    if isinstance(msg, AIMessageChunk):
+                    if hasattr(msg, "content"):
                         if metadata.get("langgraph_node") == "agent":
-                            if msg.content:
-                                content = msg.content.replace("<think>", "").replace("</think>", "")
+                            content = msg.content
+                            if not content:
+                                continue
+                            
+                            # Handle <think> tags statefully
+                            if "<think>" in content:
+                                is_thinking = True
+                                content = content.split("<think>")[-1]
+                            
+                            if "</think>" in content:
+                                is_thinking = False
+                                content = content.split("</think>")[-1]
+                                
+                            if not is_thinking and content.strip():
                                 yield f"data: {json.dumps({'token': content})}\n\n"
-                        elif msg.tool_calls:
+                                
+                        elif hasattr(msg, "tool_calls") and msg.tool_calls:
                             search_indicator = "\n\n*(Searching OpenAlex for literature...)*\n\n"
                             yield f"data: {json.dumps({'token': search_indicator})}\n\n"
                 elif mode == "values":
@@ -148,8 +166,7 @@ def agent_stream():
                     if getattr(n_m, "name", None) == "search_papers":
                         references.append(n_m.content)
 
-                # Link papers found during dialogue to the graph but specifically NOT
-                # to the session node yet. They will be linked upon Synthesis confirmation.
+                # Link papers found during dialogue to the graph
                 for ref_block in references:
                     for paper in ref_block.split("\n\n---\n\n"):
                         lines = paper.strip().split("\n")
@@ -164,13 +181,13 @@ def agent_stream():
                         if p_title:
                             paper_id = p_url.split("/")[-1] if p_url else p_title
                             ingest_paper_unified({
-                                "id": paper_id, # Trust normalization
+                                "id": paper_id,
                                 "title": p_title,
                                 "abstract": p_abstract,
                                 "authors": [],
                                 "year": None,
                                 "venue": "OpenAlex",
-                            }, link_to_node=None) # Corrected to use our new ingestion pipeline!
+                            }, link_to_node=None)
 
                 reference_appendix = ""
                 if references:
@@ -197,7 +214,8 @@ def agent_stream():
 
                 for n_m in new_messages:
                     if hasattr(n_m, "content") and isinstance(n_m.content, str):
-                        n_m.content = n_m.content.replace("<think>", "").replace("</think>", "")
+                        # Use regex to strip the entire think block from saved history
+                        n_m.content = re.sub(r'<think>.*?</think>', '', n_m.content, flags=re.DOTALL).strip()
                     history.add_message(n_m)
 
             graph_delta = canvas_graph.delta_since(snap)

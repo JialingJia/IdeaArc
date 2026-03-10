@@ -43,7 +43,7 @@ def _enrich_with_papers(node_id: str, query: str, max_papers: int = 8):
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts)
 
 
-def _gap_aware_enrich(node_id_or_list, idea_title: str, idea_description: str, task_context: str, max_new: int = 2):
+def _gap_aware_enrich(node_id_or_list, idea_title: str, idea_description: str, task_context: str, max_new: int = 10, start_index: int = 1):
     """
     Intelligent search: Uses a ReAct agent to evaluate existing KG papers,
     decide which ones are relevant, and use tools to find new ones if needed.
@@ -81,24 +81,25 @@ Existing Papers from the parent idea:
 {existing_text}
 
 Instructions:
-1. Review the abstract of each existing paper. Note its ID.
-2. If the existing papers are insufficient for the new task context, use your 'search_papers' tool to find more. The tool will return papers with their IDs.
-3. Your FINAL output MUST be ONLY a JSON list of strings, containing ONLY the IDs of the papers you have explicitly chosen to carry over or import to the new idea. 
-If you found new papers using the tool, and they are relevant, include their IDs. If existing papers are relevant, include their IDs. If a paper is not relevant, DO NOT include its ID.
+1. Review the abstract of each existing paper (if any).
+2. If the existing papers are insufficient to fully support the new ideas/tasks (especially in a cold start), you MUST use your 'search_papers' tool to find relevant literature.
+3. After searching, evaluate which papers (new or existing) are most relevant.
+4. Your FINAL output MUST be ONLY a JSON list of strings, containing ONLY the IDs of the papers you have explicitly chosen. 
+5. DO NOT include example IDs or dummy data. Only include IDs returned by your tools or listed in the 'Existing Papers' section above.
 
-Example output:
-["openalex:W123456", "arxiv:2401.0001", "s2:123456"]
+If no relevant papers can be found, return an empty list: [].
 """
 
     messages = [
-        ("system", "You are an expert academic researcher. Your final response must be ONLY a valid JSON list of strings representing paper IDs."),
+        ("system", "You are an expert academic researcher. Your goal is to ground every idea in peer-reviewed literature. Your final response must be ONLY a valid JSON list of strings representing paper IDs."),
         ("human", prompt)
     ]
     
-    print(f"[_gap_aware_enrich] Invoking ReAct agent with {len(existing_papers)} existing papers...")
-    selected_ids = []
     try:
-        final_state = react_agent.invoke({"messages": messages})
+        active_node_id = node_ids[0] if node_ids else None
+        config = {"configurable": {"node_id": active_node_id}}
+        final_state = react_agent.invoke({"messages": messages}, config=config)
+        
         final_msg = final_state["messages"][-1]
         result = final_msg.content if isinstance(final_msg.content, str) else ""
         
@@ -118,7 +119,7 @@ Example output:
 
     # Gather selected papers from the graph
     abstracts_parts, refs_parts, paper_ids = [], [], []
-    for pid in selected_ids[:8]:  # Cap at 8 total for context limits
+    for i, pid in enumerate(selected_ids[:8], start=start_index):  # Cap at 8 total for context limits
         if pid in canvas_graph._nodes and canvas_graph._nodes[pid].get("type") == "Paper":
             p = canvas_graph._nodes[pid]
             title = p.get("title", "Unknown")
@@ -126,8 +127,8 @@ Example output:
             venue = p.get("venue", "")
             url = p.get("url", "")
             
-            abstracts_parts.append(f"Title: {title}\nAbstract: {abstract}")
-            refs_parts.append(f"{title}. {venue}. {url}" if url else f"{title}. {venue}.")
+            abstracts_parts.append(f"[{i}] Title: {title}\nAbstract: {abstract}")
+            refs_parts.append(f"[{i}] {title}. {venue}. {url}" if url else f"[{i}] {title}. {venue}.")
             paper_ids.append(pid)
 
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts), paper_ids
@@ -215,7 +216,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             task_context=f"Reframing direction: {selected_direction}"
         )
         
-        paper_section = f"\n\nRelevant Literature (cite with [N] where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
+        paper_section = f"\n\nRelevant Literature (cite with numbered brackets like [1], [2] where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
         result = _run_chain(
             cfg["persona"].format(count=1),
             f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n"
@@ -292,7 +293,8 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             node_id,
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
-            task_context=f"Elaborate based on user motivation: {motivation}. We have also manually selected {len(article_ids)} new articles."
+            task_context=f"Elaborate based on user motivation: {motivation}. We have also manually selected {len(article_ids)} new articles.",
+            start_index=start_idx + len(article_ids) + 1
         )
 
         extra_ctx = f"\n\nPreviously cited relevant papers:\n{gap_abstracts}" if gap_abstracts else ""
@@ -334,7 +336,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             task_context=f"Critique criteria: {json.dumps(criteria)}"
         )
         
-        paper_section = f"\n\nRelevant Literature (cite with [N] to support specific critiques):\n{abstracts_ctx}" if abstracts_ctx else ""
+        paper_section = f"\n\nRelevant Literature (cite with numbered brackets like [1], [2] to support specific critiques):\n{abstracts_ctx}" if abstracts_ctx else ""
         result = _run_chain(
             cfg["persona"].format(count=1),
             f"Idea Title: {node_content.get('title')}\n"
@@ -367,14 +369,14 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             )
         )
         
-        paper_section = f"\n\nRelevant Literature (maintain [N] citations where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
+        paper_section = f"\n\nRelevant Literature (maintain numbered citations like [1], [2] where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
 
         prompt = (
             f"Original Idea: {parent_content.get('title')} - {parent_content.get('description')}\n\n"
             f"Critique Output to Address:\n{critique_text}\n\n"
             f"Generate an extensively updated, revised version of the Original Idea that directly addresses and resolves the critique output."
             f"{paper_section}\n\n"
-            f"Always include inline [N] citations for any literature you use from the provided relevant literature."
+            f"Always include inline numbered citations (e.g., [1], [2]) for any literature you use from the provided relevant literature."
         )
 
         result = _run_chain(cfg["persona"], prompt)
@@ -395,95 +397,92 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
     # -----------------------------------------------------------------------
     elif operation in ("associate-synthesize", "think-outside-the-box-synthesize"):
         history = get_session_history(session_id)
+        parent_id = session_id # Original idea node
 
-        # Build chat history text (human + AI only, skip tool messages)
-        formatted_parts = []
-        abstracts_parts = []
-        refs_parts = []
-        paper_idx = 0
+        # 1. Fetch papers ALREADY in the graph for this node (Total Recall)
+        gap_abstracts, gap_refs, gap_paper_ids = _gap_aware_enrich(
+            parent_id,
+            idea_title=node_content.get('title', ''),
+            idea_description=node_content.get('description', ''),
+            task_context="Synthesizing dialogue results into a revised idea. We want to maintain grounding in existing literature."
+        )
+
+        # 2. Extract papers discussed ONLY in the chat that aren't already grouped
+        chat_abstracts_parts = []
+        chat_refs_parts = []
+        chat_paper_ids = []
+        
+        # Start indexing after gap papers
+        paper_idx = len(gap_paper_ids)
 
         for m in history.messages:
             msg_type = getattr(m, "type", "")
-            # Parse papers from search_papers tool results
             if msg_type == "tool" and getattr(m, "name", "") == "search_papers":
                 for paper_block in m.content.split("\n\n---\n\n"):
                     lines = paper_block.strip().split("\n")
-                    p_title, p_url, p_abstract = "", "", ""
+                    p_title, p_url, p_abstract, p_id = "", "", "", ""
                     for line in lines:
-                        if line.startswith("Title: "):
-                            p_title = line[7:]
-                        elif line.startswith("URL: "):
-                            p_url = line[5:]
-                        elif line.startswith("Abstract: "):
-                            p_abstract = line[10:]
-                    if p_title:
-                        paper_idx += 1
-                        abstracts_parts.append(
-                            f"[{paper_idx}] Title: {p_title}\nAbstract: {p_abstract[:600]}"
-                        )
-                        venue = "Semantic Scholar"
-                        refs_parts.append(
-                            f"[{paper_idx}] {p_title}. {venue}. {p_url}"
-                        )
-            elif msg_type in ("human", "ai"):
-                content = m.content if isinstance(m.content, str) else ""
-                content = content.replace("<think>", "").replace("</think>", "").strip()
-                if content:
-                    formatted_parts.append(f"{msg_type}: {content}")
-
-        formatted = "\n".join(formatted_parts)
-        abstracts_ctx = "\n\n".join(abstracts_parts)
-        refs_text = "\n".join(refs_parts)
-
-        paper_section = (
-            f"\n\nPapers discussed in this dialogue (cite inline as [N]):\n{abstracts_ctx}"
-            if abstracts_ctx else ""
-        )
-        result = _run_chain(
-            "You are an expert academic editor. Synthesize the original idea "
-            "and the ensuing dialogue into a final, revised idea. "
-            "If papers were discussed, you MUST include inline [N] citations in the description. "
-            "Return a strict JSON object with 'title' and 'description' keys only. "
-            "Do NOT include markdown fences around the JSON.",
-            f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
-            f"Dialogue History:\n{formatted}{paper_section}"
-        )
-        match = re.search(r'\{.*\}', result, re.DOTALL)
-        result_json = json.loads(match.group(0) if match else clean_json_string(result))
-        
-        # Knowledge Graph Fixes integrated into Agent logic
-        parent_id = context.get('nodeId', '')
-        if session_id and parent_id:
-            # 1. Properly initialize the session_id node spawned from its root
-            create_spawned_node(parent_id, session_id, result_json)
-        
-        discussed_paper_ids = []
-        for m in history.messages:
-            if getattr(m, "type", "") == "tool" and getattr(m, "name", "") == "search_papers":
-                for paper_block in m.content.split("\n\n---\n\n"):
-                    lines = paper_block.strip().split("\n")
-                    p_title, p_url, p_abstract = "", "", ""
-                    for line in lines:
-                        if line.startswith("Title: "): p_title = line[7:]
+                        if line.startswith("ID: "): p_id = line[4:]
+                        elif line.startswith("Title: "): p_title = line[7:]
                         elif line.startswith("URL: "): p_url = line[5:]
                         elif line.startswith("Abstract: "): p_abstract = line[10:]
                     
+                    if p_id and p_id in gap_paper_ids:
+                        continue # Already caught by gap_aware_enrich
+
                     if p_title:
-                        # Re-ingest (normalized) so the graph definitely has it!
-                        # We pass the full p_url as id if available so normalize_paper_id can handle DOIs
+                        paper_idx += 1
+                        chat_abstracts_parts.append(
+                            f"[{paper_idx}] Title: {p_title}\nAbstract: {p_abstract[:600]}"
+                        )
+                        chat_refs_parts.append(f"[{paper_idx}] {p_title}. Academic Search. {p_url}" if p_url else f"[{paper_idx}] {p_title}. Academic Search.")
+                        
+                        # Ensure it's in the graph
                         norm_id = ingest_paper_unified({
-                            "id": p_url if p_url else p_title, 
+                            "id": p_id or p_url or p_title,
                             "title": p_title,
                             "url": p_url,
                             "abstract": p_abstract,
                             "authors": [],
-                            "year": None,
                             "venue": "Academic Search"
                         })
-                        if norm_id not in discussed_paper_ids:
-                            discussed_paper_ids.append(norm_id)
+                        if norm_id not in chat_paper_ids:
+                            chat_paper_ids.append(norm_id)
+
+        # 3. Combine everything
+        full_abstracts_ctx = (gap_abstracts + "\n\n" + "\n\n".join(chat_abstracts_parts)).strip()
+        full_refs_text = (gap_refs + "\n" + "\n".join(chat_refs_parts)).strip()
+        all_paper_ids = list(set(gap_paper_ids + chat_paper_ids))
+
+        formatted_messages = []
+        for m in history.messages:
+            if getattr(m, "type", "") in ("human", "ai"):
+                content = m.content if isinstance(m.content, str) else ""
+                content = content.replace("<think>", "").replace("</think>", "").strip()
+                if content:
+                    formatted_messages.append(f"{m.type}: {content}")
+
+        formatted_chat = "\n".join(formatted_messages)
+        paper_section = f"\n\nRelevant Literature (maintain numbered citations like [1], [2] where appropriate):\n{full_abstracts_ctx}" if full_abstracts_ctx else ""
+
+        result = _run_chain(
+            "You are an expert academic editor. Synthesize the original idea "
+            "and the ensuing dialogue into a final, revised idea. "
+            "If papers were discussed or provided in context, you MUST include inline citations like [1], [2], etc. in the description. "
+            "Return a strict JSON object with 'title' and 'description' keys only. "
+            "Do NOT include markdown fences around the JSON.",
+            f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
+            f"Dialogue History:\n{formatted_chat}{paper_section}"
+        )
         
-        return {"output": result_json, "refs": refs_text, "paperIds": discussed_paper_ids}
+        match = re.search(r'\{.*\}', result, re.DOTALL)
+        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        
+        # Lineage
+        if session_id and parent_id:
+            create_spawned_node(parent_id, session_id, result_json)
+        
+        return {"output": result_json, "refs": full_refs_text, "paperIds": all_paper_ids}
 
     else:
         raise ValueError(f"No dispatch handler for operation: {operation}")

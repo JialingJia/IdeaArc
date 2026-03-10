@@ -1,5 +1,6 @@
-import json
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+import json
 from langgraph.prebuilt import create_react_agent
 from agents.text_agent import llm
 from services.search_service import hybrid_search
@@ -7,8 +8,15 @@ from services.graph_service import ingest_paper_unified
 from knowledge_graph import canvas_graph
 
 @tool
-def search_papers(query: str) -> str:
-    """Search OpenAlex or ArXiv for academic papers related to a query. Returns up to 3 results."""
+def search_papers(
+    query: str, 
+    config: RunnableConfig
+) -> str:
+    """
+    Search OpenAlex or ArXiv for academic papers related to a query. Returns up to 3 results.
+    Automatically links discovered papers to the current idea node.
+    """
+    node_id = config.get("configurable", {}).get("node_id")
     try:
         results = hybrid_search(query, limit=3)
             
@@ -18,7 +26,7 @@ def search_papers(query: str) -> str:
         formatted = []
         for paper_dict in results:
             # Using the new unified ingestion logic so we don't get duplicates!
-            ingest_paper_unified(paper_dict)
+            ingest_paper_unified(paper_dict, link_to_node=node_id)
             formatted.append(
                 f"ID: {paper_dict.get('id')}\n"
                 f"Title: {paper_dict.get('title')}\nAuthors: {paper_dict.get('authors')}\n"
@@ -50,4 +58,4 @@ def query_graph(node_id: str, relations: str = "", depth: int = 2) -> str:
     return json.dumps({"relatedPapers": papers, "relatedConcepts": concepts})
 
 # ReAct agent (used for dialogue operations)
-react_agent = create_react_agent(llm, [search_papers])
+react_agent = create_react_agent(llm, [search_papers, query_graph])

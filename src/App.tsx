@@ -7,6 +7,7 @@ import { IdeaNode } from './components/IdeaNode';
 import { GlobalModals } from './components/Modals';
 import { HistoryTracker } from './components/HistoryTracker';
 import { useUiStore } from './store/useUiStore';
+import { Trash2, StickyNote, MessageSquareShare } from 'lucide-react';
 
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { KnowledgeGraphExplorer } from './components/KnowledgeGraphExplorer';
@@ -140,30 +141,104 @@ function TrackerCanvas() {
                 <Background />
                 <Controls />
                 <HistoryTracker />
-                <button
-                    onClick={async () => {
-                        if (confirm('Are you sure you want to clear the entire canvas and knowledge graph? This cannot be undone.')) {
-                            await fetch('http://localhost:5001/api/graph/clear', { method: 'POST' });
-                            useStore.getState().clearAllData();
-                        }
-                    }}
-                    style={{
-                        position: 'absolute',
-                        top: 20,
-                        left: 20,
-                        zIndex: 10,
-                        padding: '8px 16px',
-                        background: '#ffffffff',
-                        color: 'black',
-                        border: 'none',
-                        borderRadius: '6px',
-                        fontWeight: 400,
-                        cursor: 'pointer',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
-                    }}
-                >
-                    Clear Canvas
-                </button>
+                <div style={{
+                    position: 'absolute',
+                    top: 20,
+                    left: 20,
+                    zIndex: 10,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                }}>
+                    {/* Clear Canvas */}
+                    <button
+                        onClick={async () => {
+                            if (confirm('Are you sure you want to clear the entire canvas and knowledge graph? This cannot be undone.')) {
+                                await fetch('http://localhost:5001/api/graph/clear', { method: 'POST' });
+                                useStore.getState().clearAllData();
+                            }
+                        }}
+                        style={{
+                            padding: '8px',
+                            background: '#ffffff',
+                            color: '#ef4444',
+                            border: '1px solid #fee2e2',
+                            borderRadius: '8px',
+                            cursor: 'pointer',
+                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.2s'
+                        }}
+                        title="Clear Canvas"
+                    >
+                        <Trash2 size={18} />
+                    </button>
+
+                    {/* Import ChatGPT */}
+                    <button
+                        onClick={() => useUiStore.getState().openModal('chatgpt-import')}
+                        style={{
+                            padding: '8px',
+                            background: '#ffffff',
+                            color: '#0ea5e9',
+                            border: '1px solid #e0f2fe',
+                            borderRadius: '8px',
+                            cursor: 'pointer',
+                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.2s'
+                        }}
+                        title="Import ChatGPT Conversation"
+                    >
+                        <MessageSquareShare size={18} />
+                    </button>
+
+                    {/* Sticky Memo */}
+                    <button
+                        onClick={() => {
+                            const nodeId = uuidv4();
+                            const center = screenToFlowPosition({
+                                x: window.innerWidth / 2 - 100,
+                                y: window.innerHeight / 2 - 100,
+                            });
+                            addNode({
+                                id: nodeId,
+                                type: 'ideaNode',
+                                position: center,
+                                width: 300,
+                                data: {
+                                    title: 'New Memo',
+                                    description: '<p>Write your thoughts here...</p>',
+                                    isExpanded: true,
+                                    isEditing: true,
+                                    backgroundColor: '#fff9c4',
+                                    scaffoldType: 'memo'
+                                },
+                            });
+                            addHistoryLog({ type: 'manual', action: 'Created new memo', nodeId });
+                        }}
+                        style={{
+                            padding: '8px',
+                            background: '#ffffff',
+                            color: '#64748b',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: '8px',
+                            cursor: 'pointer',
+                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.2s'
+                        }}
+                        title="Create Sticky Memo"
+                    >
+                        <StickyNote size={18} />
+                    </button>
+                </div>
             </ReactFlow>
         </div>
     );

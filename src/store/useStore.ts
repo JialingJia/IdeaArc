@@ -27,9 +27,25 @@ export const useStore = create<AppState>()(
             history: [],
 
             onNodesChange: (changes) => {
-                set({
-                    nodes: applyNodeChanges(changes, get().nodes) as IdeaNodeType[],
+                const currentNodes = get().nodes;
+                const nextNodes = applyNodeChanges(changes, currentNodes) as IdeaNodeType[];
+
+                // History Logging for Deletions
+                changes.forEach(change => {
+                    if (change.type === 'remove') {
+                        const deletedNode = currentNodes.find(n => n.id === change.id);
+                        if (deletedNode) {
+                            const label = deletedNode.data.scaffoldType === 'memo' ? 'memo' : 'idea';
+                            get().addHistoryLog({
+                                type: 'manual',
+                                action: `Deleted ${label}: "${deletedNode.data.title || 'Untitled'}"`,
+                                nodeId: deletedNode.id
+                            });
+                        }
+                    }
                 });
+
+                set({ nodes: nextNodes });
             },
 
             onEdgesChange: (changes) => {

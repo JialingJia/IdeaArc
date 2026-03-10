@@ -102,6 +102,7 @@ def _filter_and_renumber_refs(output_obj, refs_text: str):
             inner = match.group(1)
             link_part = match.group(2) or "" # catches the (url) part if it exists
             
+            # Handle [1, 2] or [1],[2]
             nums = re.findall(r'\d+', inner)
             valid_nums = []
             for num_str in nums:
@@ -110,13 +111,15 @@ def _filter_and_renumber_refs(output_obj, refs_text: str):
                     valid_nums.append(str(old_to_new[old_num]))
             
             if not valid_nums:
-                return ""
+                # Return bracketed content if it was likely NOT a citation but just brackets
+                return full_match
             
             new_inner = ", ".join(valid_nums)
             leading_space = " " if full_match.startswith(" ") else ""
             return f"{leading_space}[{new_inner}]{link_part}"
             
         # Match optionally a space before, then the brackets
+        # Updated regex to be more greedy with brackets but careful about markdown links
         return re.sub(r' ?\[([\d\s,]+)\](\(http[^\)]+\))?', replacer, text)
 
     def traverse_and_replace(obj, key=None):

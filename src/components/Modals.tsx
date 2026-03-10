@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import { useStore } from '../store/useStore';
 import { buildRefsHtml } from '../utils';
+import { IdeaNodeType } from '../types';
 
 const API = 'http://localhost:5001';
 
@@ -25,9 +26,9 @@ export function GlobalModals() {
     const [motivation, setMotivation] = useState(''); // For Elaborate, 2nd friction field
     const [seedInput, setSeedInput] = useState('');   // For Associate / TOTB pre-chat friction
     const [criteriaList, setCriteriaList] = useState<{ name: string, description: string }[]>([
-        { name: 'Novelty', description: 'Does this idea offer a new perspective or solve a problem in a unique way?' },
-        { name: 'Feasibility', description: 'Can this idea be implemented given current technology and resources?' },
-        { name: 'Impact', description: 'How significant would the contribution of this idea be to its field?' }
+        { name: 'Novelty', description: 'The research idea presents a new and original contribution to the field' },
+        { name: 'Feasibility', description: 'The research can be completed with available resources and within a reasonable timeframe' },
+        { name: 'Impact', description: 'The research’s potential to make a significant contribution to its domain' }
     ]);
     const [chatInput, setChatInput] = useState('');
     const [searchResults, setSearchResults] = useState<any[]>([]);
@@ -38,9 +39,11 @@ export function GlobalModals() {
     const [isSelectedExpanded, setIsSelectedExpanded] = useState(true);
     const setGraphDelta = useUiStore(state => state.setGraphDelta);
     const [chatStarted, setChatStarted] = useState(false); // whether seed step passed
+    const [importUrl, setImportUrl] = useState('');
     const chatEndRef = useRef<HTMLDivElement>(null);
 
     const modalType = activeModal.type;
+    const node = nodes.find(n => n.id === activeModal.nodeId);
 
     useEffect(() => {
         chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -49,7 +52,7 @@ export function GlobalModals() {
     // Pre-fill Elaborate search
     useEffect(() => {
         if (modalType === 'elaborate' && node) {
-            setUserInput(node.data.title || '');
+            setUserInput(node?.data.title || '');
             setSearchResults([]);
             setSelectedArticles([]);
             setSelectedArticleObjs([]);
@@ -57,15 +60,15 @@ export function GlobalModals() {
             setMotivation('');
             setIsSelectedExpanded(true);
         }
-        if (modalType === 'associate' || modalType === 'think-outside-the-box') {
+        if (modalType === 'associate' || modalType === 'think-outside-the-box' || modalType === 'chatgpt-import') {
             setChatStarted(false);
             setSeedInput('');
+            setImportUrl('');
         }
     }, [modalType]);
 
     if (!modalType) return null;
-    const node = nodes.find(n => n.id === activeModal.nodeId);
-    if (!node) return null;
+    if (!node && modalType !== 'chatgpt-import') return null;
 
     const selectedText = activeModal.selectedText;
 
@@ -75,9 +78,9 @@ export function GlobalModals() {
         setMotivation('');
         setSeedInput('');
         setCriteriaList([
-            { name: 'Novelty', description: 'Does this idea offer a new perspective or solve a problem in a unique way?' },
-            { name: 'Feasibility', description: 'Can this idea be implemented given current technology and resources?' },
-            { name: 'Impact', description: 'How significant would the contribution of this idea be to its field?' }
+            { name: 'Novelty', description: 'The research idea presents a new and original contribution to the field' },
+            { name: 'Feasibility', description: 'The research can be completed with available resources and within a reasonable timeframe' },
+            { name: 'Impact', description: 'The research’s potential to make a significant contribution to its domain' }
         ]);
         setChatInput('');
         setSearchResults([]);
@@ -90,6 +93,66 @@ export function GlobalModals() {
         setChatStarted(false);
         setIsSelectedExpanded(true);
         closeModal();
+    };
+
+
+    const handleChatGPTImport = async () => {
+        if (!importUrl) return;
+        setIsLoading(true);
+        try {
+            const res = await fetch(`${API}/api/import/chatgpt`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: importUrl })
+            });
+            const data = await res.json();
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+            if (data.graphDelta) setGraphDelta(data.graphDelta);
+
+            if (data.nodes && data.nodes.length > 0) {
+                const startX = 500;
+                const startY = 100;
+                const spacingY = 200;
+
+                data.nodes.forEach((nodeItem: any, index: number) => {
+                    const newNode: IdeaNodeType = {
+                        id: nodeItem.id,
+                        type: 'ideaNode',
+                        position: { x: startX, y: startY + (index * spacingY) },
+                        data: {
+                            title: nodeItem.title,
+                            description: nodeItem.description,
+                            scaffoldType: nodeItem.scaffoldType,
+                            paperIds: nodeItem.paperIds || [],
+                            isExpanded: true,
+                            backgroundColor: nodeItem.scaffoldType === 'think-outside-the-box' ? '#f3e5f5' : '#ffffff'
+                        }
+                    };
+                    addNode(newNode);
+
+                    if (nodeItem.parentId) {
+                        addEdge({
+                            id: `e-${nodeItem.parentId}-${nodeItem.id}`,
+                            source: nodeItem.parentId,
+                            target: nodeItem.id,
+                            animated: true
+                        });
+                    }
+                });
+
+                const rootId = data.nodes[0].id;
+                addHistoryLog({ type: 'ai', action: 'Imported trajectory from ChatGPT', nodeId: rootId });
+            }
+            handleClose();
+        } catch (error) {
+            console.error(error);
+            alert("Import failed. Check console or server logs.");
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     // -----------------------------------------------------------------------
@@ -153,10 +216,10 @@ export function GlobalModals() {
         if (!node) return null;
         if (isTextMode) {
             const customEvent = new CustomEvent('editor:replace', {
-                detail: { nodeId: node.id, content: newContent }
+                detail: { nodeId: node?.id, content: newContent }
             });
             window.dispatchEvent(customEvent);
-            addHistoryLog({ type: 'ai', action: `Applied ${modalType} to text`, nodeId: node.id });
+            addHistoryLog({ type: 'ai', action: `Applied ${modalType} to text`, nodeId: node?.id || '' });
             return null;
         } else {
             const newNodeId = forcedNodeId || uuidv4();
@@ -169,7 +232,7 @@ export function GlobalModals() {
             addNode({
                 id: newNodeId,
                 type: 'ideaNode',
-                position: { x: node.position.x, y: node.position.y + 150 },
+                position: { x: node?.position.x || 0, y: (node?.position.y || 0) + 150 },
                 style: { width, height: 'auto' },
                 data: {
                     title: extraData?.title || '',
@@ -182,8 +245,8 @@ export function GlobalModals() {
                 }
             });
             addEdge({
-                id: `edge-${node.id}-${newNodeId}`,
-                source: node.id,
+                id: `edge-${node?.id}-${newNodeId}`,
+                source: node?.id || '',
                 target: newNodeId,
                 label: modalType // Add descriptive label for all core scaffolding functions
             });
@@ -193,14 +256,14 @@ export function GlobalModals() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    sourceId: node.id,
-                    sourceContent: { title: node.data.title, description: node.data.description },
+                    sourceId: node?.id,
+                    sourceContent: { title: node?.data.title, description: node?.data.description },
                     targetIds: [newNodeId],
                     edgeType: "spawned_from"
                 })
             }).catch(console.error);
 
-            updateNodeData(node.id, { isExpanded: true });
+            updateNodeData(node?.id || '', { isExpanded: true });
             addHistoryLog({ type: 'ai', action: `Generated ${modalType} node`, nodeId: newNodeId });
             return newNodeId;
         }
@@ -220,7 +283,7 @@ export function GlobalModals() {
                     body: JSON.stringify({
                         operation: modalType,
                         selectedText,
-                        userInput: { nodeId: node.id, userReflections: userInput },
+                        userInput: { nodeId: node?.id, userReflections: userInput },
                     })
                 });
                 const data = await res.json();
@@ -233,10 +296,10 @@ export function GlobalModals() {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            sourceId: node.id,
+                            sourceId: node?.id,
                             targetIds: extraPaperIds,
                             edgeType: "cites",
-                            sourceContent: { title: node.data.title, description: node.data.description }
+                            sourceContent: { title: node?.data.title, description: node?.data.description }
                         })
                     }).then(r => r.json()).then(d => {
                         if (d.graphDelta) setGraphDelta(d.graphDelta);
@@ -257,7 +320,7 @@ export function GlobalModals() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'reframe',
-                        nodeContent: { title: node.data.title, description: node.data.description },
+                        nodeContent: { title: node?.data.title, description: node?.data.description },
                         userInput: { newDomains: userInput },
                     })
                 });
@@ -272,11 +335,11 @@ export function GlobalModals() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'elaborate',
-                        nodeContent: { title: node.data.title, description: node.data.description },
+                        nodeContent: { title: node?.data.title, description: node?.data.description },
                         userInput: { articleIds: selectedArticles, motivation },
                         context: {
-                            nodeId: node.id,
-                            abstractsContext: node.data.abstractsContext,
+                            nodeId: node?.id,
+                            abstractsContext: node?.data.abstractsContext,
                         }
                     })
                 });
@@ -321,9 +384,9 @@ export function GlobalModals() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'critique',
-                        nodeContent: { title: node.data.title, description: node.data.description },
+                        nodeContent: { title: node?.data.title, description: node?.data.description },
                         userInput: criteriaList,
-                        context: { nodeId: node.id }
+                        context: { nodeId: node?.id }
                     })
                 });
                 const data = await res.json();
@@ -341,7 +404,7 @@ export function GlobalModals() {
                     outHtml += `<p>${output?.description || JSON.stringify(output)}</p>`;
                 }
                 outHtml += buildRefsHtml(references);
-                const extraData = { critiquePayload: { sourceNodeId: node.id, criteria: criteriaList } };
+                const extraData = { critiquePayload: { sourceNodeId: node?.id, criteria: criteriaList } };
                 const newNodeId = applyContent(outHtml, extraData);
 
                 if (newNodeId) {
@@ -396,8 +459,8 @@ export function GlobalModals() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'reframe-finalize',
-                        nodeContent: { title: node.data.title, description: node.data.description },
-                        context: { selectedDirection, nodeId: node.id }
+                        nodeContent: { title: node?.data.title, description: node?.data.description },
+                        context: { selectedDirection, nodeId: node?.id }
                     })
                 });
                 const data = await res.json();
@@ -437,14 +500,14 @@ export function GlobalModals() {
             applyContent(resultText);
 
             // Write selected concept to Knowledge Graph (distill / elevate only)
-            if ((modalType === 'distill' || modalType === 'elevate') && resultText && node.id) {
+            if ((modalType === 'distill' || modalType === 'elevate') && resultText && node?.id) {
                 // Fire-and-forget — don't block the user
                 fetch(`${API}/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'register-concept',
-                        userInput: { nodeId: node.id, conceptLabel: resultText.slice(0, 120) }
+                        userInput: { nodeId: node?.id, conceptLabel: resultText.slice(0, 120) }
                     })
                 }).catch(() => {/* ignore errors */ });
             }
@@ -463,13 +526,13 @@ export function GlobalModals() {
     const handleStartChat = () => {
         // After seed friction question answered, open chat
         setChatStarted(true);
+        if (seedInput.trim()) {
+            sendChatMessage(seedInput);
+        }
     };
 
-    const handleSendChatMessage = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!chatInput.trim()) return;
-        const messageText = chatInput;
-        setChatInput('');
+    const sendChatMessage = async (messageText: string) => {
+        if (!messageText.trim()) return;
         addChatMessage('user', messageText);
         const aiMessageId = uuidv4();
         setIsLoading(true);
@@ -480,9 +543,9 @@ export function GlobalModals() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     operation: modalType,
-                    sessionId: node.id,
+                    sessionId: node?.id,
                     message: messageText,
-                    nodeContent: { title: node.data.title, description: node.data.description }
+                    nodeContent: { title: node?.data.title, description: node?.data.description }
                 })
             });
             if (!response.body) throw new Error("No readable stream");
@@ -517,6 +580,14 @@ export function GlobalModals() {
         }
     };
 
+    const handleSendChatMessage = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!chatInput.trim()) return;
+        const messageText = chatInput;
+        setChatInput('');
+        sendChatMessage(messageText);
+    };
+
     const handleConcludeChat = async () => {
         if (chatHistory.length === 0) { handleClose(); return; }
         setIsLoading(true);
@@ -528,8 +599,8 @@ export function GlobalModals() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     operation: synthesizeOp,
-                    sessionId: node.id,
-                    nodeContent: { title: node.data.title, description: node.data.description }
+                    sessionId: node?.id,
+                    nodeContent: { title: node?.data.title, description: node?.data.description }
                 })
             });
             const data = await res.json();
@@ -590,6 +661,7 @@ export function GlobalModals() {
     else if (modalType === 'reframe') { title = 'Reframe Idea'; question = 'What other research domains could this idea relate to?' }
     else if (modalType === 'elaborate') { title = 'Elaborate Idea' }
     else if (modalType === 'critique') { title = 'Critique Idea' }
+    else if (modalType === 'chatgpt-import') { title = 'Import ChatGPT Idea Trajectory' }
     else if (modalType === 'associate') { title = 'Associate Ideas (Dialogue)' }
     else if (modalType === 'think-outside-the-box') { title = 'Think Outside the Box (Dialogue)' }
     else if (modalType === 'revise') { title = 'Revise Text'; question = 'Describe a specific focus for the revision (optional):' }
@@ -704,7 +776,7 @@ export function GlobalModals() {
                                                 onChange={e => setUserInput(e.target.value)}
                                                 className="modal-textarea"
                                                 style={{ flexGrow: 1, minHeight: '40px', padding: '8px' }}
-                                                placeholder="Search ArXiv for related papers..."
+                                                placeholder="Enter keywords to search for related papers"
                                             />
                                             <button className="btn-secondary" onClick={() => handleSearch(false)} disabled={isLoading}>Search</button>
                                         </div>
@@ -861,6 +933,44 @@ export function GlobalModals() {
                                 </div>
                             </>
                         )
+                    ) : modalType === 'chatgpt-import' ? (
+                        <div className="modal-body" style={{ flexGrow: 1, padding: '24px' }}>
+                            <div className="import-container" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                <div style={{ background: '#f0f9ff', padding: '16px', borderRadius: '12px', border: '1px solid #bae6fd' }}>
+                                    <p style={{ margin: 0, fontSize: '14px', color: '#0369a1', lineHeight: '1.5' }}>
+                                        Paste a public ChatGPT shared link here. We will analyze the conversation,
+                                        extract the core idea evolution, and plot it as a trajectory of nodes
+                                        complete with academic references.
+                                    </p>
+                                </div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    <label className="modal-label">ChatGPT Shared Link URL:</label>
+                                    <input
+                                        type="text"
+                                        className="modal-textarea"
+                                        style={{ minHeight: '45px', padding: '12px' }}
+                                        value={importUrl}
+                                        onChange={e => setImportUrl(e.target.value)}
+                                        placeholder="https://chatgpt.com/share/..."
+                                        disabled={isLoading}
+                                    />
+                                </div>
+                                {isLoading && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '20px 0' }}>
+                                        <div className="btn-spinner" style={{ width: '30px', height: '30px', borderWidth: '3px' }} />
+                                        <p style={{ margin: 0, fontSize: '14px', color: '#64748b' }}>Scraping conversation and extracting trajectory...</p>
+                                    </div>
+                                )}
+                            </div>
+                            {!isLoading && (
+                                <div className="modal-actions" style={{ padding: '24px 0 0 0', borderTop: 'none', justifyContent: 'flex-end' }}>
+                                    <button className="btn-secondary" onClick={handleClose}>Cancel</button>
+                                    <button className="btn-primary" onClick={handleChatGPTImport} disabled={!importUrl.trim()}>
+                                        Import Trajectory
+                                    </button>
+                                </div>
+                            )}
+                        </div>
                     ) : step === 1 ? (
                         <>
                             <div className="modal-body" style={{ flexGrow: 1, overflowY: 'auto' }}>
