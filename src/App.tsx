@@ -8,6 +8,9 @@ import { GlobalModals } from './components/Modals';
 import { HistoryTracker } from './components/HistoryTracker';
 import { useUiStore } from './store/useUiStore';
 
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { KnowledgeGraphExplorer } from './components/KnowledgeGraphExplorer';
+
 const nodeTypes = {
     ideaNode: IdeaNode,
 };
@@ -137,6 +140,30 @@ function TrackerCanvas() {
                 <Background />
                 <Controls />
                 <HistoryTracker />
+                <button
+                    onClick={async () => {
+                        if (confirm('Are you sure you want to clear the entire canvas and knowledge graph? This cannot be undone.')) {
+                            await fetch('http://localhost:5001/api/graph/clear', { method: 'POST' });
+                            useStore.getState().clearAllData();
+                        }
+                    }}
+                    style={{
+                        position: 'absolute',
+                        top: 20,
+                        left: 20,
+                        zIndex: 10,
+                        padding: '8px 16px',
+                        background: '#ffffffff',
+                        color: 'black',
+                        border: 'none',
+                        borderRadius: '6px',
+                        fontWeight: 400,
+                        cursor: 'pointer',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
+                    }}
+                >
+                    Clear Canvas
+                </button>
             </ReactFlow>
         </div>
     );
@@ -144,10 +171,17 @@ function TrackerCanvas() {
 
 export default function App() {
     return (
-        <ReactFlowProvider>
-            <TrackerCanvas />
-            <GlobalModals />
+        <BrowserRouter>
+            <Routes>
+                <Route path="/" element={
+                    <ReactFlowProvider>
+                        <TrackerCanvas />
+                        <GlobalModals />
+                    </ReactFlowProvider>
+                } />
+                <Route path="/graph" element={<KnowledgeGraphExplorer />} />
+            </Routes>
             <GlobalGraphDeltaToast />
-        </ReactFlowProvider>
+        </BrowserRouter>
     );
 }

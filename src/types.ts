@@ -53,4 +53,5 @@ export interface AppState {
     addEdge: (edge: Edge) => void;
     addHistoryLog: (log: Omit<OperationLog, 'id' | 'timestamp'>) => void;
     toggleNodeExpansion: (id: string) => void;
+    clearAllData: () => void;
 }

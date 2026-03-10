@@ -140,6 +140,33 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
         }
     }, [data.isEditing, editor, id, updateNodeData]);
 
+    // Autosave sync to backend Knowledge Graph
+    useEffect(() => {
+        // Debounce the save to prevent flooding the backend on every keystroke
+        const timer = setTimeout(async () => {
+            // Only auto-save if we have at least a non-empty string in title or description 
+            // to avoid syncing purely empty states immediately on mount if unnecessary.
+            // We still want to sync if it was cleared out.
+            if (data.title === undefined && data.description === undefined) return;
+
+            try {
+                await fetch('http://localhost:5001/api/graph/node/upsert', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        nodeId: id,
+                        title: data.title || '',
+                        description: data.description || ''
+                    })
+                });
+            } catch (err) {
+                console.error("Autosave to graph failed:", err);
+            }
+        }, 1000); // 1-second debounce
+
+        return () => clearTimeout(timer);
+    }, [id, data.title, data.description]);
+
 
     useEffect(() => {
         const handleAppend = (e: Event) => {
@@ -256,6 +283,37 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                 target: newNodeId,
                 label: 'revision'
             });
+
+            // --- LINKING TO BACKEND GRAPH ---
+            // 1. Link parent idea (source of critique) to new idea
+            fetch('http://localhost:5001/api/graph/link-batch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sourceId: parentId,
+                    sourceContent: { title: parentNode.data.title, description: parentNode.data.description },
+                    targetIds: [newNodeId],
+                    edgeType: "spawned_from"
+                })
+            }).catch(console.error);
+
+            // 2. Link ReAct-selected papers to new idea
+            const extraPaperIds = resData.payload?.paperIds || [];
+            if (extraPaperIds.length > 0) {
+                fetch('http://localhost:5001/api/graph/link-batch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sourceId: newNodeId,
+                        sourceContent: { title, description: description },
+                        targetIds: extraPaperIds,
+                        edgeType: "cites"
+                    })
+                }).then(r => r.json()).then(d => {
+                    const setGraphDelta = useUiStore.getState().setGraphDelta;
+                    if (d.graphDelta) setGraphDelta(d.graphDelta);
+                }).catch(console.error);
+            }
         } catch (error) {
             console.error("Failed to revise from critique", error);
             alert("Revision failed: " + error);
@@ -337,8 +395,8 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                             ) : (
                                 <div className="toolbar-group node-toolbar-inner">
                                     <span className="toolbar-label">Idea:</span>
-                                    <button onClick={() => openModal('reframe', id)} title="Reframe"><GitMerge size={14} /> Reframe</button>
                                     <button onClick={() => openModal('elaborate', id)} title="Elaborate"><PlusCircle size={14} /> Elaborate</button>
+                                    <button onClick={() => openModal('reframe', id)} title="Reframe"><GitMerge size={14} /> Reframe</button>
                                     <button disabled={!hasDescription} onClick={() => openModal('critique', id)} title="Critique (requires description)"><CheckSquare size={14} /> Critique</button>
                                     <button disabled={!hasDescription} onClick={() => openModal('associate', id)} title="Associate (requires description)"><LinkIcon size={14} /> Associate</button>
                                     <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', id)} title="Think Outside the Box (requires description)"><Lightbulb size={14} /> Outside Box</button>

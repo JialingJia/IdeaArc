@@ -97,7 +97,11 @@ export function GlobalModals() {
     // -----------------------------------------------------------------------
     const handleSearch = async (isLoadMore = false) => {
         if (isLoadMore) setIsFetchingMore(true);
-        else { setIsLoading(true); setSearchOffset(0); }
+        else {
+            setIsLoading(true);
+            setSearchResults([]);
+            setSearchOffset(0);
+        }
         const currentOffset = isLoadMore ? searchOffset + 10 : 0;
         try {
             const res = await fetch(`${API}/api/academic-search`, {
@@ -106,11 +110,24 @@ export function GlobalModals() {
                 body: JSON.stringify({ query: userInput, offset: currentOffset })
             });
             const data = await res.json();
+            const newResults = data.results || [];
+            const uniqueResults: any[] = [];
+            const seenIds = new Set();
+            for (const r of newResults) {
+                if (!seenIds.has(r.id)) {
+                    seenIds.add(r.id);
+                    uniqueResults.push(r);
+                }
+            }
             if (isLoadMore) {
-                setSearchResults([...searchResults, ...(data.results || [])]);
+                setSearchResults(prev => {
+                    const existingIds = new Set(prev.map((p: any) => p.id));
+                    const newUnique = uniqueResults.filter(r => !existingIds.has(r.id));
+                    return [...prev, ...newUnique];
+                });
                 setSearchOffset(currentOffset);
             } else {
-                setSearchResults(data.results || []);
+                setSearchResults(uniqueResults);
                 setSearchOffset(0);
             }
         } catch (error) {
@@ -132,16 +149,17 @@ export function GlobalModals() {
     // -----------------------------------------------------------------------
     // Apply content to canvas (text-replace or new node)
     // -----------------------------------------------------------------------
-    const applyContent = (newContent: string, extraData?: any) => {
-        if (!node) return;
+    const applyContent = (newContent: string, extraData?: any, forcedNodeId?: string) => {
+        if (!node) return null;
         if (isTextMode) {
             const customEvent = new CustomEvent('editor:replace', {
                 detail: { nodeId: node.id, content: newContent }
             });
             window.dispatchEvent(customEvent);
             addHistoryLog({ type: 'ai', action: `Applied ${modalType} to text`, nodeId: node.id });
+            return null;
         } else {
-            const newNodeId = uuidv4();
+            const newNodeId = forcedNodeId || uuidv4();
             const plainText = newContent.replace(/<[^>]*>?/gm, '');
             const charCount = plainText.length;
             let width = 200;
@@ -169,8 +187,22 @@ export function GlobalModals() {
                 target: newNodeId,
                 label: modalType // Add descriptive label for all core scaffolding functions
             });
+
+            // Link parent idea to new idea in backend Knowledge Graph
+            fetch(`${API}/api/graph/link-batch`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sourceId: node.id,
+                    sourceContent: { title: node.data.title, description: node.data.description },
+                    targetIds: [newNodeId],
+                    edgeType: "spawned_from"
+                })
+            }).catch(console.error);
+
             updateNodeData(node.id, { isExpanded: true });
             addHistoryLog({ type: 'ai', action: `Generated ${modalType} node`, nodeId: newNodeId });
+            return newNodeId;
         }
     };
 
@@ -193,6 +225,23 @@ export function GlobalModals() {
                 });
                 const data = await res.json();
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
+
+                // Immediately link newly discovered papers to the current node
+                const extraPaperIds = data.payload?.paperIds || [];
+                if (extraPaperIds.length > 0) {
+                    fetch(`${API}/api/graph/link-batch`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            sourceId: node.id,
+                            targetIds: extraPaperIds,
+                            edgeType: "cites",
+                            sourceContent: { title: node.data.title, description: node.data.description }
+                        })
+                    }).then(r => r.json()).then(d => {
+                        if (d.graphDelta) setGraphDelta(d.graphDelta);
+                    }).catch(console.error);
+                }
 
                 if (modalType === 'distill' && Array.isArray(genResponse) && Array.isArray(data.payload?.output) && step === 2) {
                     setGenResponse([...genResponse, ...data.payload.output]);
@@ -239,7 +288,28 @@ export function GlobalModals() {
                 const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
                 const extraData: any = { title };
                 if (output?.abstractsContext) extraData.abstractsContext = output.abstractsContext;
-                applyContent(outHtml, extraData);
+                const newNodeId = applyContent(outHtml, extraData);
+
+                // Link papers to newly generated idea node
+                if (newNodeId && selectedArticles.length > 0) {
+                    try {
+                        const linkRes = await fetch(`${API}/api/graph/link-batch`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                sourceId: newNodeId,
+                                targetIds: selectedArticles,
+                                edgeType: 'cites',
+                                sourceContent: { title, description: output?.description || '' }
+                            })
+                        });
+                        const linkData = await linkRes.json();
+                        if (linkData.graphDelta) setGraphDelta(linkData.graphDelta);
+                    } catch (err) {
+                        console.error('Failed to link selected articles', err);
+                    }
+                }
+
                 setIsLoading(false);
                 handleClose();
                 return;
@@ -272,17 +342,40 @@ export function GlobalModals() {
                 }
                 outHtml += buildRefsHtml(references);
                 const extraData = { critiquePayload: { sourceNodeId: node.id, criteria: criteriaList } };
-                applyContent(outHtml, extraData);
+                const newNodeId = applyContent(outHtml, extraData);
+
+                if (newNodeId) {
+                    const extraPaperIds = data.payload?.paperIds || [];
+                    if (extraPaperIds.length > 0) {
+                        fetch(`${API}/api/graph/link-batch`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                sourceId: newNodeId,
+                                sourceContent: { title: "Critique Summary", description: outHtml },
+                                targetIds: extraPaperIds,
+                                edgeType: "cites"
+                            })
+                        }).then(r => r.json()).then(d => {
+                            if (d.graphDelta) setGraphDelta(d.graphDelta);
+                        }).catch(console.error);
+                    }
+                }
+
                 setIsLoading(false);
                 handleClose();
                 return;
             }
 
-            setStep(2);
+            if (['distill', 'elevate', 'revise', 'reframe'].includes(modalType as string)) {
+                setStep(2);
+            }
         } catch (error) {
             console.error('API Error:', error);
             setGenResponse("Failed to connect to the AI backend. Is the Flask server running?");
-            setStep(2);
+            if (['distill', 'elevate', 'revise', 'reframe'].includes(modalType as string)) {
+                setStep(2);
+            }
         } finally {
             setIsLoading(false);
         }
@@ -313,7 +406,24 @@ export function GlobalModals() {
                 const title = output?.title || 'Reframed Idea';
                 const refsHtml = buildRefsHtml(data.payload?.refs || '');
                 const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
-                applyContent(outHtml, { title });
+                const newNodeId = applyContent(outHtml, { title });
+                if (newNodeId) {
+                    const extraPaperIds = data.payload?.paperIds || [];
+                    if (extraPaperIds.length > 0) {
+                        fetch(`${API}/api/graph/link-batch`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                sourceId: newNodeId,
+                                sourceContent: { title, description: outHtml },
+                                targetIds: extraPaperIds,
+                                edgeType: "cites"
+                            })
+                        }).then(r => r.json()).then(d => {
+                            if (d.graphDelta) setGraphDelta(d.graphDelta);
+                        }).catch(console.error);
+                    }
+                }
             } catch (error) {
                 console.error(error);
             } finally {
@@ -428,7 +538,31 @@ export function GlobalModals() {
             const title = output?.title || 'Synthesized Idea';
             const refsHtml = buildRefsHtml(data.payload?.refs || '');
             const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
-            applyContent(outHtml, { title });
+
+            // Generate ID upfront so we can link it
+            const newNodeId = uuidv4();
+            const createdNodeId = applyContent(outHtml, { title }, newNodeId);
+
+            // If there are papers discussed, link them to the newly created node
+            const extraPaperIds = data.payload?.paperIds || [];
+            if (createdNodeId && extraPaperIds.length > 0) {
+                try {
+                    const linkRes = await fetch(`${API}/api/graph/link-batch`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            sourceId: createdNodeId,
+                            targetIds: extraPaperIds,
+                            edgeType: 'cites',
+                            sourceContent: { title, description: output?.description || '' }
+                        })
+                    });
+                    const linkData = await linkRes.json();
+                    if (linkData.graphDelta) setGraphDelta(linkData.graphDelta);
+                } catch (linkError) {
+                    console.error('Failed to link papers to new node', linkError);
+                }
+            }
         } catch (error) {
             console.error(error);
         } finally {
@@ -496,8 +630,8 @@ export function GlobalModals() {
                                     <div className="empty-chat-state">
                                         <p>
                                             {modalType === 'associate'
-                                                ? 'Ask me about cross-domain connections, analogies, or request ArXiv papers to ground the discussion.'
-                                                : 'Let\'s challenge the assumptions of your idea. Ask me anything or request ArXiv papers to ground the discussion.'}
+                                                ? 'Ask me about cross-domain connections, analogies, or request papers to ground the discussion.'
+                                                : 'Let\'s challenge the assumptions of your idea. Ask me anything or request papers to ground the discussion.'}
                                         </p>
                                     </div>
                                 ) : (
@@ -558,140 +692,151 @@ export function GlobalModals() {
 
                     {/*  ---------- ELABORATE ---------- */}
                     {modalType === 'elaborate' ? (
-                        <>
-                            <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                                {/* Paper search */}
-                                <div style={{ paddingBottom: '0px' }}>
-                                    <div style={{ display: 'flex', gap: '8px' }}>
-                                        <input
-                                            type="text"
-                                            value={userInput}
-                                            onChange={e => setUserInput(e.target.value)}
-                                            className="modal-textarea"
-                                            style={{ flexGrow: 1, minHeight: '40px', padding: '8px' }}
-                                            placeholder="Search ArXiv for related papers..."
-                                        />
-                                        <button className="btn-secondary" onClick={() => handleSearch(false)} disabled={isLoading}>Search</button>
+                        step === 1 ? (
+                            <>
+                                <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                                    {/* Paper search */}
+                                    <div style={{ paddingBottom: '0px' }}>
+                                        <div style={{ display: 'flex', gap: '8px' }}>
+                                            <input
+                                                type="text"
+                                                value={userInput}
+                                                onChange={e => setUserInput(e.target.value)}
+                                                className="modal-textarea"
+                                                style={{ flexGrow: 1, minHeight: '40px', padding: '8px' }}
+                                                placeholder="Search ArXiv for related papers..."
+                                            />
+                                            <button className="btn-secondary" onClick={() => handleSearch(false)} disabled={isLoading}>Search</button>
+                                        </div>
                                     </div>
-                                </div>
-                                {(() => {
-                                    const selectedIds = new Set(selectedArticles);
-                                    const pinnedItems = selectedArticleObjs;
-                                    const restItems = searchResults.filter((r: any) => !selectedIds.has(r.id));
+                                    {(() => {
+                                        const selectedIds = new Set(selectedArticles);
+                                        const pinnedItems = selectedArticleObjs;
+                                        const restItems = searchResults.filter((r: any) => !selectedIds.has(r.id));
 
-                                    if (pinnedItems.length === 0 && restItems.length === 0 && searchResults.length === 0) {
+                                        if (pinnedItems.length === 0 && restItems.length === 0 && searchResults.length === 0) {
+                                            return (
+                                                <div className="search-results-list" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                    <p style={{ fontSize: '12px', color: '#64748b' }}>Search to find relevant literature.</p>
+                                                </div>
+                                            );
+                                        }
+
                                         return (
-                                            <div className="search-results-list" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                                <p style={{ fontSize: '12px', color: '#64748b' }}>Search to find relevant literature.</p>
-                                            </div>
-                                        );
-                                    }
-
-                                    return (
-                                        <>
-                                            {/* Sticky Selected Section */}
-                                            {pinnedItems.length > 0 && (
-                                                <div style={{ marginBottom: '6px', flexShrink: 0 }}>
-                                                    <div
-                                                        onClick={() => setIsSelectedExpanded(!isSelectedExpanded)}
-                                                        style={{
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            gap: '0px',
-                                                            cursor: 'pointer',
-                                                            padding: '6px 8px',
-                                                            background: 'rgba(59, 130, 246, 0.08)',
-                                                            borderRadius: '6px',
-                                                            userSelect: 'none'
-                                                        }}
-                                                    >
-                                                        {isSelectedExpanded ? <ChevronDown size={14} color="var(--primary-color)" /> : <ChevronRight size={14} color="var(--primary-color)" />}
-                                                        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--primary-color)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                                                            Selected ({pinnedItems.length})
-                                                        </span>
-                                                    </div>
-                                                    {isSelectedExpanded && (
-                                                        <div style={{
-                                                            display: 'flex',
-                                                            flexDirection: 'column',
-                                                            gap: '8px',
-                                                            marginTop: '8px',
-                                                            maxHeight: '30vh',
-                                                            overflowY: 'auto',
-                                                            paddingBottom: '8px',
-                                                            borderBottom: '1px solid #e2e8f0'
-                                                        }}>
-                                                            {pinnedItems.map((paper: any) => (
-                                                                <label key={paper.id} style={{ display: 'flex', gap: '8px', padding: '8px', background: 'rgba(59, 130, 246, 0.05)', borderRadius: '8px', cursor: 'pointer', border: '1px solid var(--primary-color)' }}>
-                                                                    <input
-                                                                        type="checkbox"
-                                                                        checked={true}
-                                                                        onChange={() => {
-                                                                            setSelectedArticles(selectedArticles.filter(id => id !== paper.id));
-                                                                            setSelectedArticleObjs(selectedArticleObjs.filter((o: any) => o.id !== paper.id));
-                                                                        }}
-                                                                        style={{ marginTop: '4px', flexShrink: 0 }}
-                                                                    />
-                                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
-                                                                        {paper.url ? (
-                                                                            <a href={paper.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ fontSize: '13px', fontWeight: 600, color: '#2563eb', textDecoration: 'none' }}>
-                                                                                {paper.title}
-                                                                            </a>
-                                                                        ) : (
-                                                                            <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{paper.title}</span>
-                                                                        )}
-                                                                        <span style={{ fontSize: '11px', color: '#64748b' }}>{paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}</span>
-                                                                        <span style={{ fontSize: '11px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
-                                                                    </div>
-                                                                </label>
-                                                            ))}
+                                            <>
+                                                {/* Sticky Selected Section */}
+                                                {pinnedItems.length > 0 && (
+                                                    <div style={{ marginBottom: '6px', flexShrink: 0 }}>
+                                                        <div
+                                                            onClick={() => setIsSelectedExpanded(!isSelectedExpanded)}
+                                                            style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                gap: '0px',
+                                                                cursor: 'pointer',
+                                                                padding: '6px 8px',
+                                                                background: 'rgba(59, 130, 246, 0.08)',
+                                                                borderRadius: '6px',
+                                                                userSelect: 'none'
+                                                            }}
+                                                        >
+                                                            {isSelectedExpanded ? <ChevronDown size={14} color="var(--primary-color)" /> : <ChevronRight size={14} color="var(--primary-color)" />}
+                                                            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--primary-color)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                                                                Selected ({pinnedItems.length})
+                                                            </span>
                                                         </div>
+                                                        {isSelectedExpanded && (
+                                                            <div style={{
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                gap: '8px',
+                                                                marginTop: '8px',
+                                                                maxHeight: '30vh',
+                                                                overflowY: 'auto',
+                                                                paddingBottom: '8px',
+                                                                borderBottom: '1px solid #e2e8f0'
+                                                            }}>
+                                                                {pinnedItems.map((paper: any) => (
+                                                                    <label key={paper.id} style={{ display: 'flex', gap: '8px', padding: '8px', background: 'rgba(59, 130, 246, 0.05)', borderRadius: '8px', cursor: 'pointer', border: '1px solid var(--primary-color)' }}>
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={true}
+                                                                            onChange={() => {
+                                                                                setSelectedArticles(prev => prev.filter(id => id !== paper.id));
+                                                                                setSelectedArticleObjs(prev => prev.filter((o: any) => o.id !== paper.id));
+                                                                            }}
+                                                                            style={{ marginTop: '4px', flexShrink: 0 }}
+                                                                        />
+                                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+                                                                            {paper.url ? (
+                                                                                <a href={paper.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ fontSize: '13px', fontWeight: 600, color: '#2563eb', textDecoration: 'none' }}>
+                                                                                    {paper.title}
+                                                                                </a>
+                                                                            ) : (
+                                                                                <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{paper.title}</span>
+                                                                            )}
+                                                                            <span style={{ fontSize: '11px', color: '#64748b' }}>{paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}</span>
+                                                                            <span style={{ fontSize: '11px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
+                                                                        </div>
+                                                                    </label>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {/* Scrollable Search Results */}
+                                                <div
+                                                    className="search-results-list"
+                                                    onScroll={handleScroll}
+                                                    style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, overflowY: 'auto', paddingRight: '4px' }}
+                                                >
+                                                    {restItems.map((paper: any) => (
+                                                        <label key={paper.id} style={{ display: 'flex', gap: '8px', padding: '8px', background: 'rgba(0,0,0,0.02)', borderRadius: '8px', cursor: 'pointer', border: '1px solid transparent' }}>
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={false}
+                                                                onChange={(e) => {
+                                                                    if (e.target.checked) {
+                                                                        setSelectedArticles(prev => prev.includes(paper.id) ? prev : [...prev, paper.id]);
+                                                                        setSelectedArticleObjs(prev => prev.some((p: any) => p.id === paper.id) ? prev : [...prev, paper]);
+                                                                    }
+                                                                }}
+                                                                style={{ marginTop: '4px', flexShrink: 0 }}
+                                                            />
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+                                                                {paper.url ? (
+                                                                    <a href={paper.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ fontSize: '12px', fontWeight: 500, color: '#2563eb', textDecoration: 'none' }}>
+                                                                        {paper.title}
+                                                                    </a>
+                                                                ) : (
+                                                                    <span style={{ fontSize: '13px', fontWeight: 400, color: '#334155' }}>{paper.title}</span>
+                                                                )}
+                                                                <span style={{ fontSize: '11px', color: '#64748b' }}>{paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}</span>
+                                                                <span style={{ fontSize: '11px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
+                                                            </div>
+                                                        </label>
+                                                    ))}
+                                                    {isFetchingMore && (
+                                                        <div style={{ padding: '10px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>Loading more papers...</div>
                                                     )}
                                                 </div>
-                                            )}
-
-                                            {/* Scrollable Search Results */}
-                                            <div
-                                                className="search-results-list"
-                                                onScroll={handleScroll}
-                                                style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, overflowY: 'auto', paddingRight: '4px' }}
-                                            >
-                                                {restItems.map((paper: any) => (
-                                                    <label key={paper.id} style={{ display: 'flex', gap: '8px', padding: '8px', background: 'rgba(0,0,0,0.02)', borderRadius: '8px', cursor: 'pointer', border: '1px solid transparent' }}>
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={false}
-                                                            onChange={(e) => {
-                                                                if (e.target.checked) {
-                                                                    setSelectedArticles([...selectedArticles, paper.id]);
-                                                                    setSelectedArticleObjs([...selectedArticleObjs, paper]);
-                                                                }
-                                                            }}
-                                                            style={{ marginTop: '4px', flexShrink: 0 }}
-                                                        />
-                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
-                                                            {paper.url ? (
-                                                                <a href={paper.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ fontSize: '13px', fontWeight: 600, color: '#2563eb', textDecoration: 'none' }}>
-                                                                    {paper.title}
-                                                                </a>
-                                                            ) : (
-                                                                <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{paper.title}</span>
-                                                            )}
-                                                            <span style={{ fontSize: '11px', color: '#64748b' }}>{paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}</span>
-                                                            <span style={{ fontSize: '11px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
-                                                        </div>
-                                                    </label>
-                                                ))}
-                                                {isFetchingMore && (
-                                                    <div style={{ padding: '10px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>Loading more papers...</div>
-                                                )}
-                                            </div>
-                                        </>
-                                    );
-                                })()}
-                                {/* Motivation field (2nd friction) */}
-                                {selectedArticles.length > 0 && (
-                                    <div style={{ paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
+                                            </>
+                                        );
+                                    })()}
+                                </div>
+                                <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
+                                    <button className="btn-secondary" onClick={handleClose} disabled={isLoading}>Cancel</button>
+                                    <button className="btn-primary" onClick={() => setStep(2)} disabled={isLoading || selectedArticles.length === 0}>
+                                        Next
+                                    </button>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                                    {/* Motivation field (2nd friction) */}
+                                    <div>
                                         <label className="modal-label" style={{ marginBottom: '6px', display: 'block' }}>
                                             Motivation: why does your idea stand out?
                                         </label>
@@ -699,19 +844,23 @@ export function GlobalModals() {
                                             className="modal-textarea"
                                             value={motivation}
                                             onChange={e => setMotivation(e.target.value)}
-                                            rows={2}
+                                            rows={4}
+                                            autoFocus
                                             placeholder="e.g. Unlike prior work, my idea addresses X by doing Y..."
                                         />
+                                        <p style={{ fontSize: '13px', color: '#64748b', marginTop: '12px' }}>
+                                            Selected Context: {selectedArticles.length} paper(s)
+                                        </p>
                                     </div>
-                                )}
-                            </div>
-                            <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
-                                <button className="btn-secondary" onClick={handleClose} disabled={isLoading}>Cancel</button>
-                                <button className="btn-primary" onClick={handleNextStep} disabled={isLoading || selectedArticles.length === 0}>
-                                    {isLoading ? <><span className="btn-spinner" />Generating…</> : `Elaborate with ${selectedArticles.length} paper(s)`}
-                                </button>
-                            </div>
-                        </>
+                                </div>
+                                <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
+                                    <button className="btn-secondary" onClick={() => setStep(1)} disabled={isLoading}>Back</button>
+                                    <button className="btn-primary" onClick={handleNextStep} disabled={isLoading}>
+                                        {isLoading ? <><span className="btn-spinner" />Generating…</> : `Elaborate with Papers`}
+                                    </button>
+                                </div>
+                            </>
+                        )
                     ) : step === 1 ? (
                         <>
                             <div className="modal-body" style={{ flexGrow: 1, overflowY: 'auto' }}>

@@ -1,0 +1,209 @@
+import json
+from flask import Blueprint, request, jsonify, Response, stream_with_context
+from langchain_core.messages import AIMessageChunk
+
+from config.operations import OPERATION_CONFIG, get_session_history
+from knowledge_graph import canvas_graph
+from services.operation_service import dispatch_operation
+from services.graph_service import ingest_paper_unified
+from agents.text_agent import _filter_and_renumber_refs
+from agents.dialogue_agent import react_agent
+
+agent_bp = Blueprint('agent_bp', __name__)
+
+def _output_type(cfg: dict) -> str:
+    spec = cfg.get("output_spec", "string")
+    if spec == "string[]":
+        return "options"
+    if spec in ("node-object", "critique-array"):
+        return "node"
+    if spec == "stream":
+        return "stream"
+    return "text"
+
+# ===========================================================================
+# UNIFIED AGENT ENDPOINT
+# ===========================================================================
+
+@agent_bp.route('', methods=['POST'])
+def unified_agent():
+    """
+    Single entry point for all non-streaming idea operations.
+    Streaming dialogue operations use /stream.
+    """
+    data = request.json
+    operation = data.get('operation', '')
+    node_content = data.get('nodeContent', {})         # { title, description }
+    selected_text = data.get('selectedText', '')
+    user_input = data.get('userInput', {})             # varies per operation
+    session_id = data.get('sessionId', '')
+    context = data.get('context', {})                  # e.g. abstractsContext, selectedDirection
+
+    if operation not in OPERATION_CONFIG:
+        return jsonify({"error": f"Unknown operation: {operation}"}), 400
+
+    n_user = user_input.get("nodeId", "") if isinstance(user_input, dict) else ""
+    n_ctx = context.get("nodeId", "") if isinstance(context, dict) else ""
+    node_id = session_id or n_user or n_ctx
+    if node_id and node_content:
+        canvas_graph.add_idea_node(
+            node_id, 
+            title=node_content.get("title", ""), 
+            description=node_content.get("description", "")
+        )
+
+    cfg = OPERATION_CONFIG[operation]
+    snap = canvas_graph.checkpoint()
+
+    try:
+        result_payload = dispatch_operation(operation, cfg, node_content, selected_text, user_input, context, session_id)
+        
+        # Normalize and filter citations if refs are present
+        if isinstance(result_payload, dict) and result_payload.get("refs"):
+            new_out, new_refs = _filter_and_renumber_refs(result_payload.get("output"), result_payload["refs"])
+            result_payload["output"] = new_out
+            result_payload["refs"] = new_refs
+
+    except Exception as e:
+        print(f"Error in /api/agent ({operation}): {e}")
+        return jsonify({"error": str(e)}), 500
+
+    graph_delta = canvas_graph.delta_since(snap)
+    return jsonify({
+        "outputType": _output_type(cfg),
+        "payload": result_payload,
+        "graphDelta": graph_delta,
+        "context": {}
+    })
+
+
+# ===========================================================================
+# STREAMING DIALOGUE ENDPOINT
+# ===========================================================================
+
+@agent_bp.route('/stream', methods=['POST'])
+def agent_stream():
+    """
+    SSE streaming endpoint for associate and think-outside-the-box dialogue turns.
+    Also handles the dialogue synthesize conclusion.
+    """
+    data = request.json
+    operation = data.get('operation', '')
+    session_id = data.get('sessionId', '')
+    user_message = data.get('message', '')
+    node_content = data.get('nodeContent', {})
+
+    if operation not in OPERATION_CONFIG:
+        return jsonify({"error": f"Unknown streaming operation: {operation}"}), 400
+
+    # Register node to keep it fresh
+    if session_id and node_content:
+        canvas_graph.add_idea_node(
+            session_id,
+            title=node_content.get("title", ""),
+            description=node_content.get("description", "")
+        )
+
+    cfg = OPERATION_CONFIG[operation]
+    history = get_session_history(session_id)
+    history.add_user_message(user_message)
+
+    context_text = (
+        f"Context Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
+        f"IMPORTANT GUIDELINE:\n"
+        f"Do NOT output a 'References' or bibliography section at the end of your response. "
+        f"The system will append the formatted reference links automatically."
+    )
+    messages = [("system", f"{cfg['persona']}\n\n{context_text}")]
+    messages.extend(history.messages)
+
+    snap = canvas_graph.checkpoint()
+
+    def generate():
+        current_messages = messages.copy()
+        final_state = None
+        try:
+            for event in react_agent.stream(
+                {"messages": current_messages},
+                stream_mode=["messages", "values"]
+            ):
+                mode, payload = event
+                if mode == "messages":
+                    msg, metadata = payload
+                    if isinstance(msg, AIMessageChunk):
+                        if metadata.get("langgraph_node") == "agent":
+                            if msg.content:
+                                content = msg.content.replace("<think>", "").replace("</think>", "")
+                                yield f"data: {json.dumps({'token': content})}\n\n"
+                        elif msg.tool_calls:
+                            search_indicator = "\n\n*(Searching OpenAlex for literature...)*\n\n"
+                            yield f"data: {json.dumps({'token': search_indicator})}\n\n"
+                elif mode == "values":
+                    final_state = payload
+
+            if final_state and "messages" in final_state:
+                new_messages = final_state["messages"][len(current_messages):]
+                references = []
+                for n_m in new_messages:
+                    if getattr(n_m, "name", None) == "search_papers":
+                        references.append(n_m.content)
+
+                # Link papers found during dialogue to the graph but specifically NOT
+                # to the session node yet. They will be linked upon Synthesis confirmation.
+                for ref_block in references:
+                    for paper in ref_block.split("\n\n---\n\n"):
+                        lines = paper.strip().split("\n")
+                        p_title, p_url, p_abstract = "", "", ""
+                        for line in lines:
+                            if line.startswith("Title: "):
+                                p_title = line[7:]
+                            elif line.startswith("URL: "):
+                                p_url = line[5:]
+                            elif line.startswith("Abstract: "):
+                                p_abstract = line[10:]
+                        if p_title:
+                            paper_id = p_url.split("/")[-1] if p_url else p_title
+                            ingest_paper_unified({
+                                "id": paper_id, # Trust normalization
+                                "title": p_title,
+                                "abstract": p_abstract,
+                                "authors": [],
+                                "year": None,
+                                "venue": "OpenAlex",
+                            }, link_to_node=None) # Corrected to use our new ingestion pipeline!
+
+                reference_appendix = ""
+                if references:
+                    reference_appendix = "\n\n**References:**\n"
+                    for ref_block in references:
+                        for paper in ref_block.split("\n\n---\n\n"):
+                            lines = paper.strip().split("\n")
+                            title = "Unknown Paper"
+                            url = ""
+                            for line in lines:
+                                if line.startswith("Title: "):
+                                    title = line[7:]
+                                if line.startswith("URL: "):
+                                    url = line[5:]
+                            if url:
+                                reference_appendix += f"- [{title}]({url})\n"
+                    yield f"data: {json.dumps({'token': reference_appendix})}\n\n"
+
+                    for n_m in reversed(new_messages):
+                        if getattr(n_m, "type", None) == "ai" and not getattr(n_m, "tool_calls", []):
+                            if hasattr(n_m, "content") and isinstance(n_m.content, str):
+                                n_m.content += reference_appendix
+                            break
+
+                for n_m in new_messages:
+                    if hasattr(n_m, "content") and isinstance(n_m.content, str):
+                        n_m.content = n_m.content.replace("<think>", "").replace("</think>", "")
+                    history.add_message(n_m)
+
+            graph_delta = canvas_graph.delta_since(snap)
+            yield f"data: {json.dumps({'done': True, 'graphDelta': graph_delta})}\n\n"
+        except Exception as e:
+            print(f"Streaming error: {e}")
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+    return Response(stream_with_context(generate()), content_type='text/event-stream')

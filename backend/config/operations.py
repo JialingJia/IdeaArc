@@ -1,0 +1,196 @@
+from langchain_community.chat_message_histories import ChatMessageHistory
+
+# ---------------------------------------------------------------------------
+# Session store (dialogue operations)
+# ---------------------------------------------------------------------------
+session_store: dict[str, ChatMessageHistory] = {}
+
+def get_session_history(session_id: str) -> ChatMessageHistory:
+    if session_id not in session_store:
+        session_store[session_id] = ChatMessageHistory()
+    return session_store[session_id]
+
+# ---------------------------------------------------------------------------
+# Operation Configuration Registry
+# ---------------------------------------------------------------------------
+OPERATION_CONFIG: dict[str, dict] = {
+    "distill": {
+        "pattern": "seed-select",
+        "persona": (
+            "You are an expert academic editor. Extract the underlying concepts and "
+            "sub-dimensions from the provided text, strictly prioritizing the user's "
+            "provided reflections and goals. Make it tighter and more analytical. "
+            "Generate exactly {count} distinct, concise options for the replacement text. "
+            "Format your response strictly as a JSON array of {count} strings. "
+            "Do NOT add preamble or markdown formatting."
+        ),
+        "output_spec": "string[]",
+        "output_count": 10,
+        "output_target": "text-replace",
+        "graph_reads": ["has_concept", "contains_concept"],
+        "graph_writes": ["has_concept"],
+    },
+    "elevate": {
+        "pattern": "seed-select",
+        "persona": (
+            "You are an expert academic editor. Abstract the provided text into "
+            "higher-level, overarching themes, while strictly aligning with the "
+            "user's provided reflections and goals. Generate exactly {count} distinct, "
+            "concise options for the replacement text. Format your response strictly "
+            "as a JSON array of {count} strings. Do NOT add preamble or markdown formatting."
+        ),
+        "output_spec": "string[]",
+        "output_count": 3,
+        "output_target": "text-replace",
+        "graph_reads": ["has_concept", "contains_concept", "cites"],
+        "graph_writes": ["has_concept"],
+    },
+    "revise": {
+        "pattern": "reflect-execute",
+        "persona": (
+            "You are an expert academic editor. Revise the provided text dynamically "
+            "based on standard academic revision practices and the user's focus/reflections. "
+            "Return ONLY a single string of the replacement text for the highlighted portion. "
+            "Do NOT add preamble or quotes."
+        ),
+        "output_spec": "string",
+        "output_count": 1,
+        "output_target": "text-replace",
+        "graph_reads": ["has_concept"],
+        "graph_writes": [],
+    },
+    "reframe": {
+        "pattern": "seed-select",
+        "persona": (
+            "You are an expert academic strategist. Generate exactly {count} concise "
+            "repositioning directions for the user's idea, shifting from the current "
+            "domain to the new domains suggested. Return ONLY a strict JSON array of "
+            "{count} strings. Do NOT include markdown."
+        ),
+        "output_spec": "string[]",
+        "output_count": 3,
+        "output_target": "node",
+        "graph_reads": ["cites", "contains_concept"],
+        "graph_writes": ["cites", "spawned_from"],
+    },
+    "reframe-finalize": {
+        "pattern": "reflect-execute",
+        "persona": (
+            "You are an expert academic writer. Rewrite the provided idea completely "
+            "based on the user's selected reframing direction. Return a strict JSON "
+            "object with 'title' and 'description' keys. Do NOT include markdown."
+        ),
+        "output_spec": "node-object",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites"],
+        "graph_writes": ["spawned_from"],
+    },
+    "elaborate": {
+        "pattern": "curate-enrich",
+        "persona": (
+            "You are an expert academic advisor. Elaborate on the user's idea by "
+            "synthesizing it with the provided literature abstracts. You MUST use inline "
+            "numeral citations (e.g., [1], [2]) when referring to the literature. "
+            "Return the final revised idea as a strict JSON object with 'title' and "
+            "'description' keys. Do NOT include markdown blocks surrounding the JSON."
+        ),
+        "output_spec": "node-object",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites", "contains_concept"],
+        "graph_writes": ["cites", "contains_concept", "spawned_from"],
+    },
+    "critique": {
+        "pattern": "reflect-execute",
+        "persona": (
+            "You are an expert academic reviewer. Critique the user's idea based STRICTLY "
+            "on the user's provided criteria definitions. Return your critique as a strict "
+            "JSON array of objects, where each object has 'criterion' (string) and "
+            "'critique' (string) keys. Do NOT include markdown formatting or json backticks."
+        ),
+        "output_spec": "critique-array",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites", "contains_concept"],
+        "graph_writes": [],
+    },
+    "critique-revise": {
+        "pattern": "reflect-execute",
+        "persona": (
+            "You are an expert academic editor. Synthesize the provided original idea "
+            "with the suggestions from the critique. Improve the idea's clarity, "
+            "impact, and technical rigor while addressing the concerns raised. "
+            "You MUST preserve any citations [N] from the original idea and incorporate "
+            "them naturally into the revised version. "
+            "Return a strict JSON object with 'title' and 'description' keys only. "
+            "Do NOT include markdown fences around the JSON."
+        ),
+        "output_spec": "node-object",
+        "output_count": 1,
+        "output_target": "new-node",
+        "graph_reads": ["cites", "has_concept"],
+        "graph_writes": ["cites", "spawned_from"],
+    },
+    "associate": {
+        "pattern": "dialogue-synthesize",
+        "persona": (
+            "You are an expert academic interviewer. Help the user associate their idea "
+            "with concepts from other fields through a step-by-step dialogue. Ask one "
+            "brief, thought-provoking follow-up question at a time. Do not write the "
+            "final idea yet. If the user asks you to read or ground the conversation on "
+            "a specific article, use the search_papers tool to fetch it. "
+            "IMPORTANT: Do NOT output <think> tags or your internal thinking process. "
+            "Provide only the final response to the user."
+        ),
+        "output_spec": "stream",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites", "has_concept"],
+        "graph_writes": ["cites", "has_concept", "spawned_from"],
+    },
+    "think-outside-the-box": {
+        "pattern": "dialogue-synthesize",
+        "persona": (
+            "You are a critical academic advisor. Challenge the underlying assumptions "
+            "of the user's idea to help them 'think outside the box'. Engage in a "
+            "back-and-forth dialogue, asking probing questions. If the user asks you to "
+            "read or ground the conversation on a specific article, use the search_papers "
+            "tool to fetch it. "
+            "IMPORTANT: Do NOT output <think> tags or your internal thinking process. "
+            "Provide only the final response to the user."
+        ),
+        "output_spec": "stream",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites", "has_concept"],
+        "graph_writes": ["cites", "has_concept", "spawned_from"],
+    },
+    "associate-synthesize": {
+        "pattern": "dialogue-synthesize",
+        "persona": "",
+        "output_spec": "node-object",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites", "has_concept"],
+        "graph_writes": ["cites", "has_concept", "spawned_from"],
+    },
+    "think-outside-the-box-synthesize": {
+        "pattern": "dialogue-synthesize",
+        "persona": "",
+        "output_spec": "node-object",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites", "has_concept"],
+        "graph_writes": ["cites", "has_concept", "spawned_from"],
+    },
+    "register-concept": {
+        "pattern": "internal",
+        "persona": "",
+        "output_spec": "string",
+        "output_count": 0,
+        "output_target": "none",
+        "graph_reads": [],
+        "graph_writes": ["has_concept"],
+    },
+}
