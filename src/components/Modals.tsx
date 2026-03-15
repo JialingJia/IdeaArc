@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useUiStore } from '../store/useUiStore';
-import { X, Send, Plus, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
+import { useEditorStore } from '../store/useEditorStore';
+import { X, Send, Plus, ChevronDown, ChevronRight, Trash2, FilePlus, CopyPlus } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import { useStore } from '../store/useStore';
@@ -16,11 +18,14 @@ const API = 'http://localhost:5001';
 export function GlobalModals() {
     const { activeModal, closeModal, chatHistory, addChatMessage } = useUiStore();
     const { nodes, addNode, addEdge, addHistoryLog, updateNodeData } = useStore();
+    const location = useLocation();
+    const isEditorMode = location.pathname !== '/canvas';
 
     const [step, setStep] = useState(1);
     const [isLoading, setIsLoading] = useState(false);
     const [genResponse, setGenResponse] = useState<any>(null);
     const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
+    const [finalPayload, setFinalPayload] = useState<{ html: string, extraData?: any, paperIds?: string[] } | null>(null);
 
     const [userInput, setUserInput] = useState('');
     const [motivation, setMotivation] = useState(''); // For Elaborate, 2nd friction field
@@ -40,10 +45,17 @@ export function GlobalModals() {
     const setGraphDelta = useUiStore(state => state.setGraphDelta);
     const [chatStarted, setChatStarted] = useState(false); // whether seed step passed
     const [importUrl, setImportUrl] = useState('');
+    const [selectedConcept, setSelectedConcept] = useState('');
     const chatEndRef = useRef<HTMLDivElement>(null);
 
     const modalType = activeModal.type;
     const node = nodes.find(n => n.id === activeModal.nodeId);
+    const activeTab = useEditorStore(state => state.tabs.find(t => t.id === activeModal.nodeId));
+    
+    // Derived target info depending on mode
+    const itemTitle = isEditorMode ? (activeTab?.title || 'Untitled') : (node?.data.title || '');
+    const itemDesc = isEditorMode ? (activeTab?.content || '') : (node?.data.description || '');
+    const itemAbstractsContext = isEditorMode ? undefined : node?.data.abstractsContext;
 
     useEffect(() => {
         chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -51,8 +63,8 @@ export function GlobalModals() {
 
     // Pre-fill Elaborate search
     useEffect(() => {
-        if (modalType === 'elaborate' && node) {
-            setUserInput(node?.data.title || '');
+        if (modalType === 'elaborate' && (isEditorMode ? activeTab : node)) {
+            setUserInput(itemTitle || '');
             setSearchResults([]);
             setSelectedArticles([]);
             setSelectedArticleObjs([]);
@@ -68,7 +80,8 @@ export function GlobalModals() {
     }, [modalType]);
 
     if (!modalType) return null;
-    if (!node && modalType !== 'chatgpt-import') return null;
+    if (!isEditorMode && !node && modalType !== 'chatgpt-import') return null;
+    if (isEditorMode && !activeTab && modalType !== 'chatgpt-import') return null;
 
     const selectedText = activeModal.selectedText;
 
@@ -92,6 +105,7 @@ export function GlobalModals() {
         setSelectedOptionIndex(0);
         setChatStarted(false);
         setIsSelectedExpanded(true);
+        setFinalPayload(null);
         closeModal();
     };
 
@@ -213,13 +227,13 @@ export function GlobalModals() {
     // Apply content to canvas (text-replace or new node)
     // -----------------------------------------------------------------------
     const applyContent = (newContent: string, extraData?: any, forcedNodeId?: string) => {
-        if (!node) return null;
+        if (!isEditorMode && !node) return null;
         if (isTextMode) {
             const customEvent = new CustomEvent('editor:replace', {
-                detail: { nodeId: node?.id, content: newContent }
+                detail: { nodeId: activeModal.nodeId, content: newContent, scaffoldType: modalType }
             });
             window.dispatchEvent(customEvent);
-            addHistoryLog({ type: 'ai', action: `Applied ${modalType} to text`, nodeId: node?.id || '' });
+            addHistoryLog({ type: 'ai', action: `Applied ${modalType} to text`, nodeId: activeModal.nodeId || '' });
             return null;
         } else {
             const newNodeId = forcedNodeId || uuidv4();
@@ -245,8 +259,8 @@ export function GlobalModals() {
                 }
             });
             addEdge({
-                id: `edge-${node?.id}-${newNodeId}`,
-                source: node?.id || '',
+                id: `edge-${activeModal.nodeId}-${newNodeId}`,
+                source: activeModal.nodeId || '',
                 target: newNodeId,
                 label: modalType // Add descriptive label for all core scaffolding functions
             });
@@ -256,17 +270,107 @@ export function GlobalModals() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    sourceId: node?.id,
-                    sourceContent: { title: node?.data.title, description: node?.data.description },
+                    sourceId: activeModal.nodeId,
+                    sourceContent: { title: itemTitle, description: itemDesc },
                     targetIds: [newNodeId],
                     edgeType: "spawned_from"
                 })
             }).catch(console.error);
 
-            updateNodeData(node?.id || '', { isExpanded: true });
+            updateNodeData(activeModal.nodeId || '', { isExpanded: true });
             addHistoryLog({ type: 'ai', action: `Generated ${modalType} node`, nodeId: newNodeId });
             return newNodeId;
         }
+    };
+
+    // -----------------------------------------------------------------------
+
+    const promptIdeaApplication = (outHtml: string, extraData: any, paperIds: string[] = []) => {
+        if (isEditorMode) {
+            setFinalPayload({ html: outHtml, extraData, paperIds });
+            setStep(3);
+        } else {
+            const newNodeId = applyContent(outHtml, extraData);
+            if (newNodeId && paperIds.length > 0) {
+                fetch(`${API}/api/graph/link-batch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sourceId: newNodeId,
+                        targetIds: paperIds,
+                        edgeType: 'cites',
+                        sourceContent: { title: extraData?.title, description: outHtml }
+                    })
+                }).then(r => r.json()).then(d => {
+                    if (d.graphDelta) setGraphDelta(d.graphDelta);
+                }).catch(console.error);
+            }
+            handleClose();
+        }
+    };
+
+    const handleApplyEditor = (action: 'append' | 'replace' | 'new-tab') => {
+        if (!finalPayload) return;
+        const { html, extraData, paperIds } = finalPayload;
+        const scaffoldType = modalType || 'unknown';
+
+        if (action === 'new-tab') {
+            const newTabId = uuidv4();
+            const store = useEditorStore.getState();
+            store.addTab({
+                id: newTabId,
+                title: extraData?.title || 'Generated Document',
+                content: html,
+                historyCursor: null
+            });
+            store.setActiveTab(newTabId);
+
+            // Log this as the first event in the new tab's trajectory
+            store.addTrajectoryEvent({
+                id: uuidv4(),
+                timestamp: Date.now(),
+                scaffoldType,
+                level: 'idea',
+                stateBefore: '',
+                stateAfter: html,
+                parentId: null,
+                tabId: newTabId
+            });
+
+            if (paperIds && paperIds.length > 0 && activeModal.nodeId) {
+                fetch(`${API}/api/graph/link-batch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sourceId: activeModal.nodeId,
+                        targetIds: paperIds,
+                        edgeType: 'cites',
+                        sourceContent: { title: extraData?.title, description: html }
+                    })
+                }).catch(console.error);
+            }
+        } else {
+            const eventName = action === 'append' ? 'editor:append' : 'editor:replace';
+            // We MUST use window.dispatchEvent to talk to DocumentEditor since it owns the Tiptap instance
+            window.dispatchEvent(new CustomEvent(eventName, {
+                detail: { nodeId: activeModal.nodeId, content: html, scaffoldType }
+            }));
+            
+            if (paperIds && paperIds.length > 0 && activeModal.nodeId) {
+                fetch(`${API}/api/graph/link-batch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sourceId: activeModal.nodeId,
+                        targetIds: paperIds,
+                        edgeType: 'cites',
+                        sourceContent: { title: extraData?.title || 'Generated', description: html }
+                    })
+                }).catch(console.error);
+            }
+        }
+
+        handleClose();
     };
 
     // -----------------------------------------------------------------------
@@ -283,7 +387,7 @@ export function GlobalModals() {
                     body: JSON.stringify({
                         operation: modalType,
                         selectedText,
-                        userInput: { nodeId: node?.id, userReflections: userInput },
+                        userInput: { nodeId: activeModal.nodeId, userReflections: userInput },
                     })
                 });
                 const data = await res.json();
@@ -296,18 +400,36 @@ export function GlobalModals() {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            sourceId: node?.id,
+                            sourceId: activeModal.nodeId,
                             targetIds: extraPaperIds,
                             edgeType: "cites",
-                            sourceContent: { title: node?.data.title, description: node?.data.description }
+                            sourceContent: { title: itemTitle, description: itemDesc }
                         })
                     }).then(r => r.json()).then(d => {
                         if (d.graphDelta) setGraphDelta(d.graphDelta);
                     }).catch(console.error);
                 }
 
-                if (modalType === 'distill' && Array.isArray(genResponse) && Array.isArray(data.payload?.output) && step === 2) {
-                    setGenResponse([...genResponse, ...data.payload.output]);
+                if (modalType === 'distill') {
+                    const output = data.payload?.output;
+                    // output is { domain: [concepts] }
+                    if (step === 2) {
+                        // Merging logic for iterative updates
+                        setGenResponse((prev: any) => {
+                            if (!prev || typeof prev !== 'object') return output;
+                            const next = { ...prev };
+                            for (const [domain, concepts] of Object.entries(output)) {
+                                if (Array.isArray(concepts)) {
+                                    next[domain] = Array.isArray(next[domain])
+                                        ? Array.from(new Set([...next[domain], ...concepts]))
+                                        : concepts;
+                                }
+                            }
+                            return next;
+                        });
+                    } else {
+                        setGenResponse(output);
+                    }
                 } else {
                     setGenResponse(data.payload?.output);
                     setSelectedOptionIndex(0);
@@ -320,7 +442,7 @@ export function GlobalModals() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'reframe',
-                        nodeContent: { title: node?.data.title, description: node?.data.description },
+                        nodeContent: { title: itemTitle, description: itemDesc },
                         userInput: { newDomains: userInput },
                     })
                 });
@@ -335,11 +457,11 @@ export function GlobalModals() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'elaborate',
-                        nodeContent: { title: node?.data.title, description: node?.data.description },
+                        nodeContent: { title: itemTitle, description: itemDesc },
                         userInput: { articleIds: selectedArticles, motivation },
                         context: {
-                            nodeId: node?.id,
-                            abstractsContext: node?.data.abstractsContext,
+                            nodeId: activeModal.nodeId,
+                            abstractsContext: itemAbstractsContext,
                         }
                     })
                 });
@@ -351,30 +473,9 @@ export function GlobalModals() {
                 const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
                 const extraData: any = { title };
                 if (output?.abstractsContext) extraData.abstractsContext = output.abstractsContext;
-                const newNodeId = applyContent(outHtml, extraData);
 
-                // Link papers to newly generated idea node
-                if (newNodeId && selectedArticles.length > 0) {
-                    try {
-                        const linkRes = await fetch(`${API}/api/graph/link-batch`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                sourceId: newNodeId,
-                                targetIds: selectedArticles,
-                                edgeType: 'cites',
-                                sourceContent: { title, description: output?.description || '' }
-                            })
-                        });
-                        const linkData = await linkRes.json();
-                        if (linkData.graphDelta) setGraphDelta(linkData.graphDelta);
-                    } catch (err) {
-                        console.error('Failed to link selected articles', err);
-                    }
-                }
-
+                promptIdeaApplication(outHtml, extraData, selectedArticles);
                 setIsLoading(false);
-                handleClose();
                 return;
 
                 // --- CRITIQUE ---
@@ -384,9 +485,9 @@ export function GlobalModals() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'critique',
-                        nodeContent: { title: node?.data.title, description: node?.data.description },
+                        nodeContent: { title: itemTitle, description: itemDesc },
                         userInput: criteriaList,
-                        context: { nodeId: node?.id }
+                        context: { nodeId: activeModal.nodeId }
                     })
                 });
                 const data = await res.json();
@@ -404,29 +505,10 @@ export function GlobalModals() {
                     outHtml += `<p>${output?.description || JSON.stringify(output)}</p>`;
                 }
                 outHtml += buildRefsHtml(references);
-                const extraData = { critiquePayload: { sourceNodeId: node?.id, criteria: criteriaList } };
-                const newNodeId = applyContent(outHtml, extraData);
-
-                if (newNodeId) {
-                    const extraPaperIds = data.payload?.paperIds || [];
-                    if (extraPaperIds.length > 0) {
-                        fetch(`${API}/api/graph/link-batch`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                sourceId: newNodeId,
-                                sourceContent: { title: "Critique Summary", description: outHtml },
-                                targetIds: extraPaperIds,
-                                edgeType: "cites"
-                            })
-                        }).then(r => r.json()).then(d => {
-                            if (d.graphDelta) setGraphDelta(d.graphDelta);
-                        }).catch(console.error);
-                    }
-                }
+                const extraData = { critiquePayload: { sourceNodeId: activeModal.nodeId, criteria: criteriaList } };
+                promptIdeaApplication(outHtml, extraData, data.payload?.paperIds || []);
 
                 setIsLoading(false);
-                handleClose();
                 return;
             }
 
@@ -459,8 +541,8 @@ export function GlobalModals() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'reframe-finalize',
-                        nodeContent: { title: node?.data.title, description: node?.data.description },
-                        context: { selectedDirection, nodeId: node?.id }
+                        nodeContent: { title: itemTitle, description: itemDesc },
+                        context: { selectedDirection, nodeId: activeModal.nodeId }
                     })
                 });
                 const data = await res.json();
@@ -469,45 +551,44 @@ export function GlobalModals() {
                 const title = output?.title || 'Reframed Idea';
                 const refsHtml = buildRefsHtml(data.payload?.refs || '');
                 const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
-                const newNodeId = applyContent(outHtml, { title });
-                if (newNodeId) {
-                    const extraPaperIds = data.payload?.paperIds || [];
-                    if (extraPaperIds.length > 0) {
-                        fetch(`${API}/api/graph/link-batch`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                sourceId: newNodeId,
-                                sourceContent: { title, description: outHtml },
-                                targetIds: extraPaperIds,
-                                edgeType: "cites"
-                            })
-                        }).then(r => r.json()).then(d => {
-                            if (d.graphDelta) setGraphDelta(d.graphDelta);
-                        }).catch(console.error);
-                    }
-                }
+                promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || []);
             } catch (error) {
                 console.error(error);
             } finally {
                 setIsLoading(false);
-                handleClose();
             }
         } else if (isTextMode) {
-            const resultText = Array.isArray(genResponse)
-                ? genResponse[selectedOptionIndex]
-                : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
+            let resultText = '';
+            if (modalType === 'distill') {
+                if (selectedConcept) {
+                    resultText = selectedConcept;
+                } else {
+                    // Fallback: pick first concept of first domain if nothing selected
+                    if (genResponse && typeof genResponse === 'object' && !Array.isArray(genResponse)) {
+                        const firstDomain = Object.keys(genResponse)[0];
+                        if (firstDomain && genResponse[firstDomain]?.length > 0) {
+                            resultText = genResponse[firstDomain][0];
+                        }
+                    }
+                }
+            }
+            
+            if (!resultText) {
+                resultText = Array.isArray(genResponse)
+                    ? genResponse[selectedOptionIndex]
+                    : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
+            }
             applyContent(resultText);
 
             // Write selected concept to Knowledge Graph (distill / elevate only)
-            if ((modalType === 'distill' || modalType === 'elevate') && resultText && node?.id) {
+            if ((modalType === 'distill' || modalType === 'elevate') && resultText && activeModal.nodeId) {
                 // Fire-and-forget — don't block the user
                 fetch(`${API}/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         operation: 'register-concept',
-                        userInput: { nodeId: node?.id, conceptLabel: resultText.slice(0, 120) }
+                        userInput: { nodeId: activeModal.nodeId, conceptLabel: resultText.slice(0, 120) }
                     })
                 }).catch(() => {/* ignore errors */ });
             }
@@ -543,9 +624,9 @@ export function GlobalModals() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     operation: modalType,
-                    sessionId: node?.id,
+                    sessionId: activeModal.nodeId,
                     message: messageText,
-                    nodeContent: { title: node?.data.title, description: node?.data.description }
+                    nodeContent: { title: itemTitle, description: itemDesc }
                 })
             });
             if (!response.body) throw new Error("No readable stream");
@@ -599,8 +680,8 @@ export function GlobalModals() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     operation: synthesizeOp,
-                    sessionId: node?.id,
-                    nodeContent: { title: node?.data.title, description: node?.data.description }
+                    sessionId: activeModal.nodeId,
+                    nodeContent: { title: itemTitle, description: itemDesc }
                 })
             });
             const data = await res.json();
@@ -610,35 +691,11 @@ export function GlobalModals() {
             const refsHtml = buildRefsHtml(data.payload?.refs || '');
             const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
 
-            // Generate ID upfront so we can link it
-            const newNodeId = uuidv4();
-            const createdNodeId = applyContent(outHtml, { title }, newNodeId);
-
-            // If there are papers discussed, link them to the newly created node
-            const extraPaperIds = data.payload?.paperIds || [];
-            if (createdNodeId && extraPaperIds.length > 0) {
-                try {
-                    const linkRes = await fetch(`${API}/api/graph/link-batch`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            sourceId: createdNodeId,
-                            targetIds: extraPaperIds,
-                            edgeType: 'cites',
-                            sourceContent: { title, description: output?.description || '' }
-                        })
-                    });
-                    const linkData = await linkRes.json();
-                    if (linkData.graphDelta) setGraphDelta(linkData.graphDelta);
-                } catch (linkError) {
-                    console.error('Failed to link papers to new node', linkError);
-                }
-            }
+            promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || []);
         } catch (error) {
             console.error(error);
         } finally {
             setIsLoading(false);
-            handleClose();
         }
     };
 
@@ -647,6 +704,53 @@ export function GlobalModals() {
     // -----------------------------------------------------------------------
     const isTextMode = modalType === 'distill' || modalType === 'elevate' || modalType === 'revise';
     const isChatMode = modalType === 'associate' || modalType === 'think-outside-the-box';
+
+    // -----------------------------------------------------------------------
+    // Distill Iterative Helpers
+    // -----------------------------------------------------------------------
+    const handleDistillSubOp = async (subOp: 'more_domains' | 'more_concepts', extraParams: any = {}) => {
+        setIsLoading(true);
+        try {
+            const body = {
+                operation: 'distill',
+                selectedText,
+                nodeContent: { title: itemTitle, description: itemDesc },
+                userInput: { 
+                    nodeId: activeModal.nodeId, 
+                    subOperation: subOp,
+                    ...extraParams 
+                },
+            };
+            if (subOp === 'more_domains') {
+                body.userInput.existingDomains = Object.keys(genResponse || {});
+            }
+
+            const res = await fetch(`${API}/api/agent`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (data.graphDelta) setGraphDelta(data.graphDelta);
+
+            const output = data.payload?.output;
+            setGenResponse((prev: any) => {
+                const next = { ...prev };
+                for (const [domain, concepts] of Object.entries(output)) {
+                    if (Array.isArray(concepts)) {
+                        next[domain] = Array.isArray(next[domain])
+                            ? Array.from(new Set([...next[domain], ...concepts]))
+                            : concepts;
+                    }
+                }
+                return next;
+            });
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsLoading(false);
+        }
+    };
 
     const SEED_QUESTIONS: Record<string, string> = {
         associate: "Specify potential similar concepts or domains from other fields that this idea might connect to:",
@@ -671,7 +775,55 @@ export function GlobalModals() {
     // -----------------------------------------------------------------------
     return (
         <div className="modal-overlay">
-            {isChatMode ? (
+            {step === 3 && isEditorMode ? (
+                <div className="modal-content simple-popup" style={{ maxWidth: '600px', width: '90%' }}>
+                    <div className="modal-header">
+                        <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>Apply AI Generation</h3>
+                        <button className="close-btn" onClick={handleClose}><X size={20} /></button>
+                    </div>
+                    <div className="modal-body" style={{ flexGrow: 1, padding: '24px' }}>
+                        <p style={{ marginBottom: '16px', color: '#475569', fontSize: '14px', lineHeight: '1.5' }}>
+                            The AI has generated content for: <strong>{finalPayload?.extraData?.title || modalType}</strong>. 
+                            How would you like to integrate this into your workspace?
+                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <button
+                                className="btn-secondary"
+                                style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
+                                onClick={() => handleApplyEditor('append')}
+                            >
+                                <FilePlus size={18} style={{ marginRight: '12px', color: '#3b82f6', flexShrink: 0 }} />
+                                <div style={{ textAlign: 'left' }}>
+                                    <div style={{ fontWeight: 600, color: '#1e293b' }}>Append to Document</div>
+                                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', fontWeight: 400 }}>Add this content to the end of the current active tab.</div>
+                                </div>
+                            </button>
+                            <button
+                                className="btn-secondary"
+                                style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
+                                onClick={() => handleApplyEditor('replace')}
+                            >
+                                <Trash2 size={18} style={{ marginRight: '12px', color: '#ef4444', flexShrink: 0 }} />
+                                <div style={{ textAlign: 'left' }}>
+                                    <div style={{ fontWeight: 600, color: '#1e293b' }}>Replace Output Content</div>
+                                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', fontWeight: 400 }}>Overwrite the active document (or selection) with this AI generated text.</div>
+                                </div>
+                            </button>
+                            <button
+                                className="btn-secondary"
+                                style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
+                                onClick={() => handleApplyEditor('new-tab')}
+                            >
+                                <CopyPlus size={18} style={{ marginRight: '12px', color: '#10b981', flexShrink: 0 }} />
+                                <div style={{ textAlign: 'left' }}>
+                                    <div style={{ fontWeight: 600, color: '#1e293b' }}>Open in New Tab</div>
+                                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', fontWeight: 400 }}>Branch this idea into its own separate document tab workspace.</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : isChatMode ? (
                 <div className="modal-content chat-interface">
                     <div className="modal-header">
                         <h3>{title}</h3>
@@ -1066,7 +1218,11 @@ export function GlobalModals() {
                     ) : (() => {
                         const isArrayResponse = Array.isArray(genResponse);
                         let aiSuggestionText = '';
-                        if (isArrayResponse && genResponse.length > 0) aiSuggestionText = genResponse[selectedOptionIndex] || '';
+                        if (modalType === 'distill' && genResponse && typeof genResponse === 'object' && !Array.isArray(genResponse)) {
+                            aiSuggestionText = selectedConcept;
+                        } else if (isArrayResponse && genResponse.length > 0) {
+                            aiSuggestionText = genResponse[selectedOptionIndex] || '';
+                        }
                         else if (typeof genResponse === 'string') aiSuggestionText = genResponse;
                         else if (genResponse) aiSuggestionText = `Title: ${genResponse.title || ''}\n\n${genResponse.description || ''}`;
                         else aiSuggestionText = aiSuggestion;
@@ -1075,8 +1231,52 @@ export function GlobalModals() {
                             <>
                                 {/* Scrollable suggestions area */}
                                 <div className="modal-body" style={{ flex: 1, overflowY: 'auto', paddingBottom: 0 }}>
-                                    <label className="modal-label">AI Suggestions:</label>
-                                    {isArrayResponse && (
+                                    {modalType === 'distill' && genResponse && typeof genResponse === 'object' && !Array.isArray(genResponse) ? (
+                                        <div className="distill-grouped-results">
+                                            {Object.entries(genResponse).map(([domain, concepts]) => (
+                                                <div key={domain} className="distill-domain-group">
+                                                    <div className="distill-domain-header">
+                                                        <h4 className="distill-domain-title">{domain}</h4>
+                                                        <button 
+                                                            className="btn-icon-small" 
+                                                            onClick={() => handleDistillSubOp('more_concepts', { domain })}
+                                                            disabled={isLoading}
+                                                            title="Add more concepts"
+                                                            style={{ padding: '2px', background: 'transparent' }}
+                                                        >
+                                                            <Plus size={12} color="#94a3b8" />
+                                                        </button>
+                                                    </div>
+                                                    <div className="suggestion-tabs tags-layout" style={{ gap: '6px' }}>
+                                                        {(concepts as string[]).map((opt, cIdx) => {
+                                                            const uniqueId = `${domain}-${cIdx}`;
+                                                            const isActive = aiSuggestionText === opt;
+                                                            return (
+                                                                <div key={uniqueId} className="tag-tooltip-wrapper">
+                                                                    <button
+                                                                        className={`suggestion-tab tag ${isActive ? 'active' : ''}`}
+                                                                        style={{ fontSize: '12px', padding: '4px 10px' }}
+                                                                        onClick={() => setSelectedConcept(opt)}
+                                                                    >
+                                                                        {opt}
+                                                                    </button>
+                                                                    <span className="tag-tooltip-text">{opt}</span>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            <button 
+                                                className="btn-text" 
+                                                style={{ alignSelf: 'center', fontSize: '12px', color: '#3b82f6', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                onClick={() => handleDistillSubOp('more_domains')}
+                                                disabled={isLoading}
+                                            >
+                                                <Plus size={14} /> Add More Domains
+                                            </button>
+                                        </div>
+                                    ) : isArrayResponse && (
                                         <div className={`suggestion-tabs ${modalType === 'distill' ? 'tags-layout' : ''}`}>
                                             {genResponse.map((opt: string, idx: number) => (
                                                 /* Tooltip wrapper — overflow:visible so the tooltip isn't clipped */
@@ -1093,16 +1293,6 @@ export function GlobalModals() {
                                                     )}
                                                 </div>
                                             ))}
-                                            {modalType === 'distill' && (
-                                                <button
-                                                    className="btn-icon-small tag-plus"
-                                                    onClick={handleNextStep}
-                                                    disabled={isLoading}
-                                                    title="Load more options"
-                                                >
-                                                    <Plus size={14} />
-                                                </button>
-                                            )}
                                         </div>
                                     )}
                                     {modalType !== 'distill' && (

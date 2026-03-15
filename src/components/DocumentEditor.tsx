@@ -1,0 +1,288 @@
+import { useEffect, useState, useRef } from 'react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import Link from '@tiptap/extension-link';
+import { MathExtension } from '@aarkue/tiptap-math-extension';
+import { useEditorStore } from '../store/useEditorStore';
+import { useUiStore } from '../store/useUiStore';
+import { v4 as uuidv4 } from 'uuid';
+import {
+    Wand2, ArrowUpCircle, Edit3,
+    GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb,
+    Bold, Italic, Heading1, Heading2, Heading3, Sigma,
+    X as XIcon, FileText
+} from 'lucide-react';
+
+export function DocumentEditor() {
+    const activeTabId = useEditorStore(state => state.activeTabId);
+    const tabs = useEditorStore(state => state.tabs);
+    const updateTabContent = useEditorStore(state => state.updateTabContent);
+    const addTab = useEditorStore(state => state.addTab);
+    const closeTab = useEditorStore(state => state.closeTab);
+    const setActiveTab = useEditorStore(state => state.setActiveTab);
+    const addTrajectoryEvent = useEditorStore(state => state.addTrajectoryEvent);
+
+    const openModal = useUiStore(state => state.openModal);
+
+    const [localSelectedText, setLocalSelectedText] = useState('');
+    const contentOnFocus = useRef<string>('');
+    const lastEmitTime = useRef(0);
+
+    const activeTab = tabs.find(t => t.id === activeTabId);
+
+    // Initial empty tab if none exist
+    useEffect(() => {
+        if (tabs.length === 0) {
+            const initialId = uuidv4();
+            addTab({
+                id: initialId,
+                title: 'Untitled Document',
+                content: '<h1>Start your research here...</h1><p></p>',
+                historyCursor: null
+            });
+            setActiveTab(initialId);
+        }
+    }, [tabs.length, addTab, setActiveTab]);
+
+    const editor = useEditor({
+        extensions: [
+            StarterKit.configure({
+                heading: { levels: [1, 2, 3] }
+            }),
+            MathExtension.configure({ evaluation: false }),
+            Link.configure({ openOnClick: true, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),
+        ],
+        content: activeTab?.content || '',
+        onUpdate: ({ editor }) => {
+            if (!activeTabId) return;
+            const html = editor.getHTML();
+
+            // Extract title from first h1
+            const titleMatch = html.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
+            const newTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled Document';
+
+            // Throttle store updates slightly
+            const now = Date.now();
+            if (now - lastEmitTime.current > 500) {
+                updateTabContent(activeTabId, html, newTitle);
+                lastEmitTime.current = now;
+            }
+        },
+        onFocus: ({ editor }) => {
+            contentOnFocus.current = editor.getHTML();
+        },
+        onBlur: ({ editor }) => {
+            if (!activeTabId) return;
+            const finalContent = editor.getHTML();
+
+            // Extract title again to be sure
+            const titleMatch = finalContent.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
+            const newTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled Document';
+
+            updateTabContent(activeTabId, finalContent, newTitle);
+        },
+        onSelectionUpdate: ({ editor }) => {
+            const text = editor.state.doc.textBetween(
+                editor.state.selection.from,
+                editor.state.selection.to,
+                ' '
+            );
+            setLocalSelectedText(text);
+        }
+    });
+
+    // Sync editor content when active tab changes
+    useEffect(() => {
+        if (editor && activeTab && activeTab.content !== editor.getHTML()) {
+            editor.commands.setContent(activeTab.content);
+        }
+    }, [activeTabId, editor]);
+
+    // Autosave sync to backend Knowledge Graph
+    useEffect(() => {
+        if (!activeTab) return;
+        const timer = setTimeout(async () => {
+            if (!activeTab.content) return;
+            try {
+                // For backend, we pass the raw HTML as description and the title
+                await fetch('http://localhost:5001/api/graph/node/upsert', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        nodeId: activeTab.id,
+                        title: activeTab.title || 'Document',
+                        description: activeTab.content
+                    })
+                });
+            } catch (err) {
+                console.error("Autosave to graph failed:", err);
+            }
+        }, 1500);
+
+        return () => clearTimeout(timer);
+    }, [activeTab?.content, activeTab?.id, activeTab?.title]);
+
+    // Handle incoming events from the Agent Operations
+    useEffect(() => {
+        const handleAppend = (e: Event) => {
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string }>;
+            if (customEvent.detail.nodeId === activeTabId && editor) {
+                const stateBefore = editor.getHTML();
+
+                editor.commands.insertContentAt(editor.state.doc.content.size - 1, customEvent.detail.content);
+                const stateAfter = editor.getHTML();
+
+                updateTabContent(activeTabId, stateAfter);
+
+                addTrajectoryEvent({
+                    id: uuidv4(),
+                    timestamp: Date.now(),
+                    scaffoldType: customEvent.detail.scaffoldType || 'append',
+                    level: 'idea',
+                    stateBefore,
+                    stateAfter,
+                    parentId: activeTab!.historyCursor,
+                    tabId: activeTabId
+                });
+            }
+        };
+
+        const handleReplace = (e: Event) => {
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string }>;
+            if (customEvent.detail.nodeId === activeTabId && editor) {
+                const stateBefore = editor.getHTML();
+
+                editor.chain()
+                    .focus()
+                    .insertContentAt(
+                        { from: editor.state.selection.from, to: editor.state.selection.to },
+                        customEvent.detail.content
+                    )
+                    .run();
+
+                const stateAfter = editor.getHTML();
+                updateTabContent(activeTabId, stateAfter);
+
+                addTrajectoryEvent({
+                    id: uuidv4(),
+                    timestamp: Date.now(),
+                    scaffoldType: customEvent.detail.scaffoldType || 'replace',
+                    level: 'text',
+                    stateBefore,
+                    stateAfter,
+                    parentId: activeTab!.historyCursor,
+                    tabId: activeTabId
+                });
+            }
+        };
+
+        window.addEventListener('editor:append', handleAppend);
+        window.addEventListener('editor:replace', handleReplace);
+        return () => {
+            window.removeEventListener('editor:append', handleAppend);
+            window.removeEventListener('editor:replace', handleReplace);
+        };
+    }, [editor, activeTabId, activeTab, updateTabContent, addTrajectoryEvent]);
+
+    if (!editor || !activeTab) {
+        return <div className="document-editor empty">Loading editor...</div>;
+    }
+
+    const hasDescription = editor.getText().length > 0;
+    const hasTextSelected = Boolean(localSelectedText && localSelectedText.trim() !== '');
+
+    return (
+        <div className="document-editor-container">
+            {/* Tab Navigation */}
+            <div className="editor-tabs-bar">
+                {tabs.map((tab) => (
+                    <div 
+                        key={tab.id} 
+                        className={`editor-tab-item ${tab.id === activeTabId ? 'active' : ''}`}
+                        onClick={() => setActiveTab(tab.id)}
+                    >
+                        <FileText size={14} className="tab-icon" />
+                        <span className="tab-title">{tab.title || 'Untitled'}</span>
+                        {tabs.length > 1 && (
+                            <button 
+                                className="tab-close-btn" 
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    closeTab(tab.id);
+                                }}
+                            >
+                                <XIcon size={12} />
+                            </button>
+                        )}
+                    </div>
+                ))}
+                <button className="add-tab-btn" onClick={() => {
+                    const id = uuidv4();
+                    addTab({
+                        id,
+                        title: 'New Idea',
+                        content: '<h1>New Idea</h1><p></p>',
+                        historyCursor: null
+                    });
+                    setActiveTab(id);
+                }}>
+                    <PlusCircle size={16} />
+                </button>
+            </div>
+
+            {/* Toolbar */}
+            <div className="editor-toolbar">
+                {/* Basic Styling */}
+                <div className="toolbar-group styling-group">
+                    <button onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive('bold') ? 'is-active' : ''} title="Bold">
+                        <Bold size={16} />
+                    </button>
+                    <button onClick={() => editor.chain().focus().toggleItalic().run()} className={editor.isActive('italic') ? 'is-active' : ''} title="Italic">
+                        <Italic size={16} />
+                    </button>
+                    <div className="toolbar-divider" />
+                    <button onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={editor.isActive('heading', { level: 1 }) ? 'is-active' : ''} title="Heading 1">
+                        <Heading1 size={16} />
+                    </button>
+                    <button onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={editor.isActive('heading', { level: 2 }) ? 'is-active' : ''} title="Heading 2">
+                        <Heading2 size={16} />
+                    </button>
+                    <button onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} className={editor.isActive('heading', { level: 3 }) ? 'is-active' : ''} title="Heading 3">
+                        <Heading3 size={16} />
+                    </button>
+                    <div className="toolbar-divider" />
+                    <button onClick={() => editor.chain().focus().insertContent('$$E=mc^2$$').run()} title="Insert Math Block">
+                        <Sigma size={16} />
+                    </button>
+                </div>
+
+                <div className="toolbar-divider" />
+
+                {/* AI Text Formatting */}
+                <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
+                    <span className="toolbar-label"></span>
+                    <button disabled={!hasTextSelected} onClick={() => openModal('distill', activeTabId, localSelectedText)} title="Distill selected text"><Wand2 size={16} /> Distill</button>
+                    <button disabled={!hasTextSelected} onClick={() => openModal('elevate', activeTabId, localSelectedText)} title="Elevate selected text"><ArrowUpCircle size={16} /> Elevate</button>
+                    <button disabled={!hasTextSelected} onClick={() => openModal('revise', activeTabId, localSelectedText)} title="Revise selected text"><Edit3 size={16} /> Revise</button>
+                </div>
+
+                <div className="toolbar-divider" />
+
+                {/* AI Document Operations */}
+                <div className={`toolbar-group ai-group ${!hasDescription ? 'disabled' : ''}`}>
+                    <span className="toolbar-label"></span>
+                    <button disabled={!hasDescription} onClick={() => openModal('elaborate', activeTabId)} title="Elaborate Document"><PlusCircle size={16} /> Elaborate</button>
+                    <button disabled={!hasDescription} onClick={() => openModal('reframe', activeTabId)} title="Reframe Document"><GitMerge size={16} /> Reframe</button>
+                    <button disabled={!hasDescription} onClick={() => openModal('critique', activeTabId)} title="Critique Document"><CheckSquare size={16} /> Critique</button>
+                    <button disabled={!hasDescription} onClick={() => openModal('associate', activeTabId)} title="Associate/Dialogue"><LinkIcon size={16} /> Associate</button>
+                    <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', activeTabId)} title="Think Outside the Box"><Lightbulb size={16} /> Outside Box</button>
+                </div>
+            </div>
+            
+            {/* Editor Canvas */}
+            <div className="editor-canvas">
+                <EditorContent editor={editor} className="tiptap-document" />
+            </div>
+        </div>
+    );
+}

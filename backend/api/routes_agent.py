@@ -58,8 +58,8 @@ def unified_agent():
     try:
         result_payload = dispatch_operation(operation, cfg, node_content, selected_text, user_input, context, session_id)
         
-        # Normalize and filter citations if refs are present
-        if isinstance(result_payload, dict) and result_payload.get("refs"):
+        # Normalize and filter citations if refs are present (skip for distill to keep grounding papers)
+        if isinstance(result_payload, dict) and result_payload.get("refs") and operation != 'distill':
             new_out, new_refs = _filter_and_renumber_refs(result_payload.get("output"), result_payload["refs"])
             result_payload["output"] = new_out
             result_payload["refs"] = new_refs

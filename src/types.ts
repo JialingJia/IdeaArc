@@ -1,4 +1,4 @@
-import { Node, Edge as EdgeType } from '@xyflow/react';
+import { Node, Edge as EdgeType, NodeChange, EdgeChange } from '@xyflow/react';
 
 export interface IdeaData extends Record<string, unknown> {
     title: string;
@@ -46,12 +46,45 @@ export interface AppState {
     nodes: IdeaNodeType[];
     edges: Edge[];
     history: OperationLog[];
-    onNodesChange: (changes: any) => void;
-    onEdgesChange: (changes: any) => void;
+    onNodesChange: (changes: NodeChange[]) => void;
+    onEdgesChange: (changes: EdgeChange[]) => void;
     addNode: (node: IdeaNodeType) => void;
     updateNodeData: (id: string, data: Partial<IdeaData>) => void;
     addEdge: (edge: Edge) => void;
     addHistoryLog: (log: Omit<OperationLog, 'id' | 'timestamp'>) => void;
     toggleNodeExpansion: (id: string) => void;
     clearAllData: () => void;
+}
+
+export type EditorTab = {
+    id: string;
+    title: string;
+    content: string;
+    historyCursor: string | null;
+}
+
+export type TrajectoryNode = {
+    id: string;
+    timestamp: number;
+    scaffoldType: string;
+    level: 'text' | 'idea';
+    stateBefore: string;
+    stateAfter: string;
+    diffData?: any;
+    parentId: string | null;
+    tabId: string;
+}
+
+export interface EditorState {
+    activeTabId: string | null;
+    tabs: EditorTab[];
+    trajectoryNodes: Record<string, TrajectoryNode>;
+    addTab: (tab: EditorTab) => void;
+    closeTab: (id: string) => void;
+    setActiveTab: (id: string) => void;
+    updateTabContent: (id: string, content: string, title?: string) => void;
+    setTabHistoryCursor: (tabId: string, cursorId: string | null) => void;
+    addTrajectoryEvent: (event: TrajectoryNode) => void;
+    revertToState: (tabId: string, trajectoryId: string) => void;
+    resetSession: () => void;
 }

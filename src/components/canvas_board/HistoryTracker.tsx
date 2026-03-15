@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useStore } from '../store/useStore';
+import { useStore } from '../../store/useStore';
 import { useReactFlow } from '@xyflow/react';
 import { Clock, ChevronRight, Bot, User } from 'lucide-react';
 

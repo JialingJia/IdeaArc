@@ -143,7 +143,110 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
     # -----------------------------------------------------------------------
     # TEXT operations — distill, elevate, revise
     # -----------------------------------------------------------------------
-    if operation in ("distill", "elevate", "revise"):
+    if operation == "distill":
+        node_id = user_input.get("nodeId", "")
+        sub_op = user_input.get("subOperation", "initial") # initial | more_domains | more_concepts
+        user_reflection = user_input.get("userReflections", "")
+        
+        if sub_op == "initial":
+            persona = cfg["persona"]
+            # Pass 1: Identify domains and initial concepts
+            result = _run_chain(
+                persona,
+                f"User reflections/primary domain focus: {json.dumps(user_reflection)}\n"
+                f"Text to strictly modify: {selected_text}"
+            )
+            try:
+                result_map = json.loads(clean_json_string(result))
+            except Exception as e:
+                print(f"[OperationService] JSON parse failed for distill: {e}")
+                return {"output": {"General": ["Concept extraction failed. Please try again."]}, "refs": "", "paperIds": []}
+            
+            # Pass 2: Ground each domain with UNIQUE citation indices
+            all_refs = []
+            all_paper_ids = []
+            final_map = {}
+            current_ref_idx = 1
+            
+            for domain_name, concepts in result_map.items():
+                abs_ctx, refs, p_ids = _gap_aware_enrich(
+                    node_id,
+                    idea_title=node_content.get('title', ''),
+                    idea_description=node_content.get('description', ''),
+                    task_context=f"Distilling into domain: {domain_name}. User focus: {user_reflection}. Source text: {selected_text}",
+                    start_index=current_ref_idx
+                )
+                
+                # Update map with concepts
+                # We no longer append [idx] to concepts to keep UI clean.
+                # The papers are still returned in paperIds and refs.
+                final_map[domain_name] = concepts
+                if refs: 
+                    all_refs.append(f"--- {domain_name} ---\n{refs}")
+                all_paper_ids.extend(p_ids)
+                current_ref_idx += len(p_ids)
+            
+            return {"output": final_map, "refs": "\n".join(all_refs), "paperIds": list(set(all_paper_ids))}
+
+        elif sub_op == "more_domains":
+            existing_domains = user_input.get("existingDomains", [])
+            prompt = (
+                f"Based on the text: {selected_text}\n"
+                f"And the existing distillation domains: {json.dumps(existing_domains)}\n"
+                "Suggest 2-3 NEW distinct research domains and 3 concepts for each. "
+                "Output ONLY a strict JSON object with domain keys and concept array values."
+            )
+            result = _run_chain(cfg["persona"], prompt)
+            try:
+                result_map = json.loads(clean_json_string(result))
+            except:
+                return {"output": {}, "refs": "", "paperIds": []}
+            
+            all_refs = []
+            all_paper_ids = []
+            final_map = {}
+            # Start index should ideally be passed from FE to keep sequence, but for now we start high or just restart
+            current_ref_idx = 10 
+            
+            for domain_name, concepts in result_map.items():
+                abs_ctx, refs, p_ids = _gap_aware_enrich(
+                    node_id,
+                    idea_title=node_content.get('title', ''),
+                    idea_description=node_content.get('description', ''),
+                    task_context=f"Distilling more domains: {domain_name}. Source text: {selected_text}",
+                    start_index=current_ref_idx
+                )
+                final_map[domain_name] = concepts
+                if refs: all_refs.append(f"--- {domain_name} ---\n{refs}")
+                all_paper_ids.extend(p_ids)
+                current_ref_idx += len(p_ids)
+            
+            return {"output": final_map, "refs": "\n".join(all_refs), "paperIds": list(set(all_paper_ids))}
+
+        elif sub_op == "more_concepts":
+            target_domain = user_input.get("domain", "")
+            prompt = (
+                f"Based on the text: {selected_text}\n"
+                f"Suggest 3 MORE concise concepts specifically for the domain: {target_domain}. "
+                "Output ONLY a flat JSON array of 3 strings."
+            )
+            result = _run_chain(cfg["persona"], prompt)
+            try:
+                concepts = json.loads(clean_json_string(result))
+            except:
+                return {"output": {}, "refs": "", "paperIds": []}
+            
+            abs_ctx, refs, p_ids = _gap_aware_enrich(
+                node_id,
+                idea_title=node_content.get('title', ''),
+                idea_description=node_content.get('description', ''),
+                task_context=f"Finding more concepts for domain: {target_domain}. Source text: {selected_text}",
+                start_index=20 # Arbitrary high start for iterative
+            )
+            return {"output": {target_domain: concepts}, "refs": refs, "paperIds": p_ids}
+
+    # ELEVATE / REVISE
+    elif operation in ("elevate", "revise"):
         count = cfg["output_count"]
         persona = cfg["persona"].format(count=count)
         node_id = user_input.get("nodeId", "")
@@ -164,7 +267,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         )
         result = clean_json_string(result)
         
-        if operation in ("distill", "elevate"):
+        if operation == "elevate":
             try:
                 parsed = json.loads(result)
             except json.JSONDecodeError:

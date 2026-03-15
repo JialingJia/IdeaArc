@@ -4,15 +4,15 @@ import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import { v4 as uuidv4 } from 'uuid';
 import { MathExtension } from '@aarkue/tiptap-math-extension';
-import { useStore } from '../store/useStore';
+import { useStore } from '../../store/useStore';
 import { Handle, Position, NodeToolbar, NodeResizer } from '@xyflow/react';
-import { IdeaNodeType } from '../types';
-import { useUiStore } from '../store/useUiStore';
+import { IdeaNodeType } from '../../types';
+import { useUiStore } from '../../store/useUiStore';
 import {
     Wand2, ArrowUpCircle, Edit3,
     GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb, RefreshCw
 } from 'lucide-react';
-import { buildRefsHtml } from '../utils';
+import { buildRefsHtml } from '../../utils';
 
 export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeType['data'], selected?: boolean }) {
     const nodes = useStore(state => state.nodes);

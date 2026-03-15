@@ -1,10 +1,441 @@
 {
   "nodes": {
-    "shortcut-node-initial": {
+    "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5": {
       "type": "IdeaNode",
-      "title": "Welcome to IdeaTracker! \ud83d\udca1",
-      "description": "<p>Double-click anywhere to create a new idea node. You can use the following scaffolding functions to help you develop your ideas:</p><h3>Scaffolding Functions:</h3><ul><li><strong>Distill</strong>: breaks a concept into sub-dimensional parts.</li><li><strong>Elevate</strong>: abstracts a concept to higher-level themes.</li><li><strong>Reframe</strong>: moves an idea across research domains.</li><li><strong>Elaborate</strong>: synthesizes your idea with academic papers.</li><li><strong>Critique</strong>: evaluates ideas against specific criteria.</li><li><strong>Revise</strong>: improves writing style and academic rigor.</li><li><strong>Associate</strong>: explore analogies with other fields via dialogue.</li><li><strong>Outside the Box</strong>: identifies and tests core assumptions.</li></ul><h3>Keyboard Shortcuts:</h3><ul><li><strong>Bold</strong>: <code>Cmd+B</code> / <code>Ctrl+B</code></li><li><em>Italic</em>: <code>Cmd+I</code> / <code>Ctrl+I</code></li><li><strike>Strikethrough</strike>: <code>Cmd+Shift+X</code></li></ul><h3>Math Support:</h3><ul><li>Inline math: <code>$E=mc^2$</code></li><li>Block math: <code>$$a^2 + b^2 = c^2$$</code></li></ul>"
+      "title": "",
+      "description": ""
+    },
+    "openalex:W3015197879": {
+      "type": "Paper",
+      "title": "Multidisciplinary research priorities for the COVID-19 pandemic: a call for action for mental health science",
+      "abstract": "",
+      "authors": [
+        "Emily A. Holmes",
+        "Rory C. O\u2019Connor",
+        "V. Hugh Perry",
+        "Irene Tracey",
+        "Simon Wessely",
+        "Louise Arseneault",
+        "Clive Ballard",
+        "Helen Christensen",
+        "Roxane Cohen Silver",
+        "Ian Everall",
+        "Tamsin Ford",
+        "Ann John",
+        "Thomas Kabir",
+        "Kate King",
+        "Ira Madan",
+        "Susan Michie",
+        "Andrew K Przybylski",
+        "Roz Shafran",
+        "Angela Sweeney",
+        "Carol M. Worthman",
+        "Lucy Yardley",
+        "Katherine Cowan",
+        "Claire Cope",
+        "Matthew Hotopf",
+        "Edward T. Bullmore"
+      ],
+      "year": 2020,
+      "venue": "The Lancet Psychiatry",
+      "url": "https://doi.org/10.1016/s2215-0366(20)30168-1"
+    },
+    "openalex:W4327810158": {
+      "type": "Paper",
+      "title": "GPT-4 Technical Report",
+      "abstract": "Abstract\u2014Large Language Models (LLMs) suffer from inherent stochasticity, limiting their utility in high-stakes enterprise environments where determinism and auditability are required. This paper introduces the MFOUR Vibe Framework (MVF), a platform-agnostic architectural standard that transforms probabilistic natural language intent into deterministic software artifacts. We define a five-layer topology, comprising the Kernel Identity, Synaptic Routing, Interface Contracts, Context Anchoring, and the Mirror Test. Furthermore, we introduce The Vibe Integrity Score (VIS), a quantitative metric for evaluating the structural adherence of generative outputs. This specification provides the foundational schema and logic protocols for building \"Glass Box\" AI systems that are observable, secure, and commercially viable.",
+      "authors": [
+        "OpenAI",
+        "Stock, Kristin",
+        "Jones, Christopher B."
+      ],
+      "year": 2023,
+      "venue": "arXiv (Cornell University)",
+      "url": "https://doi.org/10.4230/lipics.cosit.2024.11"
+    },
+    "openalex:W4327946446": {
+      "type": "Paper",
+      "title": "ChatGPT Utility in Healthcare Education, Research, and Practice: Systematic Review on the Promising Perspectives and Valid Concerns",
+      "abstract": "ChatGPT is an artificial intelligence (AI)-based conversational large language model (LLM). The potential applications of LLMs in health care education, research, and practice could be promising if the associated valid concerns are proactively examined and addressed. The current systematic review aimed to investigate the utility of ChatGPT in health care education, research, and practice and to highlight its potential limitations. Using the PRIMSA guidelines, a systematic search was conducted to retrieve English records in PubMed/MEDLINE and Google Scholar (published research or preprints) that examined ChatGPT in the context of health care education, research, or practice. A total of 60 records were eligible for inclusion. Benefits of ChatGPT were cited in 51/60 (85.0%) records and included: (1) improved scientific writing and enhancing research equity and versatility; (2) utility in health care research (efficient analysis of datasets, code generation, literature reviews, saving time to focus on experimental design, and drug discovery and development); (3) benefits in health care practice (streamlining the workflow, cost saving, documentation, personalized medicine, and improved health literacy); and (4) benefits in health care education including improved personalized learning and the focus on critical thinking and problem-based learning. Concerns regarding ChatGPT use were stated in 58/60 (96.7%) records including ethical, copyright, transparency, and legal issues, the risk of bias, plagiarism, lack of originality, inaccurate content with risk of hallucination, limited knowledge, incorrect citations, cybersecurity issues, and risk of infodemics. The promising applications of ChatGPT can induce paradigm shifts in health care education, research, and practice. However, the embrace of this AI chatbot should be conducted with extreme caution considering its potential limitations. As it currently stands, ChatGPT does not qualify to be listed as an author in scientific articles unless the ICMJE/COPE guidelines are revised or amended. An initiative involving all stakeholders in health care education, research, and practice is urgently needed. This will help to set a code of ethics to guide the responsible use of ChatGPT among other LLMs in health care and academia.",
+      "authors": [
+        "Malik Sallam"
+      ],
+      "year": 2023,
+      "venue": "Healthcare",
+      "url": "https://doi.org/10.3390/healthcare11060887"
+    },
+    "concept:ai in healthcare": {
+      "type": "Concept",
+      "label": "AI in Healthcare"
+    },
+    "concept:scientific writing enhancement": {
+      "type": "Concept",
+      "label": "Scientific Writing Enhancement"
+    },
+    "concept:data analysis efficiency": {
+      "type": "Concept",
+      "label": "Data Analysis Efficiency"
+    },
+    "concept:workflow streamlining": {
+      "type": "Concept",
+      "label": "Workflow Streamlining"
+    },
+    "concept:personalized learning": {
+      "type": "Concept",
+      "label": "Personalized Learning"
+    },
+    "concept:ethical issues": {
+      "type": "Concept",
+      "label": "Ethical Issues"
+    },
+    "concept:bias risk": {
+      "type": "Concept",
+      "label": "Bias Risk"
+    },
+    "openalex:W2979963738": {
+      "type": "Paper",
+      "title": "The future of social media in marketing",
+      "abstract": "Social media allows people to freely interact with others and offers multiple ways for marketers to reach and engage with consumers. Considering the numerous ways social media affects individuals and businesses alike, in this article, the authors focus on where they believe the future of social media lies when considering marketing-related topics and issues. Drawing on academic research, discussions with industry leaders, and popular discourse, the authors identify nine themes, organized by predicted imminence (i.e., the immediate, near, and far futures), that they believe will meaningfully shape the future of social media through three lenses: consumer, industry, and public policy. Within each theme, the authors describe the digital landscape, present and discuss their predictions, and identify relevant future research directions for academics and practitioners.",
+      "authors": [
+        "Gil Appel",
+        "Lauren Grewal",
+        "Rhonda Hadi",
+        "Andrew T. Stephen"
+      ],
+      "year": 2019,
+      "venue": "Journal of the Academy of Marketing Science",
+      "url": "https://doi.org/10.1007/s11747-019-00695-1"
+    },
+    "openalex:W4360620450": {
+      "type": "Paper",
+      "title": "Opinion Paper: \u201cSo what if ChatGPT wrote it?\u201d Multidisciplinary perspectives on opportunities, challenges and implications of generative conversational AI for research, practice and policy",
+      "abstract": "",
+      "authors": [
+        "Yogesh K. Dwivedi",
+        "Nir Kshetri",
+        "Laurie Hughes",
+        "Emma Slade",
+        "Anand Jeyaraj",
+        "Arpan Kumar Kar",
+        "Abdullah M. Baabdullah",
+        "Alex Koohang",
+        "Vishnupriya Raghavan",
+        "Manju Ahuja",
+        "Hanaa Albanna",
+        "Mousa Ahmad Albashrawi",
+        "Adil S. Al-Busaidi",
+        "Janarthanan Balakrishnan",
+        "Yves Barlette",
+        "Sriparna Basu",
+        "Indranil Bose",
+        "Laurence Brooks",
+        "Dimitrios Buhalis",
+        "Lemuria Carter",
+        "Soumyadeb Chowdhury",
+        "Tom Crick",
+        "Scott W. Cunningham",
+        "Gareth H. Davies",
+        "Robert M. Davison",
+        "Rahul D\u00e9",
+        "Denis Dennehy",
+        "Yanqing Duan",
+        "Rameshwar Dubey",
+        "Rohita Dwivedi",
+        "John S. Edwards",
+        "Carlos Flavi\u00e1n",
+        "Robin Gauld",
+        "Varun Grover",
+        "Mei\u2010Chih Hu",
+        "Marijn Janssen",
+        "Paul Jones",
+        "Iris Junglas",
+        "Sangeeta Khorana",
+        "Sascha Kraus",
+        "Kai R. Larsen",
+        "Paul Latreille",
+        "Sven Laumer",
+        "Tegwen Malik",
+        "Abbas Mardani",
+        "Marcello Mariani",
+        "Sunil Mithas",
+        "Emmanuel Mogaji",
+        "Jeretta Horn Nord",
+        "Siobh\u00e1n O\u2019Connor",
+        "Fevzi Okumus",
+        "Margherita Pagani",
+        "Neeraj Pandey",
+        "Savvas Papagiannidis",
+        "Ilias O. Pappas",
+        "Nishith Pathak",
+        "Jan Pries\u2010Heje",
+        "Ramakrishnan Raman",
+        "Nripendra P. Rana",
+        "Sven\u2010Volker Rehm",
+        "Samuel Ribeiro\u2010Navarrete",
+        "Alexander Richter",
+        "Frantz Rowe",
+        "Suprateek Sarker",
+        "Bernd Carsten Stahl",
+        "Manoj Tiwari",
+        "Wil van der Aalst",
+        "Viswanath Venkatesh",
+        "Giampaolo Viglia",
+        "Michael Wade",
+        "Paul Walton",
+        "Jochen Wirtz",
+        "Ryan Wright"
+      ],
+      "year": 2023,
+      "venue": "International Journal of Information Management",
+      "url": "https://doi.org/10.1016/j.ijinfomgt.2023.102642"
+    },
+    "concept:social media marketing": {
+      "type": "Concept",
+      "label": "Social media marketing"
+    },
+    "concept:future trends": {
+      "type": "Concept",
+      "label": "Future trends"
+    },
+    "concept:consumer behavior": {
+      "type": "Concept",
+      "label": "Consumer behavior"
+    },
+    "concept:industry impact": {
+      "type": "Concept",
+      "label": "Industry impact"
+    },
+    "concept:public policy": {
+      "type": "Concept",
+      "label": "Public policy"
+    },
+    "concept:digital landscape": {
+      "type": "Concept",
+      "label": "Digital landscape"
+    },
+    "concept:research directions": {
+      "type": "Concept",
+      "label": "Research directions"
+    },
+    "openalex:W2797202416": {
+      "type": "Paper",
+      "title": "Social Media, Political Polarization, and Political Disinformation: A Review of the Scientific Literature",
+      "abstract": "",
+      "authors": [
+        "Joshua A. Tucker",
+        "Andrew M. Guess",
+        "Pablo Barber\u00e1",
+        "Cristian Vaccari",
+        "Alexandra Siegel",
+        "Sergey Sanovich",
+        "\u0414\u0435\u043d\u0438\u0441 \u0421\u0442\u0443\u043a\u0430\u043b",
+        "Brendan Nyhan"
+      ],
+      "year": 2018,
+      "venue": "SSRN Electronic Journal",
+      "url": "https://doi.org/10.2139/ssrn.3144139"
     }
   },
-  "edges": []
+  "edges": [
+    [
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "cites",
+      "openalex:W3015197879"
+    ],
+    [
+      "openalex:W3015197879",
+      "cited_by",
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+    ],
+    [
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "cites",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "cited_by",
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+    ],
+    [
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "cites",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "cited_by",
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+    ],
+    [
+      "openalex:W4327946446",
+      "contains_concept",
+      "concept:ai in healthcare"
+    ],
+    [
+      "concept:ai in healthcare",
+      "concept_in",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "contains_concept",
+      "concept:scientific writing enhancement"
+    ],
+    [
+      "concept:scientific writing enhancement",
+      "concept_in",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "contains_concept",
+      "concept:data analysis efficiency"
+    ],
+    [
+      "concept:data analysis efficiency",
+      "concept_in",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "contains_concept",
+      "concept:workflow streamlining"
+    ],
+    [
+      "concept:workflow streamlining",
+      "concept_in",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "contains_concept",
+      "concept:personalized learning"
+    ],
+    [
+      "concept:personalized learning",
+      "concept_in",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "contains_concept",
+      "concept:ethical issues"
+    ],
+    [
+      "concept:ethical issues",
+      "concept_in",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "contains_concept",
+      "concept:bias risk"
+    ],
+    [
+      "concept:bias risk",
+      "concept_in",
+      "openalex:W4327946446"
+    ],
+    [
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "cites",
+      "openalex:W2979963738"
+    ],
+    [
+      "openalex:W2979963738",
+      "cited_by",
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+    ],
+    [
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "cites",
+      "openalex:W4360620450"
+    ],
+    [
+      "openalex:W4360620450",
+      "cited_by",
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+    ],
+    [
+      "openalex:W2979963738",
+      "contains_concept",
+      "concept:social media marketing"
+    ],
+    [
+      "concept:social media marketing",
+      "concept_in",
+      "openalex:W2979963738"
+    ],
+    [
+      "openalex:W2979963738",
+      "contains_concept",
+      "concept:future trends"
+    ],
+    [
+      "concept:future trends",
+      "concept_in",
+      "openalex:W2979963738"
+    ],
+    [
+      "openalex:W2979963738",
+      "contains_concept",
+      "concept:consumer behavior"
+    ],
+    [
+      "concept:consumer behavior",
+      "concept_in",
+      "openalex:W2979963738"
+    ],
+    [
+      "openalex:W2979963738",
+      "contains_concept",
+      "concept:industry impact"
+    ],
+    [
+      "concept:industry impact",
+      "concept_in",
+      "openalex:W2979963738"
+    ],
+    [
+      "openalex:W2979963738",
+      "contains_concept",
+      "concept:public policy"
+    ],
+    [
+      "concept:public policy",
+      "concept_in",
+      "openalex:W2979963738"
+    ],
+    [
+      "openalex:W2979963738",
+      "contains_concept",
+      "concept:digital landscape"
+    ],
+    [
+      "concept:digital landscape",
+      "concept_in",
+      "openalex:W2979963738"
+    ],
+    [
+      "openalex:W2979963738",
+      "contains_concept",
+      "concept:research directions"
+    ],
+    [
+      "concept:research directions",
+      "concept_in",
+      "openalex:W2979963738"
+    ],
+    [
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "cites",
+      "openalex:W2797202416"
+    ],
+    [
+      "openalex:W2797202416",
+      "cited_by",
+      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+    ]
+  ]
 }

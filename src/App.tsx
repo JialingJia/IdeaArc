@@ -3,14 +3,14 @@ import { ReactFlow, Controls, Background, useReactFlow, ReactFlowProvider } from
 import { v4 as uuidv4 } from 'uuid';
 import '@xyflow/react/dist/style.css';
 import { useStore } from './store/useStore';
-import { IdeaNode } from './components/IdeaNode';
+import { IdeaNode } from './components/canvas_board/IdeaNode';
 import { GlobalModals } from './components/Modals';
-import { HistoryTracker } from './components/HistoryTracker';
+import { HistoryTracker } from './components/canvas_board/HistoryTracker';
 import { useUiStore } from './store/useUiStore';
 import { Trash2, StickyNote, MessageSquareShare } from 'lucide-react';
 
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { KnowledgeGraphExplorer } from './components/KnowledgeGraphExplorer';
+import { KnowledgeGraphExplorer } from './components/canvas_board/KnowledgeGraphExplorer';
 
 const nodeTypes = {
     ideaNode: IdeaNode,
@@ -244,14 +244,40 @@ function TrackerCanvas() {
     );
 }
 
+import { DocumentEditor } from './components/DocumentEditor';
+import { IdeaTrajectory } from './components/IdeaTrajectory';
+import { Link } from 'react-router-dom';
+
+function EditorWorkspace() {
+    return (
+        <div className="app-container">
+            <DocumentEditor />
+            <IdeaTrajectory />
+            <div style={{ position: 'absolute', bottom: 20, left: 20, zIndex: 100 }}>
+                <Link to="/canvas" style={{ background: '#3b82f6', color: 'white', padding: '8px 16px', borderRadius: '8px', textDecoration: 'none', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)' }}>
+                    Switch to Legacy Canvas
+                </Link>
+            </div>
+            {/* We render GlobalModals here so sidebar interaction modals overlay on top of editor */}
+            <GlobalModals />
+        </div>
+    );
+}
+
 export default function App() {
     return (
         <BrowserRouter>
             <Routes>
-                <Route path="/" element={
+                <Route path="/" element={<EditorWorkspace />} />
+                <Route path="/canvas" element={
                     <ReactFlowProvider>
                         <TrackerCanvas />
                         <GlobalModals />
+                        <div style={{ position: 'absolute', bottom: 20, left: 20, zIndex: 100 }}>
+                            <Link to="/" style={{ background: '#3b82f6', color: 'white', padding: '8px 16px', borderRadius: '8px', textDecoration: 'none', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)' }}>
+                                Back to Editor
+                            </Link>
+                        </div>
                     </ReactFlowProvider>
                 } />
                 <Route path="/graph" element={<KnowledgeGraphExplorer />} />

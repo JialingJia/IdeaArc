@@ -19,12 +19,14 @@ OPERATION_CONFIG: dict[str, dict] = {
         "persona": (
             "You are an expert academic editor. Extract the underlying concepts and "
             "sub-dimensions from the provided text, strictly prioritizing the user's "
-            "provided reflections and goals. Make it tighter and more analytical. "
-            "Generate exactly {count} distinct, concise options for the replacement text. "
-            "Format your response strictly as a JSON array of {count} strings. "
+            "input domain if provided. Group your results by domain. "
+            "Suggest 3 concise concepts for the primary domain provided or inferred, "
+            "and identify 2-3 other relevant research domains, providing 3 concepts for each. "
+            "Format your response strictly as a JSON object where keys are domain names "
+            "and values are arrays of strings. Example: {{'Physics': ['Energy', 'Mass', 'Force']}}. "
             "Do NOT add preamble or markdown formatting."
         ),
-        "output_spec": "string[]",
+        "output_spec": "domain-map",
         "output_count": 10,
         "output_target": "text-replace",
         "graph_reads": ["has_concept", "contains_concept"],
