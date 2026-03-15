@@ -83,9 +83,14 @@ Existing Papers from the parent idea:
 Instructions:
 1. Review the abstract of each existing paper (if any).
 2. If the existing papers are insufficient to fully support the new ideas/tasks (especially in a cold start), you MUST use your 'search_papers' tool to find relevant literature.
-3. After searching, evaluate which papers (new or existing) are most relevant.
-4. Your FINAL output MUST be ONLY a JSON list of strings, containing ONLY the IDs of the papers you have explicitly chosen. 
-5. DO NOT include example IDs or dummy data. Only include IDs returned by your tools or listed in the 'Existing Papers' section above.
+3. Search Query Guidelines:
+   - Use concise, academic keywords and phrases.
+   - Avoid conversational filler (e.g., "Find papers about...").
+   - Focus on specific technical terminology, methodologies, or theoretical frameworks mentioned in the ideas/context.
+   - For multi-domain tasks, formulate separate queries for each domain if needed.
+4. After searching, evaluate which papers (new or existing) are most relevant.
+5. Your FINAL output MUST be ONLY a JSON list of strings, containing ONLY the IDs of the papers you have explicitly chosen. 
+6. DO NOT include example IDs or dummy data. Only include IDs returned by your tools or listed in the 'Existing Papers' section above.
 
 If no relevant papers can be found, return an empty list: [].
 """
@@ -250,31 +255,37 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         count = cfg["output_count"]
         persona = cfg["persona"].format(count=count)
         node_id = user_input.get("nodeId", "")
-        
-        abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
-            node_id,
-            idea_title=node_content.get('title', ''),
-            idea_description=node_content.get('description', ''),
-            task_context=f"Operation: {operation}. User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}. Text to modify: {selected_text}"
-        )
-        
-        paper_section = f"\n\nRelevant Literature (use these to inform your response if helpful):\n{abstracts_ctx}" if abstracts_ctx else ""
 
-        result = _run_chain(
-            persona,
-            f"User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}\n"
-            f"Text to strictly modify: {selected_text}{paper_section}"
-        )
-        result = clean_json_string(result)
-        
         if operation == "elevate":
+            abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+                node_id,
+                idea_title=node_content.get('title', ''),
+                idea_description=node_content.get('description', ''),
+                task_context=f"Operation: {operation}. User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}. Text to modify: {selected_text}"
+            )
+            
+            paper_section = f"\n\nRelevant Literature (use these to inform your response if helpful):\n{abstracts_ctx}" if abstracts_ctx else ""
+
+            result = _run_chain(
+                persona,
+                f"User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}\n"
+                f"Text to strictly modify: {selected_text}{paper_section}"
+            )
+            result = clean_json_string(result)
             try:
                 parsed = json.loads(result)
             except json.JSONDecodeError:
                 parsed = [result]
             return {"output": parsed, "refs": refs_text, "paperIds": paper_ids}
         else:
-            return {"output": result.strip('"').strip("'"), "refs": refs_text, "paperIds": paper_ids}
+            # REVISE: No literature enrichment, faster response
+            result = _run_chain(
+                persona,
+                f"User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}\n"
+                f"Text to strictly modify: {selected_text}"
+            )
+            result = clean_json_string(result)
+            return {"output": result.strip('"').strip("'"), "refs": "", "paperIds": []}
 
     # -----------------------------------------------------------------------
     # REGISTER CONCEPT — write user-selected concept to graph after confirm

@@ -27,7 +27,7 @@ def search_openalex(query: str, offset: int = 0, limit: int = 10) -> list:
     url = "https://api.openalex.org/works"
     page = math.floor(offset / limit) + 1
     params = {
-        "search": query,
+        "title.search": query,
         "per-page": limit,
         "page": page,
     }

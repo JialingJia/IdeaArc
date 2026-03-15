@@ -51,7 +51,7 @@ export function GlobalModals() {
     const modalType = activeModal.type;
     const node = nodes.find(n => n.id === activeModal.nodeId);
     const activeTab = useEditorStore(state => state.tabs.find(t => t.id === activeModal.nodeId));
-    
+
     // Derived target info depending on mode
     const itemTitle = isEditorMode ? (activeTab?.title || 'Untitled') : (node?.data.title || '');
     const itemDesc = isEditorMode ? (activeTab?.content || '') : (node?.data.description || '');
@@ -86,6 +86,13 @@ export function GlobalModals() {
     const selectedText = activeModal.selectedText;
 
     const handleClose = () => {
+        // UI Refactoring Tasks (Completed)
+        // - [x] Refactor Elevate UI
+        // - [x] Research Current Implementation
+        // - [x] Create Implementation Plan
+        // - [x] Add CSS for vertical selection group
+        // - [x] Update Modals.tsx JSX
+        // - [x] Verify UI changes
         setStep(1);
         setUserInput('');
         setMotivation('');
@@ -333,7 +340,7 @@ export function GlobalModals() {
                 level: 'idea',
                 stateBefore: '',
                 stateAfter: html,
-                parentId: null,
+                parentId: activeTab?.historyCursor || null,
                 tabId: newTabId
             });
 
@@ -355,7 +362,7 @@ export function GlobalModals() {
             window.dispatchEvent(new CustomEvent(eventName, {
                 detail: { nodeId: activeModal.nodeId, content: html, scaffoldType }
             }));
-            
+
             if (paperIds && paperIds.length > 0 && activeModal.nodeId) {
                 fetch(`${API}/api/graph/link-batch`, {
                     method: 'POST',
@@ -408,6 +415,15 @@ export function GlobalModals() {
                     }).then(r => r.json()).then(d => {
                         if (d.graphDelta) setGraphDelta(d.graphDelta);
                     }).catch(console.error);
+                }
+
+                if (modalType === 'revise') {
+                    const resultText = data.payload?.output;
+                    if (resultText) {
+                        applyContent(resultText.strip ? resultText.strip('"').strip("'") : resultText);
+                        handleClose();
+                        return;
+                    }
                 }
 
                 if (modalType === 'distill') {
@@ -512,7 +528,7 @@ export function GlobalModals() {
                 return;
             }
 
-            if (['distill', 'elevate', 'revise', 'reframe'].includes(modalType as string)) {
+            if (['distill', 'elevate', 'reframe'].includes(modalType as string)) {
                 setStep(2);
             }
         } catch (error) {
@@ -572,7 +588,7 @@ export function GlobalModals() {
                     }
                 }
             }
-            
+
             if (!resultText) {
                 resultText = Array.isArray(genResponse)
                     ? genResponse[selectedOptionIndex]
@@ -715,10 +731,10 @@ export function GlobalModals() {
                 operation: 'distill',
                 selectedText,
                 nodeContent: { title: itemTitle, description: itemDesc },
-                userInput: { 
-                    nodeId: activeModal.nodeId, 
+                userInput: {
+                    nodeId: activeModal.nodeId,
                     subOperation: subOp,
-                    ...extraParams 
+                    ...extraParams
                 },
             };
             if (subOp === 'more_domains') {
@@ -768,7 +784,7 @@ export function GlobalModals() {
     else if (modalType === 'chatgpt-import') { title = 'Import ChatGPT Idea Trajectory' }
     else if (modalType === 'associate') { title = 'Associate Ideas (Dialogue)' }
     else if (modalType === 'think-outside-the-box') { title = 'Think Outside the Box (Dialogue)' }
-    else if (modalType === 'revise') { title = 'Revise Text'; question = 'Describe a specific focus for the revision (optional):' }
+    else if (modalType === 'revise') { title = 'Revise Text'; question = 'Describe how do you want to revise:' }
 
     // -----------------------------------------------------------------------
     // Render
@@ -783,7 +799,7 @@ export function GlobalModals() {
                     </div>
                     <div className="modal-body" style={{ flexGrow: 1, padding: '24px' }}>
                         <p style={{ marginBottom: '16px', color: '#475569', fontSize: '14px', lineHeight: '1.5' }}>
-                            The AI has generated content for: <strong>{finalPayload?.extraData?.title || modalType}</strong>. 
+                            The AI has generated content for: <strong>{finalPayload?.extraData?.title || modalType}</strong>.
                             How would you like to integrate this into your workspace?
                         </p>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -1237,8 +1253,8 @@ export function GlobalModals() {
                                                 <div key={domain} className="distill-domain-group">
                                                     <div className="distill-domain-header">
                                                         <h4 className="distill-domain-title">{domain}</h4>
-                                                        <button 
-                                                            className="btn-icon-small" 
+                                                        <button
+                                                            className="btn-icon-small"
                                                             onClick={() => handleDistillSubOp('more_concepts', { domain })}
                                                             disabled={isLoading}
                                                             title="Add more concepts"
@@ -1267,8 +1283,8 @@ export function GlobalModals() {
                                                     </div>
                                                 </div>
                                             ))}
-                                            <button 
-                                                className="btn-text" 
+                                            <button
+                                                className="btn-text"
                                                 style={{ alignSelf: 'center', fontSize: '12px', color: '#3b82f6', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
                                                 onClick={() => handleDistillSubOp('more_domains')}
                                                 disabled={isLoading}
@@ -1277,25 +1293,57 @@ export function GlobalModals() {
                                             </button>
                                         </div>
                                     ) : isArrayResponse && (
-                                        <div className={`suggestion-tabs ${modalType === 'distill' ? 'tags-layout' : ''}`}>
-                                            {genResponse.map((opt: string, idx: number) => (
-                                                /* Tooltip wrapper — overflow:visible so the tooltip isn't clipped */
-                                                <div key={idx} className="tag-tooltip-wrapper">
-                                                    <button
-                                                        className={`suggestion-tab ${modalType === 'distill' ? 'tag' : ''} ${selectedOptionIndex === idx ? 'active' : ''}`}
-                                                        onClick={() => setSelectedOptionIndex(idx)}
-                                                    >
-                                                        {modalType === 'distill' ? opt : `Option ${idx + 1}`}
-                                                    </button>
-                                                    {/* Tooltip rendered as sibling — not clipped by button's overflow:hidden */}
-                                                    {modalType === 'distill' && (
-                                                        <span className="tag-tooltip-text">{opt}</span>
-                                                    )}
-                                                </div>
-                                            ))}
+                                        <div className={modalType === 'elevate' || modalType === 'reframe' ? "selection-group" : `suggestion-tabs ${modalType === 'distill' ? 'tags-layout' : ''}`}>
+                                            {genResponse.map((opt: string, idx: number) => {
+                                                const isActive = (modalType === 'elevate' || modalType === 'reframe')
+                                                    ? selectedOptionIndex === idx
+                                                    : selectedOptionIndex === idx;
+
+                                                if (modalType === 'elevate' || modalType === 'reframe') {
+                                                    return (
+                                                        <div
+                                                            key={idx}
+                                                            className={`selection-item ${isActive ? 'active' : ''}`}
+                                                            onClick={() => {
+                                                                if (!isActive) setSelectedOptionIndex(idx);
+                                                            }}
+                                                        >
+                                                            {isActive ? (
+                                                                <textarea
+                                                                    className="selection-edit-area"
+                                                                    value={opt}
+                                                                    onChange={(e) => {
+                                                                        const newArray = [...genResponse];
+                                                                        newArray[idx] = e.target.value;
+                                                                        setGenResponse(newArray);
+                                                                    }}
+                                                                    rows={Math.max(2, Math.ceil(opt.length / 50))}
+                                                                    autoFocus
+                                                                />
+                                                            ) : (
+                                                                opt
+                                                            )}
+                                                        </div>
+                                                    );
+                                                }
+
+                                                return (
+                                                    <div key={idx} className="tag-tooltip-wrapper">
+                                                        <button
+                                                            className={`suggestion-tab ${modalType === 'distill' ? 'tag' : ''} ${isActive ? 'active' : ''}`}
+                                                            onClick={() => setSelectedOptionIndex(idx)}
+                                                        >
+                                                            {modalType === 'distill' ? opt : `Option ${idx + 1}`}
+                                                        </button>
+                                                        {modalType === 'distill' && (
+                                                            <span className="tag-tooltip-text">{opt}</span>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     )}
-                                    {modalType !== 'distill' && (
+                                    {modalType !== 'distill' && modalType !== 'elevate' && modalType !== 'reframe' && (
                                         <textarea
                                             className="modal-textarea auto-filled"
                                             value={aiSuggestionText}

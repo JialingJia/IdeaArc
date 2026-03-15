@@ -1,102 +1,45 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
-import { TrajectoryNode } from '../types';
-import { History, GitBranch, RotateCcw, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
-
-// Helper to render HTML safely or strip it for a short preview
-const stripHtml = (html: string) => {
-    const tmp = document.createElement('DIV');
-    tmp.innerHTML = html;
-    return tmp.textContent || tmp.innerText || '';
-};
-
-function TrajectoryTreeNode({ node, childrenMap, depth = 0 }: { node: TrajectoryNode, childrenMap: Map<string, string[]>, depth?: number }) {
-    const revertToState = useEditorStore(state => state.revertToState);
-    const tabs = useEditorStore(state => state.tabs);
-    
-    // Determine if this node is the active history cursor in any tab
-    const isActive = tabs.some(t => t.historyCursor === node.id);
-    const [expanded, setExpanded] = useState(true);
-
-    const children = childrenMap.get(node.id) || [];
-
-    const handleRevert = () => {
-        if (confirm('Are you sure you want to revert the current document tab to this state?')) {
-            const activeTabId = useEditorStore.getState().activeTabId;
-            if (activeTabId) {
-                revertToState(activeTabId, node.id);
-            }
-        }
-    };
-
-    return (
-        <div className={`trajectory-tree-node depth-${depth}`}>
-            <div className={`trajectory-card ${isActive ? 'active' : ''}`}>
-                <div className="card-header" onClick={() => setExpanded(!expanded)}>
-                    <div className="card-title">
-                        {children.length > 0 ? (
-                            expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />
-                        ) : (
-                            <div style={{ width: 14 }} />
-                        )}
-                        <GitBranch size={14} />
-                        <span className="scaffold-label">{node.scaffoldType}</span>
-                    </div>
-                    <span className="timestamp">{new Date(node.timestamp).toLocaleTimeString()}</span>
-                </div>
-                
-                {expanded && (
-                    <div className="card-body">
-                        <div className="preview-text">
-                            <strong>After:</strong> {stripHtml(node.stateAfter).substring(0, 100)}...
-                        </div>
-                        <div className="card-actions">
-                            <button className="revert-btn" onClick={handleRevert} title="Revert Document to this State">
-                                <RotateCcw size={12} /> Revert
-                            </button>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {expanded && children.length > 0 && (
-                <div className="tree-children">
-                    {children.map(childId => (
-                        <TrajectoryTreeNode 
-                            key={childId} 
-                            node={useEditorStore.getState().trajectoryNodes[childId]} 
-                            childrenMap={childrenMap} 
-                            depth={depth + 1} 
-                        />
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-}
+import { History, RotateCcw, Trash2 } from 'lucide-react';
 
 export function IdeaTrajectory() {
     const trajectoryNodes = useEditorStore(state => state.trajectoryNodes);
+    const tabs = useEditorStore(state => state.tabs);
+    const activeTabId = useEditorStore(state => state.activeTabId);
+    const revertToState = useEditorStore(state => state.revertToState);
 
-    // Build tree
-    const { roots, childrenMap } = useMemo(() => {
-        const rootNodes: string[] = [];
-        const cmap = new Map<string, string[]>();
+    const activeTab = tabs.find(t => t.id === activeTabId);
 
-        Object.values(trajectoryNodes).forEach(node => {
-            if (!node.parentId) {
-                rootNodes.push(node.id);
-            } else {
-                if (!cmap.has(node.parentId)) cmap.set(node.parentId, []);
-                cmap.get(node.parentId)!.push(node.id);
+    const { sortedNodes, activePathIds, tabMarkers } = useMemo(() => {
+        const nodesList = Object.values(trajectoryNodes).sort((a, b) => b.timestamp - a.timestamp);
+        
+        const activePath = new Set<string>();
+        if (activeTab?.historyCursor) {
+            let currId: string | null = activeTab.historyCursor;
+            while (currId) {
+                activePath.add(currId);
+                currId = trajectoryNodes[currId]?.parentId || null;
+            }
+        }
+
+        const markers = new Map<string, string[]>();
+        tabs.forEach(tab => {
+            if (tab.historyCursor) {
+                const current = markers.get(tab.historyCursor) || [];
+                markers.set(tab.historyCursor, [...current, tab.title || 'Untitled']);
             }
         });
 
-        // Sort roots by timestamp
-        rootNodes.sort((a, b) => trajectoryNodes[b].timestamp - trajectoryNodes[a].timestamp);
+        return { sortedNodes: nodesList, activePathIds: activePath, tabMarkers: markers };
+    }, [trajectoryNodes, tabs, activeTab]);
 
-        return { roots: rootNodes, childrenMap: cmap };
-    }, [trajectoryNodes]);
+    const handleRevert = (nodeId: string) => {
+        if (confirm('Are you sure you want to revert the current document tab to this state?')) {
+            if (activeTabId) {
+                revertToState(activeTabId, nodeId);
+            }
+        }
+    };
 
     return (
         <div className="idea-trajectory-sidebar">
@@ -120,20 +63,63 @@ export function IdeaTrajectory() {
             </div>
             
             <div className="trajectory-content">
-                {roots.length === 0 ? (
+                {sortedNodes.length === 0 ? (
                     <div className="empty-trajectory">
                         <p>No AI scaffolding operations applied yet.</p>
                         <p>Highlight text or use the toolbar to generate ideas.</p>
                     </div>
                 ) : (
-                    <div className="trajectory-tree-container">
-                        {roots.map(rootId => (
-                            <TrajectoryTreeNode 
-                                key={rootId} 
-                                node={trajectoryNodes[rootId]} 
-                                childrenMap={childrenMap} 
-                            />
-                        ))}
+                    <div className="trajectory-timeline">
+                        {sortedNodes.map((node, index) => {
+                            const isNodeInActivePath = activePathIds.has(node.id);
+                            const markers = tabMarkers.get(node.id) || [];
+                            
+                            // To keep it simple and lightweight as requested:
+                            // We draw a connector if the NEXT node in the timeline is the parent
+                            // OR if the next node is part of the same "branch" (same tab trajectory)
+                            const nextNode = sortedNodes[index + 1];
+                            const hasConnector = nextNode && (
+                                node.parentId === nextNode.id || 
+                                (node.tabId === nextNode.tabId && activePathIds.has(node.id) && activePathIds.has(nextNode.id))
+                            );
+
+                            const isBranched = nextNode && node.parentId === nextNode.id && node.tabId !== nextNode.tabId;
+
+                            return (
+                                <div key={node.id} className="trajectory-node-row">
+                                    <div className={`trajectory-item ${isNodeInActivePath ? 'active-path' : ''}`}>
+                                        <div className="dot-container">
+                                            <div className="trajectory-dot" onClick={() => handleRevert(node.id)} title="Click to Revert">
+                                                <div className="dot-inner" />
+                                            </div>
+                                            {hasConnector && (
+                                                <div className={`trajectory-connector ${isBranched ? 'branched' : ''} ${isNodeInActivePath && activePathIds.has(nextNode.id) ? 'active-connector' : ''}`} />
+                                            )}
+                                        </div>
+                                        
+                                        <div className="trajectory-details">
+                                            <div className="trajectory-meta">
+                                                <span className="scaffold-label">{node.scaffoldType}</span>
+                                                <span className="timestamp">{new Date(node.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                {node.id !== activeTab?.historyCursor && (
+                                                    <button className="revert-icon-btn" onClick={() => handleRevert(node.id)} title="Revert to this state">
+                                                        <RotateCcw size={12} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                            
+                                            {markers.length > 0 && (
+                                                <div className="tab-markers">
+                                                    {markers.map(title => (
+                                                        <span key={title} className="tab-badge" title={title}>{title}</span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
             </div>

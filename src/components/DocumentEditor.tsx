@@ -196,16 +196,16 @@ export function DocumentEditor() {
             {/* Tab Navigation */}
             <div className="editor-tabs-bar">
                 {tabs.map((tab) => (
-                    <div 
-                        key={tab.id} 
+                    <div
+                        key={tab.id}
                         className={`editor-tab-item ${tab.id === activeTabId ? 'active' : ''}`}
                         onClick={() => setActiveTab(tab.id)}
                     >
                         <FileText size={14} className="tab-icon" />
                         <span className="tab-title">{tab.title || 'Untitled'}</span>
                         {tabs.length > 1 && (
-                            <button 
-                                className="tab-close-btn" 
+                            <button
+                                className="tab-close-btn"
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     closeTab(tab.id);
@@ -278,7 +278,7 @@ export function DocumentEditor() {
                     <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', activeTabId)} title="Think Outside the Box"><Lightbulb size={16} /> Outside Box</button>
                 </div>
             </div>
-            
+
             {/* Editor Canvas */}
             <div className="editor-canvas">
                 <EditorContent editor={editor} className="tiptap-document" />

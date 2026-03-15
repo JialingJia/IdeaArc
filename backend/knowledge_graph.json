@@ -1,441 +1,1749 @@
 {
   "nodes": {
-    "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5": {
+    "6b9f134c-327f-4304-9c2a-1de02f6efee3": {
       "type": "IdeaNode",
-      "title": "",
-      "description": ""
+      "title": "Disinformation Campaign Analysis",
+      "description": "<h1>Disinformation Campaign Analysis</h1><p>This studThis study repositions disinformation campaign analysis as a strategic analytical framework for formulating evidence-based policy interventions to mitigate the impact of disinformation campaigns.tion.gate state-sponsored propaganda in democratic systems. By examining tacticaBy analyzing the communication strategies employed in disinformation efforts, this paper proposes a policy-oriented framework that integrates regulatory design.sign, enforcement mechanisms, and compliance tools. Drawing on multi-layer governance models [1], the approach emphasizes aligning high-level democratic values with actionable standards, while leveraging hybrid information systems [2] to enhance regulatory oversight of digital communication platforms. The analysis provides actionable insights for policymakers seeking to preserve democratic integrity through structured, adaptive counter-propaganda frameworks.</p><p>References</p><ol><li><p>[1] A five-layer framework for AI governance: integrating regulation, standards, and certification. ArXiv. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"http://arxiv.org/abs/2509.11332v1\">http://arxiv.org/abs/2509.11332v1</a></p></li><li><p>[2] A Hybrid Approach to Information Retrieval and Answer Generation for Regulatory Texts. ArXiv. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"http://arxiv.org/abs/2502.16767v1\">http://arxiv.org/abs/2502.16767v1</a></p></li></ol><p></p>"
     },
-    "openalex:W3015197879": {
+    "arxiv:2001.00623v1": {
       "type": "Paper",
-      "title": "Multidisciplinary research priorities for the COVID-19 pandemic: a call for action for mental health science",
-      "abstract": "",
+      "title": "Mining Disinformation and Fake News: Concepts, Methods, and Recent Advancements",
+      "abstract": "In recent years, disinformation including fake news, has became a global phenomenon due to its explosive growth, particularly on social media. The wide spread of disinformation and fake news can cause detrimental societal effects. Despite the recent progress in detecting disinformation and fake news, it is still non-trivial due to its complexity, diversity, multi-modality, and costs of fact-checking or annotation. The goal of this chapter is to pave the way for appreciating the challenges and advancements via: (1) introducing the types of information disorder on social media and examine their differences and connections; (2) describing important and emerging tasks to combat disinformation for characterization, detection and attribution; and (3) discussing a weak supervision approach to detect disinformation with limited labeled data. We then provide an overview of the chapters in this book that represent the recent advancements in three related parts: (1) user engagements in the dissemination of information disorder; (2) techniques on detecting and mitigating disinformation; and (3) trending issues such as ethics, blockchain, clickbaits, etc. We hope this book to be a convenient entry point for researchers, practitioners, and students to understand the problems and challenges, learn state-of-the-art solutions for their specific needs, and quickly identify new research problems in their domains.",
       "authors": [
-        "Emily A. Holmes",
-        "Rory C. O\u2019Connor",
-        "V. Hugh Perry",
-        "Irene Tracey",
-        "Simon Wessely",
-        "Louise Arseneault",
-        "Clive Ballard",
-        "Helen Christensen",
-        "Roxane Cohen Silver",
-        "Ian Everall",
-        "Tamsin Ford",
-        "Ann John",
-        "Thomas Kabir",
-        "Kate King",
-        "Ira Madan",
-        "Susan Michie",
-        "Andrew K Przybylski",
-        "Roz Shafran",
-        "Angela Sweeney",
-        "Carol M. Worthman",
-        "Lucy Yardley",
-        "Katherine Cowan",
-        "Claire Cope",
-        "Matthew Hotopf",
-        "Edward T. Bullmore"
+        "Kai Shu",
+        "Suhang Wang",
+        "Dongwon Lee",
+        "Huan Liu"
       ],
       "year": 2020,
-      "venue": "The Lancet Psychiatry",
-      "url": "https://doi.org/10.1016/s2215-0366(20)30168-1"
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2001.00623v1"
     },
-    "openalex:W4327810158": {
+    "arxiv:2402.14203v1": {
       "type": "Paper",
-      "title": "GPT-4 Technical Report",
-      "abstract": "Abstract\u2014Large Language Models (LLMs) suffer from inherent stochasticity, limiting their utility in high-stakes enterprise environments where determinism and auditability are required. This paper introduces the MFOUR Vibe Framework (MVF), a platform-agnostic architectural standard that transforms probabilistic natural language intent into deterministic software artifacts. We define a five-layer topology, comprising the Kernel Identity, Synaptic Routing, Interface Contracts, Context Anchoring, and the Mirror Test. Furthermore, we introduce The Vibe Integrity Score (VIS), a quantitative metric for evaluating the structural adherence of generative outputs. This specification provides the foundational schema and logic protocols for building \"Glass Box\" AI systems that are observable, secure, and commercially viable.",
+      "title": "An Exploratory Analysis of COVID Bot vs Human Disinformation Dissemination stemming from the Disinformation Dozen on Telegram",
+      "abstract": "The COVID-19 pandemic of 2021 led to a worldwide health crisis that was accompanied by an infodemic. A group of 12 social media personalities, dubbed the ``Disinformation Dozen\", were identified as key in spreading disinformation regarding the COVID-19 virus, treatments, and vaccines. This study focuses on the spread of disinformation propagated by this group on Telegram, a mobile messaging and social media platform. After segregating users into three groups -- the Disinformation Dozen, bots, and humans --, we perform an investigation with a dataset of Telegram messages from January to June 2023, comparatively analyzing temporal, topical, and network features. We observe that the Disinformation Dozen are highly involved in the initial dissemination of disinformation but are not the main drivers of the propagation of disinformation. Bot users are extremely active in conversation threads, while human users are active propagators of information, disseminating posts between Telegram channels through the forwarding mechanism.",
       "authors": [
-        "OpenAI",
-        "Stock, Kristin",
-        "Jones, Christopher B."
+        "Lynnette Hui Xian Ng",
+        "Ian Kloo",
+        "Kathleen M. Carley"
+      ],
+      "year": 2024,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2402.14203v1"
+    },
+    "arxiv:2002.12612v2": {
+      "type": "Paper",
+      "title": "A multi-layer approach to disinformation detection on Twitter",
+      "abstract": "We tackle the problem of classifying news articles pertaining to disinformation vs mainstream news by solely inspecting their diffusion mechanisms on Twitter. Our technique is inherently simple compared to existing text-based approaches, as it allows to by-pass the multiple levels of complexity which are found in news content (e.g. grammar, syntax, style). We employ a multi-layer representation of Twitter diffusion networks, and we compute for each layer a set of global network features which quantify different aspects of the sharing process. Experimental results with two large-scale datasets, corresponding to diffusion cascades of news shared respectively in the United States and Italy, show that a simple Logistic Regression model is able to classify disinformation vs mainstream networks with high accuracy (AUROC up to 94%), also when considering the political bias of different sources in the classification task. We also highlight differences in the sharing patterns of the two news domains which appear to be country-independent. We believe that our network-based approach provides useful insights which pave the way to the future development of a system to detect misleading and harmful information spreading on social media.",
+      "authors": [
+        "Francesco Pierri",
+        "Carlo Piccardi",
+        "Stefano Ceri"
+      ],
+      "year": 2020,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2002.12612v2"
+    },
+    "arxiv:2101.09251v1": {
+      "type": "Paper",
+      "title": "How to Deal with Fake News: Visualizing Disinformation",
+      "abstract": "The current public sense of anxiety in dealing with disinformation as manifested by so-called fake news is acutely displayed by the reaction to recent events prompted by a belief in conspiracies among certain groups. A model to deal with disinformation is proposed; it is based on a demonstration of the analogous behavior of disinformation to that of wave phenomena. Two criteria form the basis to combat the deleterious effects of disinformation: the use of a refractive medium based on skepticism as the default mode, and polarization as a filter mechanism to analyze its merits based on evidence. Critical thinking is enhanced since the first one tackles the pernicious effect of the confirmation bias, and the second the tendency towards attribution, both of which undermine our efforts to think and act rationally. The benefits of such a strategy include an epistemic reformulation of disinformation as an independently existing phenomenon, that removes its negative connotations when perceived as being possessed by groups or individuals.",
+      "authors": [
+        "F. Espinoza",
+        "Department of Physics",
+        "Astronomy",
+        "Hofstra University",
+        "Hempstead",
+        "NY. USA.",
+        "Department of Chemistry",
+        "Physics-Adolescence Education",
+        "SUNY Old Westbury",
+        "Old Westbury",
+        "NY. USA"
+      ],
+      "year": 2021,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2101.09251v1"
+    },
+    "arxiv:1710.05833v2": {
+      "type": "Paper",
+      "title": "Multi-messenger Observations of a Binary Neutron Star Merger",
+      "abstract": "On 2017 August 17 a binary neutron star coalescence candidate (later designated GW170817) with merger time 12:41:04 UTC was observed through gravitational waves by the Advanced LIGO and Advanced Virgo detectors. The Fermi Gamma-ray Burst Monitor independently detected a gamma-ray burst (GRB 170817A) with a time delay of $\\sim$1.7 s with respect to the merger time. From the gravitational-wave signal, the source was initially localized to a sky region of 31 deg$^2$ at a luminosity distance of $40^{+8}_{-8}$ Mpc and with component masses consistent with neutron stars. The component masses were later measured to be in the range 0.86 to 2.26 Msun. An extensive observing campaign was launched across the electromagnetic spectrum leading to the discovery of a bright optical transient (SSS17a, now with the IAU identification of AT 2017gfo) in NGC 4993 (at $\\sim$40 Mpc) less than 11 hours after the merger by the One-Meter, Two Hemisphere (1M2H) team using the 1 m Swope Telescope. The optical transient was independently detected by multiple teams within an hour. Subsequent observations targeted the object and its environment. Early ultraviolet observations revealed a blue transient that faded within 48 hours. Optical and infrared observations showed a redward evolution over $\\sim$10 days. Following early non-detections, X-ray and radio emission were discovered at the transient's position $\\sim$9 and $\\sim$16 days, respectively, after the merger. Both the X-ray and radio emission likely arise from a physical process that is distinct from the one that generates the UV/optical/near-infrared emission. No ultra-high-energy gamma-rays and no neutrino candidates consistent with the source were found in follow-up searches. (Abridged)",
+      "authors": [
+        "LIGO Scientific Collaboration",
+        "Virgo Collaboration",
+        "Fermi GBM",
+        "INTEGRAL",
+        "IceCube Collaboration",
+        "AstroSat Cadmium Zinc Telluride Imager Team",
+        "IPN Collaboration",
+        "The Insight-Hxmt Collaboration",
+        "ANTARES Collaboration",
+        "The Swift Collaboration",
+        "AGILE Team",
+        "The 1M2H Team",
+        "The Dark Energy Camera GW-EM Collaboration",
+        "the DES Collaboration",
+        "The DLT40 Collaboration",
+        "GRAWITA",
+        ":",
+        "GRAvitational Wave Inaf TeAm",
+        "The Fermi Large Area Telescope Collaboration",
+        "ATCA",
+        ":",
+        "Australia Telescope Compact Array",
+        "ASKAP",
+        ":",
+        "Australian SKA Pathfinder",
+        "Las Cumbres Observatory Group",
+        "OzGrav",
+        "DWF",
+        "AST3",
+        "CAASTRO Collaborations",
+        "The VINROUGE Collaboration",
+        "MASTER Collaboration",
+        "J-GEM",
+        "GROWTH",
+        "JAGWAR",
+        "Caltech- NRAO",
+        "TTU-NRAO",
+        "NuSTAR Collaborations",
+        "Pan-STARRS",
+        "The MAXI Team",
+        "TZAC Consortium",
+        "KU Collaboration",
+        "Nordic Optical Telescope",
+        "ePESSTO",
+        "GROND",
+        "Texas Tech University",
+        "SALT Group",
+        "TOROS",
+        ":",
+        "Transient Robotic Observatory of the South Collaboration",
+        "The BOOTES Collaboration",
+        "MWA",
+        ":",
+        "Murchison Widefield Array",
+        "The CALET Collaboration",
+        "IKI-GW Follow-up Collaboration",
+        "H. E. S. S. Collaboration",
+        "LOFAR Collaboration",
+        "LWA",
+        ":",
+        "Long Wavelength Array",
+        "HAWC Collaboration",
+        "The Pierre Auger Collaboration",
+        "ALMA Collaboration",
+        "Euro VLBI Team",
+        "Pi of the Sky Collaboration",
+        "The Chandra Team at McGill University",
+        "DFN",
+        ":",
+        "Desert Fireball Network",
+        "ATLAS",
+        "High Time Resolution Universe Survey",
+        "RIMAS",
+        "RATIR",
+        "SKA South Africa/MeerKAT"
+      ],
+      "year": 2017,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/1710.05833v2"
+    },
+    "arxiv:2207.10649v1": {
+      "type": "Paper",
+      "title": "Multilingual Disinformation Detection for Digital Advertising",
+      "abstract": "In today's world, the presence of online disinformation and propaganda is more widespread than ever. Independent publishers are funded mostly via digital advertising, which is unfortunately also the case for those publishing disinformation content. The question of how to remove such publishers from advertising inventory has long been ignored, despite the negative impact on the open internet. In this work, we make the first step towards quickly detecting and red-flagging websites that potentially manipulate the public with disinformation. We build a machine learning model based on multilingual text embeddings that first determines whether the page mentions a topic of interest, then estimates the likelihood of the content being malicious, creating a shortlist of publishers that will be reviewed by human experts. Our system empowers internal teams to proactively, rather than defensively, blacklist unsafe content, thus protecting the reputation of the advertisement provider.",
+      "authors": [
+        "Zofia Trstanova",
+        "Nadir El Manouzi",
+        "Maryline Chen",
+        "Andre L. V. da Cunha",
+        "Sergei Ivanov"
+      ],
+      "year": 2022,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2207.10649v1"
+    },
+    "arxiv:2110.10780v3": {
+      "type": "Paper",
+      "title": "An Open Natural Language Processing Development Framework for EHR-based Clinical Research: A case demonstration using the National COVID Cohort Collaborative (N3C)",
+      "abstract": "While we pay attention to the latest advances in clinical natural language processing (NLP), we can notice some resistance in the clinical and translational research community to adopt NLP models due to limited transparency, interpretability, and usability. In this study, we proposed an open natural language processing development framework. We evaluated it through the implementation of NLP algorithms for the National COVID Cohort Collaborative (N3C). Based on the interests in information extraction from COVID-19 related clinical notes, our work includes 1) an open data annotation process using COVID-19 signs and symptoms as the use case, 2) a community-driven ruleset composing platform, and 3) a synthetic text data generation workflow to generate texts for information extraction tasks without involving human subjects. The corpora were derived from texts from three different institutions (Mayo Clinic, University of Kentucky, University of Minnesota). The gold standard annotations were tested with a single institution's (Mayo) ruleset. This resulted in performances of 0.876, 0.706, and 0.694 in F-scores for Mayo, Minnesota, and Kentucky test datasets, respectively. The study as a consortium effort of the N3C NLP subgroup demonstrates the feasibility of creating a federated NLP algorithm development and benchmarking platform to enhance multi-institution clinical NLP study and adoption. Although we use COVID-19 as a use case in this effort, our framework is general enough to be applied to other domains of interest in clinical NLP.",
+      "authors": [
+        "Sijia Liu",
+        "Andrew Wen",
+        "Liwei Wang",
+        "Huan He",
+        "Sunyang Fu",
+        "Robert Miller",
+        "Andrew Williams",
+        "Daniel Harris",
+        "Ramakanth Kavuluru",
+        "Mei Liu",
+        "Noor Abu-el-rub",
+        "Dalton Schutte",
+        "Rui Zhang",
+        "Masoud Rouhizadeh",
+        "John D. Osborne",
+        "Yongqun He",
+        "Umit Topaloglu",
+        "Stephanie S Hong",
+        "Joel H Saltz",
+        "Thomas Schaffter",
+        "Emily Pfaff",
+        "Christopher G. Chute",
+        "Tim Duong",
+        "Melissa A. Haendel",
+        "Rafael Fuentes",
+        "Peter Szolovits",
+        "Hua Xu",
+        "Hongfang Liu",
+        "National COVID Cohort Collaborative",
+        "Natural Language Processing",
+        "Subgroup",
+        "National COVID Cohort Collaborative"
+      ],
+      "year": 2021,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2110.10780v3"
+    },
+    "concept:disinformation dozen": {
+      "type": "Concept",
+      "label": "Disinformation Dozen"
+    },
+    "concept:telegram disinformation spread": {
+      "type": "Concept",
+      "label": "Telegram disinformation spread"
+    },
+    "concept:social media disinformation actors": {
+      "type": "Concept",
+      "label": "Social media disinformation actors"
+    },
+    "concept:bot activity in conversation threads": {
+      "type": "Concept",
+      "label": "Bot activity in conversation threads"
+    },
+    "concept:human forwarding propagation": {
+      "type": "Concept",
+      "label": "Human forwarding propagation"
+    },
+    "concept:pandemic infodemic context": {
+      "type": "Concept",
+      "label": "Pandemic infodemic context"
+    },
+    "concept:temporal-topical-network analysis": {
+      "type": "Concept",
+      "label": "Temporal-topical-network analysis"
+    },
+    "concept:disinformation detection challenges": {
+      "type": "Concept",
+      "label": "Disinformation detection challenges"
+    },
+    "concept:social media information disorders": {
+      "type": "Concept",
+      "label": "Social media information disorders"
+    },
+    "concept:multi-modal disinformation analysis": {
+      "type": "Concept",
+      "label": "Multi-modal disinformation analysis"
+    },
+    "concept:weak supervision approaches": {
+      "type": "Concept",
+      "label": "Weak supervision approaches"
+    },
+    "concept:user engagement patterns": {
+      "type": "Concept",
+      "label": "User engagement patterns"
+    },
+    "concept:ethical and blockchain issues": {
+      "type": "Concept",
+      "label": "Ethical and blockchain issues"
+    },
+    "concept:societal impact of disinformation": {
+      "type": "Concept",
+      "label": "Societal impact of disinformation"
+    },
+    "concept:online disinformation and propaganda": {
+      "type": "Concept",
+      "label": "Online Disinformation and Propaganda"
+    },
+    "concept:digital advertising funding": {
+      "type": "Concept",
+      "label": "Digital Advertising Funding"
+    },
+    "concept:multilingual text embeddings": {
+      "type": "Concept",
+      "label": "Multilingual Text Embeddings"
+    },
+    "concept:malicious content detection": {
+      "type": "Concept",
+      "label": "Malicious Content Detection"
+    },
+    "concept:proactive blacklisting": {
+      "type": "Concept",
+      "label": "Proactive Blacklisting"
+    },
+    "concept:publisher risk assessment": {
+      "type": "Concept",
+      "label": "Publisher Risk Assessment"
+    },
+    "concept:open internet impact": {
+      "type": "Concept",
+      "label": "Open Internet Impact"
+    },
+    "concept:disinformation as wave phenomena": {
+      "type": "Concept",
+      "label": "Disinformation as wave phenomena"
+    },
+    "concept:refractive medium with skepticism": {
+      "type": "Concept",
+      "label": "Refractive medium with skepticism"
+    },
+    "concept:polarization filter mechanism": {
+      "type": "Concept",
+      "label": "Polarization filter mechanism"
+    },
+    "concept:confirmation bias mitigation": {
+      "type": "Concept",
+      "label": "Confirmation bias mitigation"
+    },
+    "concept:attribution tendency reduction": {
+      "type": "Concept",
+      "label": "Attribution tendency reduction"
+    },
+    "concept:enhanced critical thinking": {
+      "type": "Concept",
+      "label": "Enhanced critical thinking"
+    },
+    "concept:epistemic reformulation of disinformation": {
+      "type": "Concept",
+      "label": "Epistemic reformulation of disinformation"
+    },
+    "concept:clinical natural language processing": {
+      "type": "Concept",
+      "label": "Clinical Natural Language Processing"
+    },
+    "concept:open nlp development framework": {
+      "type": "Concept",
+      "label": "Open NLP Development Framework"
+    },
+    "concept:covi\u0307d-19 sign/symptom annotation": {
+      "type": "Concept",
+      "label": "COV\u0130D-19 Sign/Symptom Annotation"
+    },
+    "concept:community-driven ruleset platform": {
+      "type": "Concept",
+      "label": "Community-Driven Ruleset Platform"
+    },
+    "concept:synthetic text generation workflow": {
+      "type": "Concept",
+      "label": "Synthetic Text Generation Workflow"
+    },
+    "concept:multi-institution clinical nlp study": {
+      "type": "Concept",
+      "label": "Multi-Institution Clinical NLP Study"
+    },
+    "concept:federated nlp development & benchmarking": {
+      "type": "Concept",
+      "label": "Federated NLP Development & Benchmarking"
+    },
+    "arxiv:1708.08134v1": {
+      "type": "Paper",
+      "title": "Measuring social spam and the effect of bots on information diffusion in social media",
+      "abstract": "Bots have been playing a crucial role in online platform ecosystems, as efficient and automatic tools to generate content and diffuse information to the social media human population. In this chapter, we will discuss the role of social bots in content spreading dynamics in social media. In particular, we will first investigate some differences between diffusion dynamics of content generated by bots, as opposed to humans, in the context of political communication, then study the characteristics of bots behind the diffusion dynamics of social media spam campaigns.",
+      "authors": [
+        "Emilio Ferrara"
+      ],
+      "year": 2017,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/1708.08134v1"
+    },
+    "arxiv:2008.08370v2": {
+      "type": "Paper",
+      "title": "Coordinated Behavior on Social Media in 2019 UK General Election",
+      "abstract": "Coordinated online behaviors are an essential part of information and influence operations, as they allow a more effective disinformation's spread. Most studies on coordinated behaviors involved manual investigations, and the few existing computational approaches make bold assumptions or oversimplify the problem to make it tractable. Here, we propose a new network-based framework for uncovering and studying coordinated behaviors on social media. Our research extends existing systems and goes beyond limiting binary classifications of coordinated and uncoordinated behaviors. It allows to expose different coordination patterns and to estimate the degree of coordination that characterizes diverse communities. We apply our framework to a dataset collected during the 2019 UK General Election, detecting and characterizing coordinated communities that participated in the electoral debate. Our work conveys both theoretical and practical implications and provides more nuanced and fine-grained results for studying online information manipulation.",
+      "authors": [
+        "Leonardo Nizzoli",
+        "Serena Tardelli",
+        "Marco Avvenuti",
+        "Stefano Cresci",
+        "Maurizio Tesconi"
+      ],
+      "year": 2020,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2008.08370v2"
+    },
+    "arxiv:2305.18907v2": {
+      "type": "Paper",
+      "title": "Multitask learning for recognizing stress and depression in social media",
+      "abstract": "Stress and depression are prevalent nowadays across people of all ages due to the quick paces of life. People use social media to express their feelings. Thus, social media constitute a valuable form of information for the early detection of stress and depression. Although many research works have been introduced targeting the early recognition of stress and depression, there are still limitations. There have been proposed multi-task learning settings, which use depression and emotion (or figurative language) as the primary and auxiliary tasks respectively. However, although stress is inextricably linked with depression, researchers face these two tasks as two separate tasks. To address these limitations, we present the first study, which exploits two different datasets collected under different conditions, and introduce two multitask learning frameworks, which use depression and stress as the main and auxiliary tasks respectively. Specifically, we use a depression dataset and a stressful dataset including stressful posts from ten subreddits of five domains. In terms of the first approach, each post passes through a shared BERT layer, which is updated by both tasks. Next, two separate BERT encoder layers are exploited, which are updated by each task separately. Regarding the second approach, it consists of shared and task-specific layers weighted by attention fusion networks. We conduct a series of experiments and compare our approaches with existing research initiatives, single-task learning, and transfer learning. Experiments show multiple advantages of our approaches over state-of-the-art ones.",
+      "authors": [
+        "Loukas Ilias",
+        "Dimitris Askounis"
       ],
       "year": 2023,
-      "venue": "arXiv (Cornell University)",
-      "url": "https://doi.org/10.4230/lipics.cosit.2024.11"
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2305.18907v2"
     },
-    "openalex:W4327946446": {
+    "arxiv:2312.11326v2": {
       "type": "Paper",
-      "title": "ChatGPT Utility in Healthcare Education, Research, and Practice: Systematic Review on the Promising Perspectives and Valid Concerns",
-      "abstract": "ChatGPT is an artificial intelligence (AI)-based conversational large language model (LLM). The potential applications of LLMs in health care education, research, and practice could be promising if the associated valid concerns are proactively examined and addressed. The current systematic review aimed to investigate the utility of ChatGPT in health care education, research, and practice and to highlight its potential limitations. Using the PRIMSA guidelines, a systematic search was conducted to retrieve English records in PubMed/MEDLINE and Google Scholar (published research or preprints) that examined ChatGPT in the context of health care education, research, or practice. A total of 60 records were eligible for inclusion. Benefits of ChatGPT were cited in 51/60 (85.0%) records and included: (1) improved scientific writing and enhancing research equity and versatility; (2) utility in health care research (efficient analysis of datasets, code generation, literature reviews, saving time to focus on experimental design, and drug discovery and development); (3) benefits in health care practice (streamlining the workflow, cost saving, documentation, personalized medicine, and improved health literacy); and (4) benefits in health care education including improved personalized learning and the focus on critical thinking and problem-based learning. Concerns regarding ChatGPT use were stated in 58/60 (96.7%) records including ethical, copyright, transparency, and legal issues, the risk of bias, plagiarism, lack of originality, inaccurate content with risk of hallucination, limited knowledge, incorrect citations, cybersecurity issues, and risk of infodemics. The promising applications of ChatGPT can induce paradigm shifts in health care education, research, and practice. However, the embrace of this AI chatbot should be conducted with extreme caution considering its potential limitations. As it currently stands, ChatGPT does not qualify to be listed as an author in scientific articles unless the ICMJE/COPE guidelines are revised or amended. An initiative involving all stakeholders in health care education, research, and practice is urgently needed. This will help to set a code of ethics to guide the responsible use of ChatGPT among other LLMs in health care and academia.",
+      "title": "Topic Shifts as a Proxy for Assessing Politicization in Social Media",
+      "abstract": "Politicization is a social phenomenon studied by political science characterized by the extent to which ideas and facts are given a political tone. A range of topics, such as climate change, religion and vaccines has been subject to increasing politicization in the media and social media platforms. In this work, we propose a computational method for assessing politicization in online conversations based on topic shifts, i.e., the degree to which people switch topics in online conversations. The intuition is that topic shifts from a non-political topic to politics are a direct measure of politicization -- making something political, and that the more people switch conversations to politics, the more they perceive politics as playing a vital role in their daily lives. A fundamental challenge that must be addressed when one studies politicization in social media is that, a priori, any topic may be politicized. Hence, any keyword-based method or even machine learning approaches that rely on topic labels to classify topics are expensive to run and potentially ineffective. Instead, we learn from a seed of political keywords and use Positive-Unlabeled (PU) Learning to detect political comments in reaction to non-political news articles posted on Twitter, YouTube, and TikTok during the 2022 Brazilian presidential elections. Our findings indicate that all platforms show evidence of politicization as discussion around topics adjacent to politics such as economy, crime and drugs tend to shift to politics. Even the least politicized topics had the rate in which their topics shift to politics increased in the lead up to the elections and after other political events in Brazil -- an evidence of politicization.",
       "authors": [
-        "Malik Sallam"
+        "Marcelo Sartori Locatelli",
+        "Pedro Calais",
+        "Matheus Prado Miranda",
+        "Jo\u00e3o Pedro Junho",
+        "Tomas Lacerda Muniz",
+        "Wagner Meira",
+        "Virgilio Almeida"
       ],
       "year": 2023,
-      "venue": "Healthcare",
-      "url": "https://doi.org/10.3390/healthcare11060887"
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2312.11326v2"
     },
-    "concept:ai in healthcare": {
+    "concept:coordinated online behaviors": {
       "type": "Concept",
-      "label": "AI in Healthcare"
+      "label": "Coordinated online behaviors"
     },
-    "concept:scientific writing enhancement": {
+    "concept:network-based framework": {
       "type": "Concept",
-      "label": "Scientific Writing Enhancement"
+      "label": "Network-based framework"
     },
-    "concept:data analysis efficiency": {
+    "concept:coordination patterns": {
       "type": "Concept",
-      "label": "Data Analysis Efficiency"
+      "label": "Coordination patterns"
     },
-    "concept:workflow streamlining": {
+    "concept:degree of coordination": {
       "type": "Concept",
-      "label": "Workflow Streamlining"
+      "label": "Degree of coordination"
     },
-    "concept:personalized learning": {
+    "concept:2019 uk general election dataset": {
       "type": "Concept",
-      "label": "Personalized Learning"
+      "label": "2019 UK General Election dataset"
     },
-    "concept:ethical issues": {
+    "concept:information manipulation analysis": {
       "type": "Concept",
-      "label": "Ethical Issues"
+      "label": "Information manipulation analysis"
     },
-    "concept:bias risk": {
+    "concept:politicization detection": {
       "type": "Concept",
-      "label": "Bias Risk"
+      "label": "Politicization detection"
     },
-    "openalex:W2979963738": {
+    "concept:topic shift analysis": {
+      "type": "Concept",
+      "label": "Topic shift analysis"
+    },
+    "concept:pu learning framework": {
+      "type": "Concept",
+      "label": "PU Learning framework"
+    },
+    "concept:non-political to political transitions": {
+      "type": "Concept",
+      "label": "Non-political to political transitions"
+    },
+    "concept:social media platforms": {
+      "type": "Concept",
+      "label": "Social media platforms"
+    },
+    "concept:election-related dynamics": {
+      "type": "Concept",
+      "label": "Election-related dynamics"
+    },
+    "concept:computational political science": {
+      "type": "Concept",
+      "label": "Computational political science"
+    },
+    "arxiv:1708.02000v1": {
       "type": "Paper",
-      "title": "The future of social media in marketing",
-      "abstract": "Social media allows people to freely interact with others and offers multiple ways for marketers to reach and engage with consumers. Considering the numerous ways social media affects individuals and businesses alike, in this article, the authors focus on where they believe the future of social media lies when considering marketing-related topics and issues. Drawing on academic research, discussions with industry leaders, and popular discourse, the authors identify nine themes, organized by predicted imminence (i.e., the immediate, near, and far futures), that they believe will meaningfully shape the future of social media through three lenses: consumer, industry, and public policy. Within each theme, the authors describe the digital landscape, present and discuss their predictions, and identify relevant future research directions for academics and practitioners.",
+      "title": "Analysis of Social Group Dynamics",
+      "abstract": "In this thesis the method for social group evolution discovery, called GED, is analyzed. Especially, GED method is compared with other methods tracking changes in groups over time with focus on accuracy, computational cost, ease of implementation and flexibility of the methods. The methods are evaluated on overlapping and disjoint social groups. Finally, GED method is run with different user importance measures.",
       "authors": [
-        "Gil Appel",
-        "Lauren Grewal",
-        "Rhonda Hadi",
-        "Andrew T. Stephen"
+        "Stanis\u0142aw Saganowski"
+      ],
+      "year": 2017,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/1708.02000v1"
+    },
+    "concept:social group evolution discovery": {
+      "type": "Concept",
+      "label": "Social Group Evolution Discovery"
+    },
+    "concept:ged method analysis": {
+      "type": "Concept",
+      "label": "GED Method Analysis"
+    },
+    "concept:method comparison metrics": {
+      "type": "Concept",
+      "label": "Method Comparison Metrics"
+    },
+    "concept:overlapping and disjoint groups": {
+      "type": "Concept",
+      "label": "Overlapping and Disjoint Groups"
+    },
+    "concept:user importance measures": {
+      "type": "Concept",
+      "label": "User Importance Measures"
+    },
+    "concept:communication strategies in disinformation campaigns": {
+      "type": "Concept",
+      "label": "Communication Strategies in Disinformation Campaigns"
+    },
+    "arxiv:2502.16767v1": {
+      "type": "Paper",
+      "title": "A Hybrid Approach to Information Retrieval and Answer Generation for Regulatory Texts",
+      "abstract": "Regulatory texts are inherently long and complex, presenting significant challenges for information retrieval systems in supporting regulatory officers with compliance tasks. This paper introduces a hybrid information retrieval system that combines lexical and semantic search techniques to extract relevant information from large regulatory corpora. The system integrates a fine-tuned sentence transformer model with the traditional BM25 algorithm to achieve both semantic precision and lexical coverage. To generate accurate and comprehensive responses, retrieved passages are synthesized using Large Language Models (LLMs) within a Retrieval Augmented Generation (RAG) framework. Experimental results demonstrate that the hybrid system significantly outperforms standalone lexical and semantic approaches, with notable improvements in Recall@10 and MAP@10. By openly sharing our fine-tuned model and methodology, we aim to advance the development of robust natural language processing tools for compliance-driven applications in regulatory domains.",
+      "authors": [
+        "Jhon Rayo",
+        "Raul de la Rosa",
+        "Mario Garrido"
+      ],
+      "year": 2025,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2502.16767v1"
+    },
+    "arxiv:2509.11332v1": {
+      "type": "Paper",
+      "title": "A five-layer framework for AI governance: integrating regulation, standards, and certification",
+      "abstract": "Purpose: The governance of artificial iintelligence (AI) systems requires a structured approach that connects high-level regulatory principles with practical implementation. Existing frameworks lack clarity on how regulations translate into conformity mechanisms, leading to gaps in compliance and enforcement. This paper addresses this critical gap in AI governance.\n  Methodology/Approach: A five-layer AI governance framework is proposed, spanning from broad regulatory mandates to specific standards, assessment methodologies, and certification processes. By narrowing its scope through progressively focused layers, the framework provides a structured pathway to meet technical, regulatory, and ethical requirements. Its applicability is validated through two case studies on AI fairness and AI incident reporting.\n  Findings: The case studies demonstrate the framework's ability to identify gaps in legal mandates, standardization, and implementation. It adapts to both global and region-specific AI governance needs, mapping regulatory mandates with practical applications to improve compliance and risk management.\n  Practical Implications - By offering a clear and actionable roadmap, this work contributes to global AI governance by equipping policymakers, regulators, and industry stakeholders with a model to enhance compliance and risk management.\n  Social Implications: The framework supports the development of policies that build public trust and promote the ethical use of AI for the benefit of society.\n  Originality/Value: This study proposes a five-layer AI governance framework that bridges high-level regulatory mandates and implementation guidelines. Validated through case studies on AI fairness and incident reporting, it identifies gaps such as missing standardized assessment procedures and reporting mechanisms, providing a structured foundation for targeted governance measures.",
+      "authors": [
+        "Avinash Agarwal",
+        "Manisha J. Nene"
+      ],
+      "year": 2025,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2509.11332v1"
+    },
+    "concept:hybrid retrieval system": {
+      "type": "Concept",
+      "label": "Hybrid Retrieval System"
+    },
+    "concept:lexical-semantic integration": {
+      "type": "Concept",
+      "label": "Lexical-Semantic Integration"
+    },
+    "concept:bm25-sentence transformer fusion": {
+      "type": "Concept",
+      "label": "BM25-Sentence Transformer Fusion"
+    },
+    "concept:rag framework": {
+      "type": "Concept",
+      "label": "RAG Framework"
+    },
+    "concept:regulatory compliance applications": {
+      "type": "Concept",
+      "label": "Regulatory Compliance Applications"
+    },
+    "concept:recall@10 and map@10 metrics": {
+      "type": "Concept",
+      "label": "Recall@10 and MAP@10 Metrics"
+    },
+    "concept:open-source model sharing": {
+      "type": "Concept",
+      "label": "Open-Source Model Sharing"
+    },
+    "concept:five-layer ai governance framework": {
+      "type": "Concept",
+      "label": "Five-Layer AI Governance Framework"
+    },
+    "concept:regulatory mandates to implementation": {
+      "type": "Concept",
+      "label": "Regulatory Mandates to Implementation"
+    },
+    "concept:ai fairness case study": {
+      "type": "Concept",
+      "label": "AI Fairness Case Study"
+    },
+    "concept:incident reporting case study": {
+      "type": "Concept",
+      "label": "Incident Reporting Case Study"
+    },
+    "concept:legal mandate gaps": {
+      "type": "Concept",
+      "label": "Legal Mandate Gaps"
+    },
+    "concept:compliance and risk management": {
+      "type": "Concept",
+      "label": "Compliance and Risk Management"
+    },
+    "concept:public trust and ethical use": {
+      "type": "Concept",
+      "label": "Public Trust and Ethical Use"
+    },
+    "arxiv:2311.03184v1": {
+      "type": "Paper",
+      "title": "Nexus at ArAIEval Shared Task: Fine-Tuning Arabic Language Models for Propaganda and Disinformation Detection",
+      "abstract": "The spread of disinformation and propagandistic content poses a threat to societal harmony, undermining informed decision-making and trust in reliable sources. Online platforms often serve as breeding grounds for such content, and malicious actors exploit the vulnerabilities of audiences to shape public opinion. Although there have been research efforts aimed at the automatic identification of disinformation and propaganda in social media content, there remain challenges in terms of performance. The ArAIEval shared task aims to further research on these particular issues within the context of the Arabic language. In this paper, we discuss our participation in these shared tasks. We competed in subtasks 1A and 2A, where our submitted system secured positions 9th and 10th, respectively. Our experiments consist of fine-tuning transformer models and using zero- and few-shot learning with GPT-4.",
+      "authors": [
+        "Yunze Xiao",
+        "Firoj Alam"
+      ],
+      "year": 2023,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2311.03184v1"
+    },
+    "arxiv:1912.06810v1": {
+      "type": "Paper",
+      "title": "Proppy: A System to Unmask Propaganda in Online News",
+      "abstract": "We present proppy, the first publicly available real-world, real-time propaganda detection system for online news, which aims at raising awareness, thus potentially limiting the impact of propaganda and helping fight disinformation. The system constantly monitors a number of news sources, deduplicates and clusters the news into events, and organizes the articles about an event on the basis of the likelihood that they contain propagandistic content. The system is trained on known propaganda sources using a variety of stylistic features. The evaluation results on a standard dataset show state-of-the-art results for propaganda detection.",
+      "authors": [
+        "Alberto Barr\u00f3n-Cede\u00f1o",
+        "Giovanni Da San Martino",
+        "Israa Jaradat",
+        "Preslav Nakov"
       ],
       "year": 2019,
-      "venue": "Journal of the Academy of Marketing Science",
-      "url": "https://doi.org/10.1007/s11747-019-00695-1"
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/1912.06810v1"
     },
-    "openalex:W4360620450": {
+    "arxiv:2005.05854v1": {
       "type": "Paper",
-      "title": "Opinion Paper: \u201cSo what if ChatGPT wrote it?\u201d Multidisciplinary perspectives on opportunities, challenges and implications of generative conversational AI for research, practice and policy",
-      "abstract": "",
+      "title": "Prta: A System to Support the Analysis of Propaganda Techniques in the News",
+      "abstract": "Recent events, such as the 2016 US Presidential Campaign, Brexit and the COVID-19 \"infodemic\", have brought into the spotlight the dangers of online disinformation. There has been a lot of research focusing on fact-checking and disinformation detection. However, little attention has been paid to the specific rhetorical and psychological techniques used to convey propaganda messages. Revealing the use of such techniques can help promote media literacy and critical thinking, and eventually contribute to limiting the impact of \"fake news\" and disinformation campaigns. Prta (Propaganda Persuasion Techniques Analyzer) allows users to explore the articles crawled on a regular basis by highlighting the spans in which propaganda techniques occur and to compare them on the basis of their use of propaganda techniques. The system further reports statistics about the use of such techniques, overall and over time, or according to filtering criteria specified by the user based on time interval, keywords, and/or political orientation of the media. Moreover, it allows users to analyze any text or URL through a dedicated interface or via an API. The system is available online: https://www.tanbih.org/prta",
       "authors": [
-        "Yogesh K. Dwivedi",
-        "Nir Kshetri",
-        "Laurie Hughes",
-        "Emma Slade",
-        "Anand Jeyaraj",
-        "Arpan Kumar Kar",
-        "Abdullah M. Baabdullah",
-        "Alex Koohang",
-        "Vishnupriya Raghavan",
-        "Manju Ahuja",
-        "Hanaa Albanna",
-        "Mousa Ahmad Albashrawi",
-        "Adil S. Al-Busaidi",
-        "Janarthanan Balakrishnan",
-        "Yves Barlette",
-        "Sriparna Basu",
-        "Indranil Bose",
-        "Laurence Brooks",
-        "Dimitrios Buhalis",
-        "Lemuria Carter",
-        "Soumyadeb Chowdhury",
-        "Tom Crick",
-        "Scott W. Cunningham",
-        "Gareth H. Davies",
-        "Robert M. Davison",
-        "Rahul D\u00e9",
-        "Denis Dennehy",
-        "Yanqing Duan",
-        "Rameshwar Dubey",
-        "Rohita Dwivedi",
-        "John S. Edwards",
-        "Carlos Flavi\u00e1n",
-        "Robin Gauld",
-        "Varun Grover",
-        "Mei\u2010Chih Hu",
-        "Marijn Janssen",
-        "Paul Jones",
-        "Iris Junglas",
-        "Sangeeta Khorana",
-        "Sascha Kraus",
-        "Kai R. Larsen",
-        "Paul Latreille",
-        "Sven Laumer",
-        "Tegwen Malik",
-        "Abbas Mardani",
-        "Marcello Mariani",
-        "Sunil Mithas",
-        "Emmanuel Mogaji",
-        "Jeretta Horn Nord",
-        "Siobh\u00e1n O\u2019Connor",
-        "Fevzi Okumus",
-        "Margherita Pagani",
-        "Neeraj Pandey",
-        "Savvas Papagiannidis",
-        "Ilias O. Pappas",
-        "Nishith Pathak",
-        "Jan Pries\u2010Heje",
-        "Ramakrishnan Raman",
-        "Nripendra P. Rana",
-        "Sven\u2010Volker Rehm",
-        "Samuel Ribeiro\u2010Navarrete",
-        "Alexander Richter",
-        "Frantz Rowe",
-        "Suprateek Sarker",
-        "Bernd Carsten Stahl",
-        "Manoj Tiwari",
-        "Wil van der Aalst",
-        "Viswanath Venkatesh",
-        "Giampaolo Viglia",
-        "Michael Wade",
-        "Paul Walton",
-        "Jochen Wirtz",
-        "Ryan Wright"
+        "Giovanni Da San Martino",
+        "Shaden Shaar",
+        "Yifan Zhang",
+        "Seunghak Yu",
+        "Alberto Barr\u00f3n-Cede\u00f1o",
+        "Preslav Nakov"
       ],
-      "year": 2023,
-      "venue": "International Journal of Information Management",
-      "url": "https://doi.org/10.1016/j.ijinfomgt.2023.102642"
+      "year": 2020,
+      "venue": "ArXiv",
+      "url": "http://arxiv.org/abs/2005.05854v1"
     },
-    "concept:social media marketing": {
+    "concept:disinformation spread dynamics": {
       "type": "Concept",
-      "label": "Social media marketing"
+      "label": "Disinformation spread dynamics"
     },
-    "concept:future trends": {
+    "concept:online platform vulnerabilities": {
       "type": "Concept",
-      "label": "Future trends"
+      "label": "Online platform vulnerabilities"
     },
-    "concept:consumer behavior": {
+    "concept:automatic disinformation detection": {
       "type": "Concept",
-      "label": "Consumer behavior"
+      "label": "Automatic disinformation detection"
     },
-    "concept:industry impact": {
+    "concept:transformer model fine-tuning": {
       "type": "Concept",
-      "label": "Industry impact"
+      "label": "Transformer model fine-tuning"
     },
-    "concept:public policy": {
+    "concept:gpt-4 zero-shot learning": {
       "type": "Concept",
-      "label": "Public policy"
+      "label": "GPT-4 zero-shot learning"
     },
-    "concept:digital landscape": {
+    "concept:araieval shared task participation": {
       "type": "Concept",
-      "label": "Digital landscape"
+      "label": "ArAIEval shared task participation"
     },
-    "concept:research directions": {
+    "concept:societal trust erosion": {
       "type": "Concept",
-      "label": "Research directions"
+      "label": "Societal trust erosion"
     },
-    "openalex:W2797202416": {
-      "type": "Paper",
-      "title": "Social Media, Political Polarization, and Political Disinformation: A Review of the Scientific Literature",
-      "abstract": "",
-      "authors": [
-        "Joshua A. Tucker",
-        "Andrew M. Guess",
-        "Pablo Barber\u00e1",
-        "Cristian Vaccari",
-        "Alexandra Siegel",
-        "Sergey Sanovich",
-        "\u0414\u0435\u043d\u0438\u0441 \u0421\u0442\u0443\u043a\u0430\u043b",
-        "Brendan Nyhan"
-      ],
-      "year": 2018,
-      "venue": "SSRN Electronic Journal",
-      "url": "https://doi.org/10.2139/ssrn.3144139"
+    "concept:real-time propaganda detection": {
+      "type": "Concept",
+      "label": "real-time propaganda detection"
+    },
+    "concept:online news monitoring": {
+      "type": "Concept",
+      "label": "online news monitoring"
+    },
+    "concept:news clustering into events": {
+      "type": "Concept",
+      "label": "news clustering into events"
+    },
+    "concept:stylistic feature analysis": {
+      "type": "Concept",
+      "label": "stylistic feature analysis"
+    },
+    "concept:state-of-the-art results": {
+      "type": "Concept",
+      "label": "state-of-the-art results"
+    },
+    "concept:disinformation mitigation": {
+      "type": "Concept",
+      "label": "disinformation mitigation"
+    },
+    "concept:online disinformation impact": {
+      "type": "Concept",
+      "label": "Online disinformation impact"
+    },
+    "concept:propaganda persuasion techniques": {
+      "type": "Concept",
+      "label": "Propaganda persuasion techniques"
+    },
+    "concept:media literacy promotion": {
+      "type": "Concept",
+      "label": "Media literacy promotion"
+    },
+    "concept:rhetorical strategies analysis": {
+      "type": "Concept",
+      "label": "Rhetorical strategies analysis"
+    },
+    "concept:statistical reporting systems": {
+      "type": "Concept",
+      "label": "Statistical reporting systems"
+    },
+    "concept:api text analysis interface": {
+      "type": "Concept",
+      "label": "API text analysis interface"
+    },
+    "concept:political orientation filtering": {
+      "type": "Concept",
+      "label": "Political orientation filtering"
+    },
+    "aebcfaae-2a1c-487c-93aa-2db28cc85d46": {
+      "type": "IdeaNode",
+      "title": "Critique Summary",
+      "description": "<h1>Critique Summary</h1><h3>Novelty</h3><p><em>The research idea presents a new and original contribution to the field</em></p><p>The proposed policy multi-layered governance frameworkance model [1] and hybrid information systems [2], both of which are explicitly examined in the relevant literature. However, the specific application context\u2014disinformation regulation\u2014presents a distinct focus, the core methodological components are not sufficiently differentiated from prior work. The integration of these established frameworks lacks explicit clarification of novel contributions beyond their adaptation to a new domain.</p><p>References</p><ol><li><p>[1] A five-layer framework for AI governance: integrating regulation, standards, and certification. ArXiv. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"http://arxiv.org/abs/2509.11332v1\">http://arxiv.org/abs/2509.11332v1</a></p></li><li><p>[2] A Hybrid Approach to Information Retrieval and Answer Generation for Regulatory Texts. ArXiv. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"http://arxiv.org/abs/2502.16767v1\">http://arxiv.org/abs/2502.16767v1</a></p></li></ol><p></p>"
     }
   },
   "edges": [
     [
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
       "cites",
-      "openalex:W3015197879"
+      "arxiv:2001.00623v1"
     ],
     [
-      "openalex:W3015197879",
+      "arxiv:2001.00623v1",
       "cited_by",
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
     ],
     [
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
       "cites",
-      "openalex:W4327810158"
+      "arxiv:2402.14203v1"
     ],
     [
-      "openalex:W4327810158",
+      "arxiv:2402.14203v1",
       "cited_by",
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
     ],
     [
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
       "cites",
-      "openalex:W4327946446"
+      "arxiv:2002.12612v2"
     ],
     [
-      "openalex:W4327946446",
+      "arxiv:2002.12612v2",
       "cited_by",
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
     ],
     [
-      "openalex:W4327946446",
-      "contains_concept",
-      "concept:ai in healthcare"
-    ],
-    [
-      "concept:ai in healthcare",
-      "concept_in",
-      "openalex:W4327946446"
-    ],
-    [
-      "openalex:W4327946446",
-      "contains_concept",
-      "concept:scientific writing enhancement"
-    ],
-    [
-      "concept:scientific writing enhancement",
-      "concept_in",
-      "openalex:W4327946446"
-    ],
-    [
-      "openalex:W4327946446",
-      "contains_concept",
-      "concept:data analysis efficiency"
-    ],
-    [
-      "concept:data analysis efficiency",
-      "concept_in",
-      "openalex:W4327946446"
-    ],
-    [
-      "openalex:W4327946446",
-      "contains_concept",
-      "concept:workflow streamlining"
-    ],
-    [
-      "concept:workflow streamlining",
-      "concept_in",
-      "openalex:W4327946446"
-    ],
-    [
-      "openalex:W4327946446",
-      "contains_concept",
-      "concept:personalized learning"
-    ],
-    [
-      "concept:personalized learning",
-      "concept_in",
-      "openalex:W4327946446"
-    ],
-    [
-      "openalex:W4327946446",
-      "contains_concept",
-      "concept:ethical issues"
-    ],
-    [
-      "concept:ethical issues",
-      "concept_in",
-      "openalex:W4327946446"
-    ],
-    [
-      "openalex:W4327946446",
-      "contains_concept",
-      "concept:bias risk"
-    ],
-    [
-      "concept:bias risk",
-      "concept_in",
-      "openalex:W4327946446"
-    ],
-    [
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
       "cites",
-      "openalex:W2979963738"
+      "arxiv:2101.09251v1"
     ],
     [
-      "openalex:W2979963738",
+      "arxiv:2101.09251v1",
       "cited_by",
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
     ],
     [
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
       "cites",
-      "openalex:W4360620450"
+      "arxiv:1710.05833v2"
     ],
     [
-      "openalex:W4360620450",
+      "arxiv:1710.05833v2",
       "cited_by",
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
     ],
     [
-      "openalex:W2979963738",
-      "contains_concept",
-      "concept:social media marketing"
-    ],
-    [
-      "concept:social media marketing",
-      "concept_in",
-      "openalex:W2979963738"
-    ],
-    [
-      "openalex:W2979963738",
-      "contains_concept",
-      "concept:future trends"
-    ],
-    [
-      "concept:future trends",
-      "concept_in",
-      "openalex:W2979963738"
-    ],
-    [
-      "openalex:W2979963738",
-      "contains_concept",
-      "concept:consumer behavior"
-    ],
-    [
-      "concept:consumer behavior",
-      "concept_in",
-      "openalex:W2979963738"
-    ],
-    [
-      "openalex:W2979963738",
-      "contains_concept",
-      "concept:industry impact"
-    ],
-    [
-      "concept:industry impact",
-      "concept_in",
-      "openalex:W2979963738"
-    ],
-    [
-      "openalex:W2979963738",
-      "contains_concept",
-      "concept:public policy"
-    ],
-    [
-      "concept:public policy",
-      "concept_in",
-      "openalex:W2979963738"
-    ],
-    [
-      "openalex:W2979963738",
-      "contains_concept",
-      "concept:digital landscape"
-    ],
-    [
-      "concept:digital landscape",
-      "concept_in",
-      "openalex:W2979963738"
-    ],
-    [
-      "openalex:W2979963738",
-      "contains_concept",
-      "concept:research directions"
-    ],
-    [
-      "concept:research directions",
-      "concept_in",
-      "openalex:W2979963738"
-    ],
-    [
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
       "cites",
-      "openalex:W2797202416"
+      "arxiv:2207.10649v1"
     ],
     [
-      "openalex:W2797202416",
+      "arxiv:2207.10649v1",
       "cited_by",
-      "6a0cb755-68dd-4840-aa92-26f2a9d4b5a5"
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:2110.10780v3"
+    ],
+    [
+      "arxiv:2110.10780v3",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "arxiv:2402.14203v1",
+      "contains_concept",
+      "concept:disinformation dozen"
+    ],
+    [
+      "concept:disinformation dozen",
+      "concept_in",
+      "arxiv:2402.14203v1"
+    ],
+    [
+      "arxiv:2402.14203v1",
+      "contains_concept",
+      "concept:telegram disinformation spread"
+    ],
+    [
+      "concept:telegram disinformation spread",
+      "concept_in",
+      "arxiv:2402.14203v1"
+    ],
+    [
+      "arxiv:2402.14203v1",
+      "contains_concept",
+      "concept:social media disinformation actors"
+    ],
+    [
+      "concept:social media disinformation actors",
+      "concept_in",
+      "arxiv:2402.14203v1"
+    ],
+    [
+      "arxiv:2402.14203v1",
+      "contains_concept",
+      "concept:bot activity in conversation threads"
+    ],
+    [
+      "concept:bot activity in conversation threads",
+      "concept_in",
+      "arxiv:2402.14203v1"
+    ],
+    [
+      "arxiv:2402.14203v1",
+      "contains_concept",
+      "concept:human forwarding propagation"
+    ],
+    [
+      "concept:human forwarding propagation",
+      "concept_in",
+      "arxiv:2402.14203v1"
+    ],
+    [
+      "arxiv:2402.14203v1",
+      "contains_concept",
+      "concept:pandemic infodemic context"
+    ],
+    [
+      "concept:pandemic infodemic context",
+      "concept_in",
+      "arxiv:2402.14203v1"
+    ],
+    [
+      "arxiv:2402.14203v1",
+      "contains_concept",
+      "concept:temporal-topical-network analysis"
+    ],
+    [
+      "concept:temporal-topical-network analysis",
+      "concept_in",
+      "arxiv:2402.14203v1"
+    ],
+    [
+      "arxiv:2001.00623v1",
+      "contains_concept",
+      "concept:disinformation detection challenges"
+    ],
+    [
+      "concept:disinformation detection challenges",
+      "concept_in",
+      "arxiv:2001.00623v1"
+    ],
+    [
+      "arxiv:2001.00623v1",
+      "contains_concept",
+      "concept:social media information disorders"
+    ],
+    [
+      "concept:social media information disorders",
+      "concept_in",
+      "arxiv:2001.00623v1"
+    ],
+    [
+      "arxiv:2001.00623v1",
+      "contains_concept",
+      "concept:multi-modal disinformation analysis"
+    ],
+    [
+      "concept:multi-modal disinformation analysis",
+      "concept_in",
+      "arxiv:2001.00623v1"
+    ],
+    [
+      "arxiv:2001.00623v1",
+      "contains_concept",
+      "concept:weak supervision approaches"
+    ],
+    [
+      "concept:weak supervision approaches",
+      "concept_in",
+      "arxiv:2001.00623v1"
+    ],
+    [
+      "arxiv:2001.00623v1",
+      "contains_concept",
+      "concept:user engagement patterns"
+    ],
+    [
+      "concept:user engagement patterns",
+      "concept_in",
+      "arxiv:2001.00623v1"
+    ],
+    [
+      "arxiv:2001.00623v1",
+      "contains_concept",
+      "concept:ethical and blockchain issues"
+    ],
+    [
+      "concept:ethical and blockchain issues",
+      "concept_in",
+      "arxiv:2001.00623v1"
+    ],
+    [
+      "arxiv:2001.00623v1",
+      "contains_concept",
+      "concept:societal impact of disinformation"
+    ],
+    [
+      "concept:societal impact of disinformation",
+      "concept_in",
+      "arxiv:2001.00623v1"
+    ],
+    [
+      "arxiv:2207.10649v1",
+      "contains_concept",
+      "concept:online disinformation and propaganda"
+    ],
+    [
+      "concept:online disinformation and propaganda",
+      "concept_in",
+      "arxiv:2207.10649v1"
+    ],
+    [
+      "arxiv:2207.10649v1",
+      "contains_concept",
+      "concept:digital advertising funding"
+    ],
+    [
+      "concept:digital advertising funding",
+      "concept_in",
+      "arxiv:2207.10649v1"
+    ],
+    [
+      "arxiv:2207.10649v1",
+      "contains_concept",
+      "concept:multilingual text embeddings"
+    ],
+    [
+      "concept:multilingual text embeddings",
+      "concept_in",
+      "arxiv:2207.10649v1"
+    ],
+    [
+      "arxiv:2207.10649v1",
+      "contains_concept",
+      "concept:malicious content detection"
+    ],
+    [
+      "concept:malicious content detection",
+      "concept_in",
+      "arxiv:2207.10649v1"
+    ],
+    [
+      "arxiv:2207.10649v1",
+      "contains_concept",
+      "concept:proactive blacklisting"
+    ],
+    [
+      "concept:proactive blacklisting",
+      "concept_in",
+      "arxiv:2207.10649v1"
+    ],
+    [
+      "arxiv:2207.10649v1",
+      "contains_concept",
+      "concept:publisher risk assessment"
+    ],
+    [
+      "concept:publisher risk assessment",
+      "concept_in",
+      "arxiv:2207.10649v1"
+    ],
+    [
+      "arxiv:2207.10649v1",
+      "contains_concept",
+      "concept:open internet impact"
+    ],
+    [
+      "concept:open internet impact",
+      "concept_in",
+      "arxiv:2207.10649v1"
+    ],
+    [
+      "arxiv:2101.09251v1",
+      "contains_concept",
+      "concept:disinformation as wave phenomena"
+    ],
+    [
+      "concept:disinformation as wave phenomena",
+      "concept_in",
+      "arxiv:2101.09251v1"
+    ],
+    [
+      "arxiv:2101.09251v1",
+      "contains_concept",
+      "concept:refractive medium with skepticism"
+    ],
+    [
+      "concept:refractive medium with skepticism",
+      "concept_in",
+      "arxiv:2101.09251v1"
+    ],
+    [
+      "arxiv:2101.09251v1",
+      "contains_concept",
+      "concept:polarization filter mechanism"
+    ],
+    [
+      "concept:polarization filter mechanism",
+      "concept_in",
+      "arxiv:2101.09251v1"
+    ],
+    [
+      "arxiv:2101.09251v1",
+      "contains_concept",
+      "concept:confirmation bias mitigation"
+    ],
+    [
+      "concept:confirmation bias mitigation",
+      "concept_in",
+      "arxiv:2101.09251v1"
+    ],
+    [
+      "arxiv:2101.09251v1",
+      "contains_concept",
+      "concept:attribution tendency reduction"
+    ],
+    [
+      "concept:attribution tendency reduction",
+      "concept_in",
+      "arxiv:2101.09251v1"
+    ],
+    [
+      "arxiv:2101.09251v1",
+      "contains_concept",
+      "concept:enhanced critical thinking"
+    ],
+    [
+      "concept:enhanced critical thinking",
+      "concept_in",
+      "arxiv:2101.09251v1"
+    ],
+    [
+      "arxiv:2101.09251v1",
+      "contains_concept",
+      "concept:epistemic reformulation of disinformation"
+    ],
+    [
+      "concept:epistemic reformulation of disinformation",
+      "concept_in",
+      "arxiv:2101.09251v1"
+    ],
+    [
+      "arxiv:2110.10780v3",
+      "contains_concept",
+      "concept:clinical natural language processing"
+    ],
+    [
+      "concept:clinical natural language processing",
+      "concept_in",
+      "arxiv:2110.10780v3"
+    ],
+    [
+      "arxiv:2110.10780v3",
+      "contains_concept",
+      "concept:open nlp development framework"
+    ],
+    [
+      "concept:open nlp development framework",
+      "concept_in",
+      "arxiv:2110.10780v3"
+    ],
+    [
+      "arxiv:2110.10780v3",
+      "contains_concept",
+      "concept:covi\u0307d-19 sign/symptom annotation"
+    ],
+    [
+      "concept:covi\u0307d-19 sign/symptom annotation",
+      "concept_in",
+      "arxiv:2110.10780v3"
+    ],
+    [
+      "arxiv:2110.10780v3",
+      "contains_concept",
+      "concept:community-driven ruleset platform"
+    ],
+    [
+      "concept:community-driven ruleset platform",
+      "concept_in",
+      "arxiv:2110.10780v3"
+    ],
+    [
+      "arxiv:2110.10780v3",
+      "contains_concept",
+      "concept:synthetic text generation workflow"
+    ],
+    [
+      "concept:synthetic text generation workflow",
+      "concept_in",
+      "arxiv:2110.10780v3"
+    ],
+    [
+      "arxiv:2110.10780v3",
+      "contains_concept",
+      "concept:multi-institution clinical nlp study"
+    ],
+    [
+      "concept:multi-institution clinical nlp study",
+      "concept_in",
+      "arxiv:2110.10780v3"
+    ],
+    [
+      "arxiv:2110.10780v3",
+      "contains_concept",
+      "concept:federated nlp development & benchmarking"
+    ],
+    [
+      "concept:federated nlp development & benchmarking",
+      "concept_in",
+      "arxiv:2110.10780v3"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:1708.08134v1"
+    ],
+    [
+      "arxiv:1708.08134v1",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:2008.08370v2"
+    ],
+    [
+      "arxiv:2008.08370v2",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:2305.18907v2"
+    ],
+    [
+      "arxiv:2305.18907v2",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:2312.11326v2"
+    ],
+    [
+      "arxiv:2312.11326v2",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "arxiv:2008.08370v2",
+      "contains_concept",
+      "concept:coordinated online behaviors"
+    ],
+    [
+      "concept:coordinated online behaviors",
+      "concept_in",
+      "arxiv:2008.08370v2"
+    ],
+    [
+      "arxiv:2008.08370v2",
+      "contains_concept",
+      "concept:network-based framework"
+    ],
+    [
+      "concept:network-based framework",
+      "concept_in",
+      "arxiv:2008.08370v2"
+    ],
+    [
+      "arxiv:2008.08370v2",
+      "contains_concept",
+      "concept:coordination patterns"
+    ],
+    [
+      "concept:coordination patterns",
+      "concept_in",
+      "arxiv:2008.08370v2"
+    ],
+    [
+      "arxiv:2008.08370v2",
+      "contains_concept",
+      "concept:degree of coordination"
+    ],
+    [
+      "concept:degree of coordination",
+      "concept_in",
+      "arxiv:2008.08370v2"
+    ],
+    [
+      "arxiv:2008.08370v2",
+      "contains_concept",
+      "concept:2019 uk general election dataset"
+    ],
+    [
+      "concept:2019 uk general election dataset",
+      "concept_in",
+      "arxiv:2008.08370v2"
+    ],
+    [
+      "arxiv:2008.08370v2",
+      "contains_concept",
+      "concept:information manipulation analysis"
+    ],
+    [
+      "concept:information manipulation analysis",
+      "concept_in",
+      "arxiv:2008.08370v2"
+    ],
+    [
+      "arxiv:2312.11326v2",
+      "contains_concept",
+      "concept:politicization detection"
+    ],
+    [
+      "concept:politicization detection",
+      "concept_in",
+      "arxiv:2312.11326v2"
+    ],
+    [
+      "arxiv:2312.11326v2",
+      "contains_concept",
+      "concept:topic shift analysis"
+    ],
+    [
+      "concept:topic shift analysis",
+      "concept_in",
+      "arxiv:2312.11326v2"
+    ],
+    [
+      "arxiv:2312.11326v2",
+      "contains_concept",
+      "concept:pu learning framework"
+    ],
+    [
+      "concept:pu learning framework",
+      "concept_in",
+      "arxiv:2312.11326v2"
+    ],
+    [
+      "arxiv:2312.11326v2",
+      "contains_concept",
+      "concept:non-political to political transitions"
+    ],
+    [
+      "concept:non-political to political transitions",
+      "concept_in",
+      "arxiv:2312.11326v2"
+    ],
+    [
+      "arxiv:2312.11326v2",
+      "contains_concept",
+      "concept:social media platforms"
+    ],
+    [
+      "concept:social media platforms",
+      "concept_in",
+      "arxiv:2312.11326v2"
+    ],
+    [
+      "arxiv:2312.11326v2",
+      "contains_concept",
+      "concept:election-related dynamics"
+    ],
+    [
+      "concept:election-related dynamics",
+      "concept_in",
+      "arxiv:2312.11326v2"
+    ],
+    [
+      "arxiv:2312.11326v2",
+      "contains_concept",
+      "concept:computational political science"
+    ],
+    [
+      "concept:computational political science",
+      "concept_in",
+      "arxiv:2312.11326v2"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:1708.02000v1"
+    ],
+    [
+      "arxiv:1708.02000v1",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "arxiv:1708.02000v1",
+      "contains_concept",
+      "concept:social group evolution discovery"
+    ],
+    [
+      "concept:social group evolution discovery",
+      "concept_in",
+      "arxiv:1708.02000v1"
+    ],
+    [
+      "arxiv:1708.02000v1",
+      "contains_concept",
+      "concept:ged method analysis"
+    ],
+    [
+      "concept:ged method analysis",
+      "concept_in",
+      "arxiv:1708.02000v1"
+    ],
+    [
+      "arxiv:1708.02000v1",
+      "contains_concept",
+      "concept:method comparison metrics"
+    ],
+    [
+      "concept:method comparison metrics",
+      "concept_in",
+      "arxiv:1708.02000v1"
+    ],
+    [
+      "arxiv:1708.02000v1",
+      "contains_concept",
+      "concept:overlapping and disjoint groups"
+    ],
+    [
+      "concept:overlapping and disjoint groups",
+      "concept_in",
+      "arxiv:1708.02000v1"
+    ],
+    [
+      "arxiv:1708.02000v1",
+      "contains_concept",
+      "concept:user importance measures"
+    ],
+    [
+      "concept:user importance measures",
+      "concept_in",
+      "arxiv:1708.02000v1"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "has_concept",
+      "concept:communication strategies in disinformation campaigns"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:2502.16767v1"
+    ],
+    [
+      "arxiv:2502.16767v1",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:2509.11332v1"
+    ],
+    [
+      "arxiv:2509.11332v1",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "arxiv:2502.16767v1",
+      "contains_concept",
+      "concept:hybrid retrieval system"
+    ],
+    [
+      "concept:hybrid retrieval system",
+      "concept_in",
+      "arxiv:2502.16767v1"
+    ],
+    [
+      "arxiv:2502.16767v1",
+      "contains_concept",
+      "concept:lexical-semantic integration"
+    ],
+    [
+      "concept:lexical-semantic integration",
+      "concept_in",
+      "arxiv:2502.16767v1"
+    ],
+    [
+      "arxiv:2502.16767v1",
+      "contains_concept",
+      "concept:bm25-sentence transformer fusion"
+    ],
+    [
+      "concept:bm25-sentence transformer fusion",
+      "concept_in",
+      "arxiv:2502.16767v1"
+    ],
+    [
+      "arxiv:2502.16767v1",
+      "contains_concept",
+      "concept:rag framework"
+    ],
+    [
+      "concept:rag framework",
+      "concept_in",
+      "arxiv:2502.16767v1"
+    ],
+    [
+      "arxiv:2502.16767v1",
+      "contains_concept",
+      "concept:regulatory compliance applications"
+    ],
+    [
+      "concept:regulatory compliance applications",
+      "concept_in",
+      "arxiv:2502.16767v1"
+    ],
+    [
+      "arxiv:2502.16767v1",
+      "contains_concept",
+      "concept:recall@10 and map@10 metrics"
+    ],
+    [
+      "concept:recall@10 and map@10 metrics",
+      "concept_in",
+      "arxiv:2502.16767v1"
+    ],
+    [
+      "arxiv:2502.16767v1",
+      "contains_concept",
+      "concept:open-source model sharing"
+    ],
+    [
+      "concept:open-source model sharing",
+      "concept_in",
+      "arxiv:2502.16767v1"
+    ],
+    [
+      "arxiv:2509.11332v1",
+      "contains_concept",
+      "concept:five-layer ai governance framework"
+    ],
+    [
+      "concept:five-layer ai governance framework",
+      "concept_in",
+      "arxiv:2509.11332v1"
+    ],
+    [
+      "arxiv:2509.11332v1",
+      "contains_concept",
+      "concept:regulatory mandates to implementation"
+    ],
+    [
+      "concept:regulatory mandates to implementation",
+      "concept_in",
+      "arxiv:2509.11332v1"
+    ],
+    [
+      "arxiv:2509.11332v1",
+      "contains_concept",
+      "concept:ai fairness case study"
+    ],
+    [
+      "concept:ai fairness case study",
+      "concept_in",
+      "arxiv:2509.11332v1"
+    ],
+    [
+      "arxiv:2509.11332v1",
+      "contains_concept",
+      "concept:incident reporting case study"
+    ],
+    [
+      "concept:incident reporting case study",
+      "concept_in",
+      "arxiv:2509.11332v1"
+    ],
+    [
+      "arxiv:2509.11332v1",
+      "contains_concept",
+      "concept:legal mandate gaps"
+    ],
+    [
+      "concept:legal mandate gaps",
+      "concept_in",
+      "arxiv:2509.11332v1"
+    ],
+    [
+      "arxiv:2509.11332v1",
+      "contains_concept",
+      "concept:compliance and risk management"
+    ],
+    [
+      "concept:compliance and risk management",
+      "concept_in",
+      "arxiv:2509.11332v1"
+    ],
+    [
+      "arxiv:2509.11332v1",
+      "contains_concept",
+      "concept:public trust and ethical use"
+    ],
+    [
+      "concept:public trust and ethical use",
+      "concept_in",
+      "arxiv:2509.11332v1"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:2311.03184v1"
+    ],
+    [
+      "arxiv:2311.03184v1",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:1912.06810v1"
+    ],
+    [
+      "arxiv:1912.06810v1",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3",
+      "cites",
+      "arxiv:2005.05854v1"
+    ],
+    [
+      "arxiv:2005.05854v1",
+      "cited_by",
+      "6b9f134c-327f-4304-9c2a-1de02f6efee3"
+    ],
+    [
+      "arxiv:2311.03184v1",
+      "contains_concept",
+      "concept:disinformation spread dynamics"
+    ],
+    [
+      "concept:disinformation spread dynamics",
+      "concept_in",
+      "arxiv:2311.03184v1"
+    ],
+    [
+      "arxiv:2311.03184v1",
+      "contains_concept",
+      "concept:online platform vulnerabilities"
+    ],
+    [
+      "concept:online platform vulnerabilities",
+      "concept_in",
+      "arxiv:2311.03184v1"
+    ],
+    [
+      "arxiv:2311.03184v1",
+      "contains_concept",
+      "concept:automatic disinformation detection"
+    ],
+    [
+      "concept:automatic disinformation detection",
+      "concept_in",
+      "arxiv:2311.03184v1"
+    ],
+    [
+      "arxiv:2311.03184v1",
+      "contains_concept",
+      "concept:transformer model fine-tuning"
+    ],
+    [
+      "concept:transformer model fine-tuning",
+      "concept_in",
+      "arxiv:2311.03184v1"
+    ],
+    [
+      "arxiv:2311.03184v1",
+      "contains_concept",
+      "concept:gpt-4 zero-shot learning"
+    ],
+    [
+      "concept:gpt-4 zero-shot learning",
+      "concept_in",
+      "arxiv:2311.03184v1"
+    ],
+    [
+      "arxiv:2311.03184v1",
+      "contains_concept",
+      "concept:araieval shared task participation"
+    ],
+    [
+      "concept:araieval shared task participation",
+      "concept_in",
+      "arxiv:2311.03184v1"
+    ],
+    [
+      "arxiv:2311.03184v1",
+      "contains_concept",
+      "concept:societal trust erosion"
+    ],
+    [
+      "concept:societal trust erosion",
+      "concept_in",
+      "arxiv:2311.03184v1"
+    ],
+    [
+      "arxiv:1912.06810v1",
+      "contains_concept",
+      "concept:real-time propaganda detection"
+    ],
+    [
+      "concept:real-time propaganda detection",
+      "concept_in",
+      "arxiv:1912.06810v1"
+    ],
+    [
+      "arxiv:1912.06810v1",
+      "contains_concept",
+      "concept:online news monitoring"
+    ],
+    [
+      "concept:online news monitoring",
+      "concept_in",
+      "arxiv:1912.06810v1"
+    ],
+    [
+      "arxiv:1912.06810v1",
+      "contains_concept",
+      "concept:news clustering into events"
+    ],
+    [
+      "concept:news clustering into events",
+      "concept_in",
+      "arxiv:1912.06810v1"
+    ],
+    [
+      "arxiv:1912.06810v1",
+      "contains_concept",
+      "concept:stylistic feature analysis"
+    ],
+    [
+      "concept:stylistic feature analysis",
+      "concept_in",
+      "arxiv:1912.06810v1"
+    ],
+    [
+      "arxiv:1912.06810v1",
+      "contains_concept",
+      "concept:state-of-the-art results"
+    ],
+    [
+      "concept:state-of-the-art results",
+      "concept_in",
+      "arxiv:1912.06810v1"
+    ],
+    [
+      "arxiv:1912.06810v1",
+      "contains_concept",
+      "concept:disinformation mitigation"
+    ],
+    [
+      "concept:disinformation mitigation",
+      "concept_in",
+      "arxiv:1912.06810v1"
+    ],
+    [
+      "arxiv:2005.05854v1",
+      "contains_concept",
+      "concept:online disinformation impact"
+    ],
+    [
+      "concept:online disinformation impact",
+      "concept_in",
+      "arxiv:2005.05854v1"
+    ],
+    [
+      "arxiv:2005.05854v1",
+      "contains_concept",
+      "concept:propaganda persuasion techniques"
+    ],
+    [
+      "concept:propaganda persuasion techniques",
+      "concept_in",
+      "arxiv:2005.05854v1"
+    ],
+    [
+      "arxiv:2005.05854v1",
+      "contains_concept",
+      "concept:media literacy promotion"
+    ],
+    [
+      "concept:media literacy promotion",
+      "concept_in",
+      "arxiv:2005.05854v1"
+    ],
+    [
+      "arxiv:2005.05854v1",
+      "contains_concept",
+      "concept:rhetorical strategies analysis"
+    ],
+    [
+      "concept:rhetorical strategies analysis",
+      "concept_in",
+      "arxiv:2005.05854v1"
+    ],
+    [
+      "arxiv:2005.05854v1",
+      "contains_concept",
+      "concept:statistical reporting systems"
+    ],
+    [
+      "concept:statistical reporting systems",
+      "concept_in",
+      "arxiv:2005.05854v1"
+    ],
+    [
+      "arxiv:2005.05854v1",
+      "contains_concept",
+      "concept:api text analysis interface"
+    ],
+    [
+      "concept:api text analysis interface",
+      "concept_in",
+      "arxiv:2005.05854v1"
+    ],
+    [
+      "arxiv:2005.05854v1",
+      "contains_concept",
+      "concept:political orientation filtering"
+    ],
+    [
+      "concept:political orientation filtering",
+      "concept_in",
+      "arxiv:2005.05854v1"
     ]
   ]
 }
