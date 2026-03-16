@@ -580,17 +580,24 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         paper_section = f"\n\nRelevant Literature (maintain numbered citations like [1], [2] where appropriate):\n{full_abstracts_ctx}" if full_abstracts_ctx else ""
 
         result = _run_chain(
-            "You are an expert academic editor. Synthesize the original idea "
-            "and the ensuing dialogue into a final, revised idea. "
-            "If papers were discussed or provided in context, you MUST include inline citations like [1], [2], etc. in the description. "
-            "Return a strict JSON object with 'title' and 'description' keys only. "
-            "Do NOT include markdown fences around the JSON.",
+            "You are an expert academic writer tasked with producing a HEAVILY REVISED version of an original idea "
+            "by deeply integrating the key insights, themes, and directions that emerged from a dialogue. "
+            "RULES:\n"
+            "1. The dialogue is the PRIMARY source of transformation. Mine it for new angles, cross-disciplinary connections, and concrete directions.\n"
+            "2. Do NOT simply paraphrase the original idea. The final description must substantively reflect what was explored in the conversation.\n"
+            "3. The description should be detailed and well-written (3-5 sentences minimum), written in the voice of a research proposal.\n"
+            "4. If literature was provided, you MUST include inline citations like [1], [2], etc.\n"
+            "5. Return a strict JSON object with 'title' and 'description' keys ONLY. Do NOT include markdown fences.",
             f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
-            f"Dialogue History:\n{formatted_chat}{paper_section}"
+            f"Dialogue History (use these insights heavily to revise the idea):\n{formatted_chat}{paper_section}"
         )
         
+        print(f"[associate-synthesize] raw LLM result (first 500 chars): {result[:500]}")
+        # Strip <think>...</think> blocks before JSON extraction, as Qwen3 may embed them
+        result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        print(f"[associate-synthesize] parsed result_json: {result_json}")
         
         # Lineage
         if session_id and parent_id:

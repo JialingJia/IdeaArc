@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { History, RotateCcw, Trash2 } from 'lucide-react';
 
@@ -6,7 +6,8 @@ export function IdeaTrajectory() {
     const trajectoryNodes = useEditorStore(state => state.trajectoryNodes);
     const tabs = useEditorStore(state => state.tabs);
     const activeTabId = useEditorStore(state => state.activeTabId);
-    const revertToState = useEditorStore(state => state.revertToState);
+    const restoreAsNewVersion = useEditorStore(state => state.restoreAsNewVersion);
+    const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
 
     const activeTab = tabs.find(t => t.id === activeTabId);
 
@@ -33,11 +34,10 @@ export function IdeaTrajectory() {
         return { sortedNodes: nodesList, activePathIds: activePath, tabMarkers: markers };
     }, [trajectoryNodes, tabs, activeTab]);
 
-    const handleRevert = (nodeId: string) => {
-        if (confirm('Are you sure you want to revert the current document tab to this state?')) {
-            if (activeTabId) {
-                revertToState(activeTabId, nodeId);
-            }
+    const handleRestore = (nodeId: string) => {
+        if (activeTabId) {
+            restoreAsNewVersion(activeTabId, nodeId);
+            setPreviewNodeId(null);
         }
     };
 
@@ -89,7 +89,7 @@ export function IdeaTrajectory() {
                                 <div key={node.id} className="trajectory-node-row">
                                     <div className={`trajectory-item ${isNodeInActivePath ? 'active-path' : ''}`}>
                                         <div className="dot-container">
-                                            <div className="trajectory-dot" onClick={() => handleRevert(node.id)} title="Click to Revert">
+                                            <div className={`trajectory-dot ${previewNodeId === node.id ? 'previewing' : ''}`} onClick={() => setPreviewNodeId(node.id === previewNodeId ? null : node.id)} title="Click to Preview">
                                                 <div className="dot-inner" />
                                             </div>
                                             {hasConnector && (
@@ -102,7 +102,7 @@ export function IdeaTrajectory() {
                                                 <span className="scaffold-label">{node.scaffoldType}</span>
                                                 <span className="timestamp">{new Date(node.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                                 {node.id !== activeTab?.historyCursor && (
-                                                    <button className="revert-icon-btn" onClick={() => handleRevert(node.id)} title="Revert to this state">
+                                                    <button className="revert-icon-btn" onClick={() => setPreviewNodeId(node.id)} title="Preview this state">
                                                         <RotateCcw size={12} />
                                                     </button>
                                                 )}
@@ -123,6 +123,35 @@ export function IdeaTrajectory() {
                     </div>
                 )}
             </div>
+            {previewNodeId && trajectoryNodes[previewNodeId] && (
+                <div className="trajectory-preview-panel">
+                    <div className="preview-header">
+                        <div className="preview-meta">
+                            <span className="scaffold-label">{trajectoryNodes[previewNodeId].scaffoldType}</span>
+                            <span className="timestamp">{new Date(trajectoryNodes[previewNodeId].timestamp).toLocaleString()}</span>
+                        </div>
+                        <div className="preview-actions">
+                            <button className="btn-primary-small" onClick={() => handleRestore(previewNodeId)}>
+                                <RotateCcw size={14} /> Restore as New Version
+                            </button>
+                            <button className="btn-icon-small" onClick={() => setPreviewNodeId(null)}>
+                                <XIcon size={18} />
+                            </button>
+                        </div>
+                    </div>
+                    <div className="preview-scroll-area">
+                        <div 
+                            className="preview-content-rendered prose"
+                            dangerouslySetInnerHTML={{ __html: trajectoryNodes[previewNodeId].stateAfter }} 
+                        />
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
+
+// Helper to use XIcon
+const XIcon = ({ size }: { size: number }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+);

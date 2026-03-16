@@ -216,6 +216,7 @@ def agent_stream():
                     if hasattr(n_m, "content") and isinstance(n_m.content, str):
                         # Use regex to strip the entire think block from saved history
                         n_m.content = re.sub(r'<think>.*?</think>', '', n_m.content, flags=re.DOTALL).strip()
+                        n_m.content = re.sub(r'\n\n\*\*References:\*\*.*', '', n_m.content, flags=re.DOTALL).strip()
                     history.add_message(n_m)
 
             graph_delta = canvas_graph.delta_since(snap)

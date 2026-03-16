@@ -4,6 +4,9 @@ import arxiv
 import math
 from typing import List, Dict
 
+# Load OpenAlex API key from environment
+OPENALEX_KEY = os.environ.get("OpenAlex_Key")
+
 # ---------------------------------------------------------------------------
 # OpenAlex Helpers
 # ---------------------------------------------------------------------------
@@ -27,13 +30,15 @@ def search_openalex(query: str, offset: int = 0, limit: int = 10) -> list:
     url = "https://api.openalex.org/works"
     page = math.floor(offset / limit) + 1
     params = {
-        "title.search": query,
+        "search": query,
         "per-page": limit,
         "page": page,
     }
     
     # Polite pool requires email
-    headers = {"mailto": "ideatracker@example.com"} 
+    headers = {"mailto": "ideatracker@example.com"}
+    if OPENALEX_KEY:
+        params["api_key"] = OPENALEX_KEY
         
     try:
         response = requests.get(url, params=params, headers=headers, timeout=10)
@@ -91,8 +96,12 @@ def hybrid_search(query: str, offset: int = 0, limit: int = 10) -> list:
                 authors = [auth.get('author', {}).get('display_name', '') for auth in r.get('authorships', [])]
                 
                 venue = ""
-                if r.get("primary_location") and r.get("primary_location").get("source"):
-                    venue = r.get("primary_location").get("source").get("display_name", "")
+                if r.get("primary_location"):
+                    source = r.get("primary_location").get("source")
+                    if source:
+                        venue = source.get("display_name", "")
+                    if not venue:
+                        venue = r.get("primary_location").get("raw_source_name", "")
                 
                 abstract_inv = r.get("abstract_inverted_index", {})
                 abstract = reconstruct_abstract(abstract_inv)
@@ -136,10 +145,14 @@ def fetch_article_abstract(identifier: str) -> str:
     # 2. Default to OpenAlex
     oa_id = identifier.replace("openalex:", "").replace("s2:", "") # Cleanup old s2 references if any
     url = f"https://api.openalex.org/works/{oa_id}"
+    params = {}
+    if OPENALEX_KEY:
+        params["api_key"] = OPENALEX_KEY
+        
     headers = {"mailto": "ideatracker@example.com"}
         
     try:
-        response = requests.get(url, headers=headers, timeout=10)
+        response = requests.get(url, params=params, headers=headers, timeout=10)
         response.raise_for_status()
         data = response.json()
         
@@ -152,8 +165,12 @@ def fetch_article_abstract(identifier: str) -> str:
             paper_url = data.get("primary_location").get("landing_page_url", "")
             
         venue = "OpenAlex"
-        if data.get("primary_location") and data.get("primary_location").get("source"):
-            venue = data.get("primary_location").get("source").get("display_name", "OpenAlex")
+        if data.get("primary_location"):
+            source = data.get("primary_location").get("source")
+            if source:
+                venue = source.get("display_name", "OpenAlex")
+            if not venue or venue == "OpenAlex":
+                venue = data.get("primary_location").get("raw_source_name", "OpenAlex")
             
         return f"Source: {venue}\nTitle: {title}\nURL: {paper_url}\nAbstract: {abstract}"
     except Exception as e:

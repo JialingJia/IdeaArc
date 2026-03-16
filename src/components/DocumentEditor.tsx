@@ -10,7 +10,7 @@ import {
     Wand2, ArrowUpCircle, Edit3,
     GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb,
     Bold, Italic, Heading1, Heading2, Heading3, Sigma,
-    X as XIcon, FileText
+    X as XIcon, FileText, Undo, Redo
 } from 'lucide-react';
 
 export function DocumentEditor() {
@@ -80,6 +80,31 @@ export function DocumentEditor() {
             const newTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled Document';
 
             updateTabContent(activeTabId, finalContent, newTitle);
+
+            // Manual Edit Tracking
+            if (finalContent !== contentOnFocus.current) {
+                const trajectoryNodes = useEditorStore.getState().trajectoryNodes;
+                const updateTrajectoryEventContent = useEditorStore.getState().updateTrajectoryEventContent;
+                const currentCursor = activeTab?.historyCursor;
+                const lastEvent = currentCursor ? trajectoryNodes[currentCursor] : null;
+
+                if (lastEvent && lastEvent.scaffoldType === 'manual' && lastEvent.tabId === activeTabId) {
+                    // Upsert: Update the existing manual event if it's the most recent one for this tab
+                    updateTrajectoryEventContent(lastEvent.id, finalContent);
+                } else {
+                    // Create new manual event
+                    addTrajectoryEvent({
+                        id: uuidv4(),
+                        timestamp: Date.now(),
+                        scaffoldType: 'manual',
+                        level: 'idea',
+                        stateBefore: contentOnFocus.current,
+                        stateAfter: finalContent,
+                        parentId: currentCursor || null,
+                        tabId: activeTabId
+                    });
+                }
+            }
         },
         onSelectionUpdate: ({ editor }) => {
             const text = editor.state.doc.textBetween(
@@ -91,10 +116,10 @@ export function DocumentEditor() {
         }
     });
 
-    // Sync editor content when active tab changes
+    // Sync editor content when active tab changes — always force-set to avoid stale content
     useEffect(() => {
-        if (editor && activeTab && activeTab.content !== editor.getHTML()) {
-            editor.commands.setContent(activeTab.content);
+        if (editor && activeTab) {
+            editor.commands.setContent(activeTab.content || '');
         }
     }, [activeTabId, editor]);
 
@@ -176,11 +201,20 @@ export function DocumentEditor() {
             }
         };
 
+        const handleSetContent = (e: Event) => {
+            const customEvent = e as CustomEvent<string>;
+            if (editor) {
+                editor.commands.setContent(customEvent.detail || '');
+            }
+        };
+
         window.addEventListener('editor:append', handleAppend);
         window.addEventListener('editor:replace', handleReplace);
+        window.addEventListener('editor:set-content', handleSetContent);
         return () => {
             window.removeEventListener('editor:append', handleAppend);
             window.removeEventListener('editor:replace', handleReplace);
+            window.removeEventListener('editor:set-content', handleSetContent);
         };
     }, [editor, activeTabId, activeTab, updateTabContent, addTrajectoryEvent]);
 
@@ -253,6 +287,21 @@ export function DocumentEditor() {
                     <div className="toolbar-divider" />
                     <button onClick={() => editor.chain().focus().insertContent('$$E=mc^2$$').run()} title="Insert Math Block">
                         <Sigma size={16} />
+                    </button>
+                    <div className="toolbar-divider" />
+                    <button 
+                        onClick={() => editor.chain().focus().undo().run()} 
+                        disabled={!editor.can().undo()}
+                        title="Undo"
+                    >
+                        <Undo size={16} />
+                    </button>
+                    <button 
+                        onClick={() => editor.chain().focus().redo().run()} 
+                        disabled={!editor.can().redo()}
+                        title="Redo"
+                    >
+                        <Redo size={16} />
                     </button>
                 </div>
 

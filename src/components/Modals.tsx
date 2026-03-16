@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useUiStore } from '../store/useUiStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { X, Send, Plus, ChevronDown, ChevronRight, Trash2, FilePlus, CopyPlus } from 'lucide-react';
+import { X, Send, Plus, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import { useStore } from '../store/useStore';
@@ -324,10 +324,12 @@ export function GlobalModals() {
         if (action === 'new-tab') {
             const newTabId = uuidv4();
             const store = useEditorStore.getState();
+            const tabTitle = extraData?.title || 'Generated Document';
+            const tabContent = `<h1>${tabTitle}</h1>${html}`;
             store.addTab({
                 id: newTabId,
-                title: extraData?.title || 'Generated Document',
-                content: html,
+                title: tabTitle,
+                content: tabContent,
                 historyCursor: null
             });
             store.setActiveTab(newTabId);
@@ -697,7 +699,11 @@ export function GlobalModals() {
                 body: JSON.stringify({
                     operation: synthesizeOp,
                     sessionId: activeModal.nodeId,
-                    nodeContent: { title: itemTitle, description: itemDesc }
+                    nodeContent: {
+                        title: itemTitle,
+                        // Strip HTML before sending to synthesis: prevents LLM from echoing raw HTML back
+                        description: itemDesc.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+                    }
                 })
             });
             const data = await res.json();
@@ -778,7 +784,7 @@ export function GlobalModals() {
     let aiSuggestion = 'Mocked AI output based on your input.';
     if (modalType === 'distill') { title = 'Distill Idea'; question = `Suggest sub-dimensional concepts related to "${selectedText}":` }
     else if (modalType === 'elevate') { title = 'Elevate Idea'; question = `Suggest overarching concepts that "${selectedText}" connects to:` }
-    else if (modalType === 'reframe') { title = 'Reframe Idea'; question = 'What other research domains could this idea relate to?' }
+    else if (modalType === 'reframe') { title = 'Reframe Idea'; question = 'What other domains could this idea apply to?' }
     else if (modalType === 'elaborate') { title = 'Elaborate Idea' }
     else if (modalType === 'critique') { title = 'Critique Idea' }
     else if (modalType === 'chatgpt-import') { title = 'Import ChatGPT Idea Trajectory' }
@@ -792,9 +798,9 @@ export function GlobalModals() {
     return (
         <div className="modal-overlay">
             {step === 3 && isEditorMode ? (
-                <div className="modal-content simple-popup" style={{ maxWidth: '600px', width: '90%' }}>
+                <div className="modal-content simple-popup" style={{ width: '450px' }}>
                     <div className="modal-header">
-                        <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>Apply AI Generation</h3>
+                        <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>Apply generated content</h3>
                         <button className="close-btn" onClick={handleClose}><X size={20} /></button>
                     </div>
                     <div className="modal-body" style={{ flexGrow: 1, padding: '24px' }}>
@@ -808,29 +814,28 @@ export function GlobalModals() {
                                 style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
                                 onClick={() => handleApplyEditor('append')}
                             >
-                                <FilePlus size={18} style={{ marginRight: '12px', color: '#3b82f6', flexShrink: 0 }} />
                                 <div style={{ textAlign: 'left' }}>
                                     <div style={{ fontWeight: 600, color: '#1e293b' }}>Append to Document</div>
                                     <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', fontWeight: 400 }}>Add this content to the end of the current active tab.</div>
                                 </div>
                             </button>
-                            <button
-                                className="btn-secondary"
-                                style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
-                                onClick={() => handleApplyEditor('replace')}
-                            >
-                                <Trash2 size={18} style={{ marginRight: '12px', color: '#ef4444', flexShrink: 0 }} />
-                                <div style={{ textAlign: 'left' }}>
-                                    <div style={{ fontWeight: 600, color: '#1e293b' }}>Replace Output Content</div>
-                                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', fontWeight: 400 }}>Overwrite the active document (or selection) with this AI generated text.</div>
-                                </div>
-                            </button>
+                            {isTextMode && (
+                                <button
+                                    className="btn-secondary"
+                                    style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
+                                    onClick={() => handleApplyEditor('replace')}
+                                >
+                                    <div style={{ textAlign: 'left' }}>
+                                        <div style={{ fontWeight: 600, color: '#1e293b' }}>Replace Output Content</div>
+                                        <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', fontWeight: 400 }}>Overwrite the active document (or selection) with this AI generated text.</div>
+                                    </div>
+                                </button>
+                            )}
                             <button
                                 className="btn-secondary"
                                 style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
                                 onClick={() => handleApplyEditor('new-tab')}
                             >
-                                <CopyPlus size={18} style={{ marginRight: '12px', color: '#10b981', flexShrink: 0 }} />
                                 <div style={{ textAlign: 'left' }}>
                                     <div style={{ fontWeight: 600, color: '#1e293b' }}>Open in New Tab</div>
                                     <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px', fontWeight: 400 }}>Branch this idea into its own separate document tab workspace.</div>

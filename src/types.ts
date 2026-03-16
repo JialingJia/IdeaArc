@@ -85,6 +85,7 @@ export interface EditorState {
     updateTabContent: (id: string, content: string, title?: string) => void;
     setTabHistoryCursor: (tabId: string, cursorId: string | null) => void;
     addTrajectoryEvent: (event: TrajectoryNode) => void;
-    revertToState: (tabId: string, trajectoryId: string) => void;
+    restoreAsNewVersion: (tabId: string, trajectoryId: string) => void;
+    updateTrajectoryEventContent: (id: string, stateAfter: string) => void;
     resetSession: () => void;
 }
