@@ -1,137 +1,356 @@
 {
   "nodes": {
-    "3743c3f9-c13f-4b70-a137-5245d33912c9": {
+    "dd9ce68e-67ac-442e-b615-5bfaad8b389c": {
       "type": "IdeaNode",
-      "title": "Apply rhetorical strategies on fact-checking explanations",
-      "description": "<h1>Apply rhetorical strategies on fact-checking explanations</h1><p></p>"
+      "title": "The interplay of identity-driven persuasion and motivational forces in online disinformation spread.",
+      "description": "<h1>The interplay of identity-driven persuasion and motivational forces in online disinformation spread.</h1><p>This study investigates how social identity frameworks are strategically weaponized in digital campaigns to achieve targeted persuasion through algorithmic influence. By integrating [2]\u2019s insights on psychological drivers (e.g., ideological commitment) and [3]\u2019s analysis of API-based disinformation pathways, the research examines how identity markers (e.g., political or cultural affiliations) are leveraged to design persuasive strategies that exploit group dynamics and cognitive biases. The analysis applies [4]\u2019s sociotechnical lens to reveal how algorithmic amplification and platform architectures facilitate the deployment of identity-centric messaging, particularly in campaigns that prioritize ideological alignment over factual accuracy. The study also addresses the ethical and systemic implications of such mechanisms, emphasizing the need for policy interventions to mitigate vulnerabilities in API access and content moderation [3]. By reframing disinformation as a tool for identity-driven persuasion rather than mere information distortion, the research contributes to understanding the evolving tactics of digital influence operations in the post-truth era [1].</p><p>References</p><ol><li><p>[1] Beyond misinformation: Understanding and coping with the \u201cpost-truth\u201d era.. Journal of Applied Research in Memory and Cognition. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1016/j.jarmac.2017.07.008\">https://doi.org/10.1016/j.jarmac.2017.07.008</a></p></li><li><p>[2] The psychological drivers of misinformation belief and its resistance to correction. Nature Reviews Psychology. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1038/s44159-021-00006-y\">https://doi.org/10.1038/s44159-021-00006-y</a></p></li><li><p>[3] How does fake news spread? Understanding pathways of disinformation spread through APIs. Policy &amp; Internet. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1002/poi3.268\">https://doi.org/10.1002/poi3.268</a></p></li><li><p>[4] Disinformation as Collaborative Work. Proceedings of the ACM on Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3359229\">https://doi.org/10.1145/3359229</a></p></li></ol><p></p><h1>Critique Summary</h1><h3>Novelty</h3><p><em>The research idea presents a new and original contribution to the field</em></p><p>The idea synthesizes social identity theory with disinformation networks, integrating psychological drivers [2], API-based pathways [3], and sociotechnical frameworks [4] to reframe disinformation as identity-driven persuasion. While prior work [1] examines disinformation as collaborative work and [2] maps API pathways, the explicit focus on leveraging identity markers for algorithmic influence represents a novel contribution to understanding post-truth dynamics.</p><h3>Feasibility</h3><p><em>The research can be completed with available resources and within a reasonable timeframe</em></p><p>The research is feasible as it builds on existing theoretical frameworks [1][2][4] and methodologically leverages prior analyses of API usage [3]. The integration of psychological and technical perspectives does not require novel data collection but rather a conceptual synthesis, making it tractable within standard academic timelines and resources.</p><h3>Impact</h3><p><em>The research\u2019s potential to make a significant contribution to its domain</em></p><p>The study addresses critical gaps in disinformation research by linking identity politics to systemic vulnerabilities in platform architectures. By emphasizing policy interventions for API governance [3] and content moderation, it offers actionable insights for mitigating disinformation risks, aligning with pressing societal needs identified in [4]\u2019s taxonomy of language model risks.</p><p>References</p><ol><li><p>[1] Disinformation as Collaborative Work. Proceedings of the ACM on Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3359229\">https://doi.org/10.1145/3359229</a></p></li><li><p>[2] How does fake news spread? Understanding pathways of disinformation spread through APIs. Policy &amp; Internet. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1002/poi3.268\">https://doi.org/10.1002/poi3.268</a></p></li><li><p>[3] Beyond misinformation: Understanding and coping with the \u201cpost-truth\u201d era.. Journal of Applied Research in Memory and Cognition. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1016/j.jarmac.2017.07.008\">https://doi.org/10.1016/j.jarmac.2017.07.008</a></p></li><li><p>[4] Taxonomy of Risks posed by Language Models. 2022 ACM Conference on Fairness, Accountability, and Transparency. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3531146.3533088\">https://doi.org/10.1145/3531146.3533088</a></p></li></ol><p></p>"
     },
-    "00658a8f-de1e-4546-a50a-1a3b1ae124ce": {
-      "type": "IdeaNode",
-      "title": "Apply rhetorical strategies on fact-checking explanations",
-      "description": "<h1>Apply rhetorical strategies on fact-checking explanations</h1><p>This research explores the integration of rhetorical strategies\u2014logos (logical persuasion), ethos (credibility), and pathos (emotional engagement)\u2014into automated fact-checking explanations to improve their effectiveness in influencing user perception and compliance. Building on Rhetorical XAI frameworks [1], this approach aligns technical explanations with human reasoning (logos) while establishing contextual credibility (ethos) and addressing user motivations (pathos). Recent work on persuasive XAI demonstrates that rhetorical techniques from Cialdini\u2019s persuasion theory can significantly boost compliance in high-stakes domains like healthcare [2], though their impact varies across contexts (e.g., finance). By combining these insights with advances in multi-task models for generating fact-checking explanations [4], the proposed system would balance factual accuracy with persuasive framing to address user needs. Challenges include ensuring transparency to avoid undermining trust in domains where users prioritize factual neutrality [2], while also leveraging stakeholder-specific knowledge hierarchies to tailor explanations [3]. This synthesis aims to create adaptive, domain-aware explanations that enhance both the informativeness and rhetorical efficacy of fact-checking systems.</p><p>References</p><ol><li><p>[1] Rhetorical XAI: Explaining AI's Benefits as well as its Use via Rhetorical Design. ArXiv.org. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.48550/arxiv.2505.09862\">https://doi.org/10.48550/arxiv.2505.09862</a></p></li><li><p>[2] User Compliance and Awareness towards Persuasive XAI: Investigating the Rhetorical Layer of LLM-generated Explanations. Proceedings of the 31st International Conference on Intelligent User Interfaces. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3742413.3789102\">https://doi.org/10.1145/3742413.3789102</a></p></li><li><p>[3] Beyond Expertise and Roles: A Framework to Characterize the Stakeholders of Interpretable Machine Learning and their Needs. Proceedings of the 2021 CHI Conference on Human Factors in Computing Systems. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3411764.3445088\">https://doi.org/10.1145/3411764.3445088</a></p></li><li><p>[4] Generating Fact Checking Explanations. Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.18653/v1/2020.acl-main.656\">https://doi.org/10.18653/v1/2020.acl-main.656</a></p></li></ol><p></p>"
-    },
-    "openalex:W4415198690": {
+    "openalex:W2791544114": {
       "type": "Paper",
-      "title": "Rhetorical XAI: Explaining AI's Benefits as well as its Use via Rhetorical Design",
-      "abstract": "URL: https://doi.org/10.48550/arxiv.2505.09862\nWe explore potential benefits of incorporating Rhetorical Design into the design of Explainable Artificial Intelligence (XAI) systems. While XAI is traditionally framed around explaining individual predictions or overall system behavior, explanations may also function as rhetorical arguments that shape how users evaluate a system's usefulness and credibility, and how they develop appropriate trust for adoption. In real-world, in-situ interactions, explanations can thus produce experiential and affective rhetorical effects that are not fully captured by traditional XAI design goals that focus primarily on how AI works. To address this gap, we propose Rhetorical XAI, which bridges two explanatory goals: how AI works and why AI merits use. Rhetorical XAI comprises three appeals in explanation design: logos, which aligns technical logic with human reasoning through visual and textual abstractions; ethos, which establishes contextual credibility based on the explanation source and its appropriateness to the decision task; and pathos, which engages user emotionally by framing explanations around their motivations, expectations, or situated needs during interaction. We conduct a narrative review synthesizing design strategies from prior XAI work aligned with these three rhetorical appeals, highlighting both opportunities and challenges of integrating rhetorical design into XAI.",
-      "authors": [],
-      "year": null,
-      "venue": "ArXiv.org",
-      "url": "https://doi.org/10.48550/arxiv.2505.09862"
-    },
-    "openalex:W7133344795": {
-      "type": "Paper",
-      "title": "User Compliance and Awareness towards Persuasive XAI: Investigating the Rhetorical Layer of LLM-generated Explanations",
-      "abstract": "URL: https://doi.org/10.1145/3742413.3789102\nIn high-stakes decision-making, the acceptance of AI recommendations depends not only on system accuracy but also on how decisions are explained. While prior work on explainable AI has largely focused on transparency and interpretability, less attention has been paid to the persuasive dimension of explanations. To address this gap, we investigate how rhetorical strategies drawn from Cialdini\u2019s persuasion theory, when embedded in natural language explanations generated by large language models (LLMs), influence user compliance and their ability to recognize persuasive intent. We conducted a controlled survey study with 129 participants in two application domains\u2014finance and healthcare\u2014where participants evaluated both a baseline and a persuasive explanation for an AI-generated decision across favorable and unfavorable outcomes. In a complementary task, participants rated ten short explanations on perceived persuasiveness and factual strength, enabling us to measure awareness of persuasive intent. Our results show that persuasive explanations significantly increased compliance in the healthcare scenario (p <.001), whereas baseline explanations were more effective in finance (p <.001), regardless of whether the AI decision was positive or negative. A notable proportion of participants rated explanations containing at least one of Cialdini\u2019s persuasion techniques as highly persuasive, yet simultaneously judged them to be factually weaker. Importantly, we found no statistically significant evidence that participants\u2019 ability to recognize persuasive intent influenced compliance. These findings highlight the dual role of persuasive explanations: they can enhance foster compliance in sensitive contexts such as healthcare but risk undermining trust in domains like finance. For HCI and IUI, our study underscores that explanations are not neutral vessels of information: their rhetorical form substantially shapes how users perceive and engage with AI-assisted decision-making. Designers of explainable AI systems should therefore carefully balance transparency and persuasion when developing interfaces for high-stakes applications.",
-      "authors": [],
-      "year": null,
-      "venue": "Proceedings of the 31st International Conference on Intelligent User Interfaces",
-      "url": "https://doi.org/10.1145/3742413.3789102"
-    },
-    "openalex:W3123497755": {
-      "type": "Paper",
-      "title": "Beyond Expertise and Roles: A Framework to Characterize the Stakeholders of Interpretable Machine Learning and their Needs",
-      "abstract": "URL: https://doi.org/10.1145/3411764.3445088\nTo ensure accountability and mitigate harm, it is critical that diverse stakeholders can interrogate black-box automated systems and find information that is understandable, relevant, and useful to them. In this paper, we eschew prior expertise- and role-based categorizations of interpretability stakeholders in favor of a more granular framework that decouples stakeholders\u2019 knowledge from their interpretability needs. We characterize stakeholders by their formal, instrumental, and personal knowledge and how it manifests in the contexts of machine learning, the data domain, and the general milieu. We additionally distill a hierarchical typology of stakeholder needs that distinguishes higher-level domain goals from lower-level interpretability tasks. In assessing the descriptive, evaluative, and generative powers of our framework, we find our more nuanced treatment of stakeholders reveals gaps and opportunities in the interpretability literature, adds precision to the design and comparison of user studies, and facilitates a more reflexive approach to conducting this research.",
-      "authors": [],
-      "year": null,
-      "venue": "Proceedings of the 2021 CHI Conference on Human Factors in Computing Systems",
-      "url": "https://doi.org/10.1145/3411764.3445088"
-    },
-    "openalex:W3035317050": {
-      "type": "Paper",
-      "title": "Generating Fact Checking Explanations",
-      "abstract": "URL: https://doi.org/10.18653/v1/2020.acl-main.656\nMost existing work on automated fact checking is concerned with predicting the veracity of claims based on metadata, social network spread, language used in claims, and, more recently, evidence supporting or denying claims. A crucial piece of the puzzle that is still missing is to understand how to automate the most elaborate part of the process -generating justifications for verdicts on claims. This paper provides the first study of how these explanations can be generated automatically based on available claim context, and how this task can be modelled jointly with veracity prediction. Our results indicate that optimising both objectives at the same time, rather than training them separately, improves the performance of a fact checking system. The results of a manual evaluation further suggest that the informativeness, coverage and overall quality of the generated explanations are also improved in the multi-task model.",
-      "authors": [],
-      "year": null,
-      "venue": "Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics",
-      "url": "https://doi.org/10.18653/v1/2020.acl-main.656"
-    },
-    "concept:rhetorical xai": {
-      "type": "Concept",
-      "label": "Rhetorical XAI"
-    },
-    "concept:logos ethos pathos": {
-      "type": "Concept",
-      "label": "Logos Ethos Pathos"
-    },
-    "concept:explanatory goals": {
-      "type": "Concept",
-      "label": "Explanatory Goals"
-    },
-    "concept:experiential affective effects": {
-      "type": "Concept",
-      "label": "Experiential Affective Effects"
-    },
-    "concept:contextual credibility": {
-      "type": "Concept",
-      "label": "Contextual Credibility"
-    },
-    "concept:technical logic alignment": {
-      "type": "Concept",
-      "label": "Technical Logic Alignment"
-    },
-    "concept:narrative review": {
-      "type": "Concept",
-      "label": "Narrative Review"
-    },
-    "concept:automated fact checking": {
-      "type": "Concept",
-      "label": "Automated fact checking"
-    },
-    "concept:veracity prediction": {
-      "type": "Concept",
-      "label": "Veracity prediction"
-    },
-    "concept:justification generation": {
-      "type": "Concept",
-      "label": "Justification generation"
-    },
-    "concept:multi-task learning": {
-      "type": "Concept",
-      "label": "Multi-task learning"
-    },
-    "concept:explanation quality": {
-      "type": "Concept",
-      "label": "Explanation quality"
-    },
-    "concept:granular stakeholder framework": {
-      "type": "Concept",
-      "label": "Granular Stakeholder Framework"
-    },
-    "concept:knowledge typology (formal, instrumental, personal)": {
-      "type": "Concept",
-      "label": "Knowledge Typology (Formal, Instrumental, Personal)"
-    },
-    "concept:contextual knowledge domains (ml, data, milieu)": {
-      "type": "Concept",
-      "label": "Contextual Knowledge Domains (ML, Data, Milieu)"
-    },
-    "concept:hierarchical stakeholder needs": {
-      "type": "Concept",
-      "label": "Hierarchical Stakeholder Needs"
-    },
-    "concept:descriptive-evaluative-generative powers": {
-      "type": "Concept",
-      "label": "Descriptive-Evaluative-Generative Powers"
-    },
-    "concept:interpretability literature gaps": {
-      "type": "Concept",
-      "label": "Interpretability Literature Gaps"
-    },
-    "concept:reflexive research approach": {
-      "type": "Concept",
-      "label": "Reflexive Research Approach"
-    },
-    "openalex:W2166667242": {
-      "type": "Paper",
-      "title": "The magical number 4 in short-term memory: A reconsideration of mental storage capacity",
-      "abstract": "Miller (1956) summarized evidence that people can remember about seven chunks in short-term memory (STM) tasks. However, that number was meant more as a rough estimate and a rhetorical device than as a real capacity limit. Others have since suggested that there is a more precise capacity limit, but that it is only three to five chunks. The present target article brings together a wide variety of data on capacity limits suggesting that the smaller capacity limit is real. Capacity limits will be useful in analyses of information processing only if the boundary conditions for observing them can be carefully described. Four basic conditions in which chunks can be identified and capacity limits can accordingly be observed are: (1) when information overload limits chunks to individual stimulus items, (2) when other steps are taken specifically to block the recording of stimulus items into larger chunks, (3) in performance discontinuities caused by the capacity limit, and (4) in various indirect effects of the capacity limit. Under these conditions, rehearsal and long-term memory cannot be used to combine stimulus items into chunks of an unknown size; nor can storage mechanisms that are not capacity-limited, such as sensory memory, allow the capacity-limited storage mechanism to be refilled during recall. A single, central capacity limit averaging about four chunks is implicated along with other, noncapacity-limited sources. The pure STM capacity limit expressed in chunks is distinguished from compound STM limits obtained when the number of separately held chunks is unclear. Reasons why pure capacity estimates fall within a narrow range are discussed and a capacity limit for the focus of attention is proposed.",
+      "title": "The science of fake news",
+      "abstract": "Addressing fake news requires a multidisciplinary effort",
       "authors": [
-        "Nelson Cowan"
+        "David Lazer",
+        "Matthew Baum",
+        "Yochai Roberts Benkler",
+        "Adam J. Berinsky",
+        "Kelly M. Greenhill",
+        "Filippo Menczer",
+        "Miriam J. Metzger",
+        "Brendan Nyhan",
+        "Gordon Pennycook",
+        "David Rothschild",
+        "Michael Schudson",
+        "Steven A. Sloman",
+        "Cass R. Sunstein",
+        "Emily Thorson",
+        "Duncan J. Watts",
+        "Jonathan Zittrain"
       ],
-      "year": 2001,
-      "venue": "Behavioral and Brain Sciences",
-      "url": "https://doi.org/10.1017/s0140525x01003922"
+      "year": 2018,
+      "venue": "Science",
+      "url": "https://doi.org/10.1126/science.aao2998"
+    },
+    "openalex:W3015197879": {
+      "type": "Paper",
+      "title": "Multidisciplinary research priorities for the COVID-19 pandemic: a call for action for mental health science",
+      "abstract": "The coronavirus disease 2019 (COVID-19) pandemic is having a profound effect on all aspects of society, including mental health and physical health. We explore the psychological, social, and neuroscientific effects of COVID-19 and set out the immediate priorities and longer-term strategies for mental health science research. These priorities were informed by surveys of the public and an expert panel convened by the UK Academy of Medical Sciences and the mental health research charity, MQ: Transforming Mental Health, in the first weeks of the pandemic in the UK in March, 2020. We urge UK research funding agencies to work with researchers, people with lived experience, and others to establish a high level coordination group to ensure that these research priorities are addressed, and to allow new ones to be identified over time. The need to maintain high-quality research standards is imperative. International collaboration and a global perspective will be beneficial. An immediate priority is collecting high-quality data on the mental health effects of the COVID-19 pandemic across the whole population and vulnerable groups, and on brain function, cognition, and mental health of patients with COVID-19. There is an urgent need for research to address how mental health consequences for vulnerable groups can be mitigated under pandemic conditions, and on the impact of repeated media consumption and health messaging around COVID-19. Discovery, evaluation, and refinement of mechanistically driven interventions to address the psychological, social, and neuroscientific aspects of the pandemic are required. Rising to this challenge will require integration across disciplines and sectors, and should be done together with people with lived experience. New funding will be required to meet these priorities, and it can be efficiently leveraged by the UK's world-leading infrastructure. This Position Paper provides a strategy that may be both adapted for, and integrated with, research efforts in other countries.",
+      "authors": [
+        "Emily A. Holmes",
+        "Rory C. O\u2019Connor",
+        "V. Hugh Perry",
+        "Irene Tracey",
+        "Simon Wessely",
+        "Louise Arseneault",
+        "Clive Ballard",
+        "Helen Christensen",
+        "Roxane Cohen Silver",
+        "Ian Everall",
+        "Tamsin Ford",
+        "Ann John",
+        "Thomas Kabir",
+        "Kate King",
+        "Ira Madan",
+        "Susan Michie",
+        "Andrew K Przybylski",
+        "Roz Shafran",
+        "Angela Sweeney",
+        "Carol M. Worthman",
+        "Lucy Yardley",
+        "Katherine Cowan",
+        "Claire Cope",
+        "Matthew Hotopf",
+        "Edward T. Bullmore"
+      ],
+      "year": 2020,
+      "venue": "The Lancet Psychiatry",
+      "url": "https://doi.org/10.1016/s2215-0366(20)30168-1"
+    },
+    "openalex:W4360620450": {
+      "type": "Paper",
+      "title": "Opinion Paper: \u201cSo what if ChatGPT wrote it?\u201d Multidisciplinary perspectives on opportunities, challenges and implications of generative conversational AI for research, practice and policy",
+      "abstract": "",
+      "authors": [
+        "Yogesh K. Dwivedi",
+        "Nir Kshetri",
+        "Laurie Hughes",
+        "Emma Slade",
+        "Anand Jeyaraj",
+        "Arpan Kumar Kar",
+        "Abdullah M. Baabdullah",
+        "Alex Koohang",
+        "Vishnupriya Raghavan",
+        "Manju Ahuja",
+        "Hanaa Albanna",
+        "Mousa Ahmad Albashrawi",
+        "Adil S. Al-Busaidi",
+        "Janarthanan Balakrishnan",
+        "Yves Barlette",
+        "Sriparna Basu",
+        "Indranil Bose",
+        "Laurence Brooks",
+        "Dimitrios Buhalis",
+        "Lemuria Carter",
+        "Soumyadeb Chowdhury",
+        "Tom Crick",
+        "Scott W. Cunningham",
+        "Gareth H. Davies",
+        "Robert M. Davison",
+        "Rahul D\u00e9",
+        "Denis Dennehy",
+        "Yanqing Duan",
+        "Rameshwar Dubey",
+        "Rohita Dwivedi",
+        "John S. Edwards",
+        "Carlos Flavi\u00e1n",
+        "Robin Gauld",
+        "Varun Grover",
+        "Mei\u2010Chih Hu",
+        "Marijn Janssen",
+        "Paul Jones",
+        "Iris Junglas",
+        "Sangeeta Khorana",
+        "Sascha Kraus",
+        "Kai R. Larsen",
+        "Paul Latreille",
+        "Sven Laumer",
+        "Tegwen Malik",
+        "Abbas Mardani",
+        "Marcello Mariani",
+        "Sunil Mithas",
+        "Emmanuel Mogaji",
+        "Jeretta Horn Nord",
+        "Siobh\u00e1n O\u2019Connor",
+        "Fevzi Okumus",
+        "Margherita Pagani",
+        "Neeraj Pandey",
+        "Savvas Papagiannidis",
+        "Ilias O. Pappas",
+        "Nishith Pathak",
+        "Jan Pries\u2010Heje",
+        "Ramakrishnan Raman",
+        "Nripendra P. Rana",
+        "Sven\u2010Volker Rehm",
+        "Samuel Ribeiro\u2010Navarrete",
+        "Alexander Richter",
+        "Frantz Rowe",
+        "Suprateek Sarker",
+        "Bernd Carsten Stahl",
+        "Manoj Tiwari",
+        "Wil van der Aalst",
+        "Viswanath Venkatesh",
+        "Giampaolo Viglia",
+        "Michael Wade",
+        "Paul Walton",
+        "Jochen Wirtz",
+        "Ryan Wright"
+      ],
+      "year": 2023,
+      "venue": "International Journal of Information Management",
+      "url": "https://doi.org/10.1016/j.ijinfomgt.2023.102642"
+    },
+    "concept:fake news mitigation": {
+      "type": "Concept",
+      "label": "fake news mitigation"
+    },
+    "concept:multidisciplinary collaboration": {
+      "type": "Concept",
+      "label": "Multidisciplinary collaboration"
+    },
+    "concept:information verification": {
+      "type": "Concept",
+      "label": "Information verification"
+    },
+    "concept:misinformation detection": {
+      "type": "Concept",
+      "label": "Misinformation detection"
+    },
+    "concept:cross-disciplinary research": {
+      "type": "Concept",
+      "label": "Cross-disciplinary research"
+    },
+    "concept:psychological and social pandemic effects": {
+      "type": "Concept",
+      "label": "Psychological and social pandemic effects"
+    },
+    "concept:neuroscientific effects of pandemic": {
+      "type": "Concept",
+      "label": "Neuroscientific effects of pandemic"
+    },
+    "concept:mental health data collection": {
+      "type": "Concept",
+      "label": "Mental health data collection"
+    },
+    "concept:vulnerable group mental health mitigation": {
+      "type": "Concept",
+      "label": "Vulnerable group mental health mitigation"
+    },
+    "concept:media impact on mental health": {
+      "type": "Concept",
+      "label": "Media impact on mental health"
+    },
+    "concept:mechanistically driven interventions": {
+      "type": "Concept",
+      "label": "Mechanistically driven interventions"
+    },
+    "concept:international collaboration": {
+      "type": "Concept",
+      "label": "International collaboration"
+    },
+    "openalex:W2979963738": {
+      "type": "Paper",
+      "title": "The future of social media in marketing",
+      "abstract": "",
+      "authors": [
+        "Gil Appel",
+        "Lauren Grewal",
+        "Rhonda Hadi",
+        "Andrew T. Stephen"
+      ],
+      "year": 2019,
+      "venue": "Journal of the Academy of Marketing Science",
+      "url": "https://doi.org/10.1007/s11747-019-00695-1"
+    },
+    "openalex:W4327810158": {
+      "type": "Paper",
+      "title": "GPT-4 Technical Report",
+      "abstract": "Abstract\u2014Large Language Models (LLMs) suffer from inherent stochasticity, limiting their utility in high-stakes enterprise environments where determinism and auditability are required. This paper introduces the MFOUR Vibe Framework (MVF), a platform-agnostic architectural standard that transforms probabilistic natural language intent into deterministic software artifacts. We define a five-layer topology, comprising the Kernel Identity, Synaptic Routing, Interface Contracts, Context Anchoring, and the Mirror Test. Furthermore, we introduce The Vibe Integrity Score (VIS), a quantitative metric for evaluating the structural adherence of generative outputs. This specification provides the foundational schema and logic protocols for building \"Glass Box\" AI systems that are observable, secure, and commercially viable.",
+      "authors": [
+        "OpenAI",
+        "Stock, Kristin",
+        "Jones, Christopher B."
+      ],
+      "year": 2023,
+      "venue": "arXiv (Cornell University)",
+      "url": "https://doi.org/10.4230/lipics.cosit.2024.11"
+    },
+    "concept:mfour vibe framework (mvf)": {
+      "type": "Concept",
+      "label": "MFOUR Vibe Framework (MVF)"
+    },
+    "concept:five-layer topology": {
+      "type": "Concept",
+      "label": "Five-layer topology"
+    },
+    "concept:kernel identity": {
+      "type": "Concept",
+      "label": "Kernel Identity"
+    },
+    "concept:synaptic routing": {
+      "type": "Concept",
+      "label": "Synaptic Routing"
+    },
+    "concept:interface contracts": {
+      "type": "Concept",
+      "label": "Interface Contracts"
+    },
+    "concept:context anchoring": {
+      "type": "Concept",
+      "label": "Context Anchoring"
+    },
+    "concept:mirror test": {
+      "type": "Concept",
+      "label": "Mirror Test"
+    },
+    "concept:vibe integrity score (vis)": {
+      "type": "Concept",
+      "label": "Vibe Integrity Score (VIS)"
+    },
+    "concept:glass box ai systems": {
+      "type": "Concept",
+      "label": "Glass Box AI systems"
+    },
+    "openalex:W3046539507": {
+      "type": "Paper",
+      "title": "Impact of COVID-19 pandemic on information management research and practice: Transforming education, work and life",
+      "abstract": "",
+      "authors": [
+        "Yogesh K. Dwivedi",
+        "David L. Hughes",
+        "Crispin Coombs",
+        "Ioanna Constantiou",
+        "Yanqing Duan",
+        "John S. Edwards",
+        "Babita Gupta",
+        "Banita Lal",
+        "Santosh K. Misra",
+        "Prakhar Prashant",
+        "Ramakrishnan Raman",
+        "Nripendra P. Rana",
+        "Sujeet Kumar Sharma",
+        "Nitin Upadhyay"
+      ],
+      "year": 2020,
+      "venue": "International Journal of Information Management",
+      "url": "https://doi.org/10.1016/j.ijinfomgt.2020.102211"
+    },
+    "openalex:W4291021016": {
+      "type": "Paper",
+      "title": "Global pandemic perspectives: public health, mental health, and lessons for the future",
+      "abstract": "",
+      "authors": [
+        "Matshidiso Moeti",
+        "George F. Gao",
+        "Helen Herrman"
+      ],
+      "year": 2022,
+      "venue": "The Lancet",
+      "url": "https://doi.org/10.1016/s0140-6736(22)01328-9"
+    },
+    "concept:social identity and motivation in disinformation networks": {
+      "type": "Concept",
+      "label": "Social Identity and Motivation in Disinformation Networks"
+    },
+    "openalex:W2988120509": {
+      "type": "Paper",
+      "title": "Disinformation as Collaborative Work",
+      "abstract": "URL: https://doi.org/10.1145/3359229\nIn this paper, we argue that strategic information operations (e.g. disinformation, political propaganda, and other forms of online manipulation) are a critical concern for CSCW researchers, and that the CSCW community can provide vital insight into understanding how these operations function-by examining them as collaborative \"work\" within online crowds. First, we provide needed definitions and a framework for conceptualizing strategic information operations, highlighting related literatures and noting historical context. Next, we examine three case studies of online information operations using a sociotechnical lens that draws on CSCW theories and methods to account for the mutual shaping of technology, social structure, and human action. Through this lens, we contribute a more nuanced understanding of these operations (beyond \"bots\" and \"trolls\") and highlight a persistent challenge for researchers, platform designers, and policy makers-distinguishing between orchestrated, explicitly coordinated, information operations and the emergent, organic behaviors of an online crowd.",
+      "authors": [],
+      "year": null,
+      "venue": "Proceedings of the ACM on Human-Computer Interaction",
+      "url": "https://doi.org/10.1145/3359229"
+    },
+    "openalex:W4319983294": {
+      "type": "Paper",
+      "title": "Fake news, disinformation and misinformation in social media: a review",
+      "abstract": "URL: https://doi.org/10.1007/s13278-023-01028-5\n(No abstract available)",
+      "authors": [],
+      "year": null,
+      "venue": "Social Network Analysis and Mining",
+      "url": "https://doi.org/10.1007/s13278-023-01028-5"
+    },
+    "openalex:W3202334857": {
+      "type": "Paper",
+      "title": "How does fake news spread? Understanding pathways of disinformation spread through APIs",
+      "abstract": "URL: https://doi.org/10.1002/poi3.268\nWhat are the pathways for spreading disinformation on social media platforms? This article addresses this question by collecting, categorising, and situating an extensive body of research on how application programming interfaces (APIs) provided by social media platforms facilitate the spread of disinformation. We first examine the landscape of official social media APIs, then perform quantitative research on the open-source code repositories GitHub and GitLab to understand the usage patterns of these APIs. By inspecting the code repositories, we classify developers' usage of the APIs as official and unofficial, and further develop a four-stage framework characterising pathways for spreading disinformation on social media platforms. We further highlight how the stages in the framework were activated during the 2016 US Presidential Elections, before providing policy recommendations for issues relating to access to APIs, algorithmic content, advertisements, and suggest rapid response to coordinate campaigns, development of collaborative, and participatory approaches as well as government stewardship in the regulation of social media platforms. \u5728\u793e\u4ea4\u5a92\u4f53\u5e73\u53f0\u4e0a\u4f20\u64ad\u865a\u5047\u4fe1\u606f\u7684\u9014\u5f84\u662f\u4ec0\u4e48?\u672c\u6587\u901a\u8fc7\u6536\u96c6\u3001\u5206\u7c7b\u5e76\u5b9a\u4f4d\u5927\u91cf\u5173\u4e8e\u793e\u4ea4\u5a92\u4f53\u5e73\u53f0\u63d0\u4f9b\u7684\u5e94\u7528\u7a0b\u5e8f\u7f16\u7a0b\u63a5\u53e3(API)\u5982\u4f55\u4fc3\u8fdb\u865a\u5047\u4fe1\u606f\u4f20\u64ad\u7684\u7814\u7a76\u6765\u89e3\u51b3\u8fd9\u4e2a\u95ee\u9898\u3002\u6211\u4eec\u9996\u5148\u7814\u7a76\u4e86\u5b98\u65b9\u793e\u4ea4\u5a92\u4f53\u7684API\u7684\u73b0\u72b6\uff0c\u7136\u540e\u5bf9\u5f00\u6e90\u4ee3\u7801\u5e93GitHub\u548cGitLab\u8fdb\u884c\u4e86\u5b9a\u91cf\u7814\u7a76\uff0c\u4ece\u800c\u4e86\u89e3\u8fd9\u4e9bAPI\u7684\u5e94\u7528\u6a21\u5f0f\u3002\u901a\u8fc7\u68c0\u67e5\u4ee3\u7801\u5e93\uff0c\u6211\u4eec\u5c06\u5f00\u53d1\u4eba\u5458\u5bf9 AP I\u7684\u4f7f\u7528\u5206\u4e3a\u5b98\u65b9\u548c\u975e\u5b98\u65b9\u4e24\u7c7b\uff0c\u5e76\u8fdb\u4e00\u6b65\u5f00\u53d1\u4e86\u4e00\u4e2a\u56db\u4e2a\u9636\u6bb5\u7ec4\u6210\u7684\u7684\u6846\u67b6\uff0c\u63cf\u8ff0\u4e86\u5728\u793e\u4ea4\u5a92\u4f53\u5e73\u53f0\u4e0a\u4f20\u64ad\u865a\u5047\u4fe1\u606f\u7684\u9014\u5f84\u3002\u6211\u4eec\u8fdb\u4e00\u6b65\u5f3a\u8c03\u8be5\u6846\u67b6\u4e2d\u7684\u5404\u9636\u6bb5\u662f\u5982\u4f55\u57282016\u5e74\u7f8e\u56fd\u603b\u7edf\u9009\u4e3e\u671f\u95f4\u6fc0\u6d3b\u7684\uff0c\u7136\u540e\u5c31API\u8bbf\u95ee\u3001\u7b97\u6cd5\u5185\u5bb9\u3001\u5e7f\u544a\u7b49\u76f8\u5173\u95ee\u9898\u63d0\u4f9b\u653f\u7b56\u5efa\u8bae\uff0c\u5e76\u5efa\u8bae\u5feb\u901f\u54cd\u5e94\u4ee5\u534f\u8c03\u7ade\u9009\u3001\u53d1\u5c55\u5408\u4f5c\u3001\u4ee5\u53ca\u5728\u793e\u4ea4\u5a92\u4f53\u5e73\u53f0\u76d1\u7ba1\u4e2d\u7684\u53c2\u4e0e\u5f0f\u65b9\u6cd5\u548c\u653f\u5e9c\u7ba1\u7406\u3002 \u201cFake news\u201d is commonly used to refer to news that is false and that could mislead readers/viewers. Under the umbrella term \u201cfake news,\u201d there are three common categories: \u201cdisinformation,\u201d \u201cmisinformation,\u201d and \u201cmalinformation\u201d (Shu et al., 2020). These three categories are segregated in terms of their intent. \u201cDisinformation\u201d intends to deceive, and hence common techniques involve targeting profiles and fabricating content. \u201cMisinformation\u201d does not have malicious intent; examples include urban legends and genuinely false information. \u201cMalinformation\u201d has an intent to inflict personal harm: hate speech and harassment fall under this category. In this article, we examine \u201cdisinformation,\u201d which has the goal of deceiving people. We study the use of code repositories to access Platforms through APIs for spreading disinformation on the platforms and examine how actors with malicious intent can utilise the platforms for their purposes. We used our findings to inform platforms and governments on pathways of disinformation spread and how to address the issues identified. We consider the following goals of an actor with an intent to spread disinformation in a network: (1) dissemination of a message across the network; (2) information amplification on desired topics; (3) planting/altering the views of large groups of users. As an \u201cactor\u201d operating tools and technologies to spread disinformation on social media, to achieve these goals, one needs to: (1) join an organic network of users, so the actor's message reaches real users; and (2) hide one's trace to avoid detection and suspicion, which would reduce the effectiveness of the message. Fake news on social media platforms has become a contentious public issue as social media platforms offer third parties various digital tools and strategies to spread disinformation to achieve self-serving economic and political interests and distort and polarise public opinion. We study disinformation campaigns in the context of social media platforms. While social media platforms are revenue-generating businesses that promote user account and content creation, they have inevitably led to malicious actors spreading fake news. To achieve a successful campaign, an actor must perform a series of actions on the platform, some of which depend on others. A sequential combination of these actions characterises a pathway. This study on the pathways for spreading disinformation seeks to identify specific methods and stages of spreading disinformation. This will facilitate identifying new procedures to ensure the reliability and accuracy of disseminated information and increase the significant transparency of artificial intelligence- (AI-) driven data collection and algorithmic mechanisms for scenarios like online content recommendation. The study also profiles the risks and threats of AI-curated and generated content, such as a generative pre-trained transformer (GPT-3) (Brown et al., 2020) and generative adversarial networks (GANs) (Goodfellow et al., 2014). While revealing the ethical issues involved in  and  online content, the study will  develop policy and   to  online disinformation. In the following  we   pathways of disinformation  a   programming interfaces (APIs) can  used to  data  the platforms   information to the  We  social media APIs and  to understand how APIs facilitate disinformation. We  the   platforms  disinformation  We then  further information  open-source code repositories  GitHub and GitLab to understand how  use APIs. We then develop a framework  how an actor  spread disinformation on social media platforms.  we  a  study  the framework  in  to the 2016 US Presidential  before providing recommendations for platforms and governments to address the issues relating to access to APIs, algorithmic content, advertisements, and suggest rapid response to coordinate campaigns, development of  and participatory approaches as well as government stewardship in the regulation of social media platforms.   of the     with   and  highlight the  of the       that the  body of    in   on  technologies to spread disinformation on platforms   APIs,   The   on     in the context of spreading political disinformation.   that  data  code repositories are    with  the  of   disinformation campaigns, such as by  the  and patterns of information  in response to a   of actions and   on a        et al.,      While these  are  to understand how  technologies  on digital platforms and their  on the spread of  there is a  of  of these methods that  how  and platforms spread disinformation  a combination of tools and the   that APIs facilitate these  To the  of our   study has  to  the  actions  through APIs on  platforms to spread disinformation.   body of research  disinformation and the tools  their spread on digital platforms. These include  that   of the  of fake news  spread  et al.,   et al.,  and    on the  of  and the  of their        perform   on various   digital and  to spread  such as  how  utilise  social media,   and  networks to  political disinformation campaigns       and algorithmic    in  user  and disinformation spread on social media     have  the digital technologies  in the   of    platforms and    that   political campaigns on a   In  they  the tools used for  and   data and how digital  platforms  and         et al.,     on the  of  in spreading  with a   on   there are   that     in the spread of disinformation on  platforms.  have  the  of    the pathways through which they  and which platforms they    et al.,  and   have   of    for   have     of their  and    and intent and            and these    that are used to increase the  of a message and  that  a political  in a          the  of and mechanisms through which  code is  on the   to facilitate malicious   et al., 2020).   on the digital  provided by APIs   not  the  actions  through these APIs to spread disinformation.    and    of the  of disinformation in response to specific actions and     et   in the   have  a   of the spread of disinformation.  et    the  spread by   in response to the 2016 US   and    et al., 2020)  an   of    in  news media  to   news  that  news media  online  and the  of news.   is a  framework that  a  of       This article  APIs   categories: (1) official  and (2)  APIs.  APIs involve a   a     an    media platforms  the use of official   to    these   can  access to   of  (1) data   which  to data that   to   and (2) data   to information  the  account    and    APIs include APIs  for   that are used by third parties for  purposes.   a  can examine how an official  on a   data with the    and  to  that  to develop new      of   is code repositories that  the     methods involve  the      then  the  and   that  specific  before  actions on the   The  of  these methods in the  of official APIs  the  of  that will  the  for their   the  and  of  APIs  to the  of official APIs used by  is   to understand the   used to spread  and how usage  and  across platforms. In   can    to understand the  to which   are  of     for how    of these APIs to spread disinformation. We  this by  social media APIs, and the  of actions    The    and      APIs were also  To understand the   of social media APIs, we  to open-source code  In this  our  data  are the public access code repositories, GitHub and  We   open-source code platforms  the code is   and that facilitate   and  of     We    on code in  repositories and the   GitHub is the  online code  for    with     and   repositories   and is the  open-source    While  of the GitHub  are  for   of    of a    the public  of the repositories  parties with a malicious intent to  the  code and  their     GitLab has an       the  code to    for  As a   the code is  for a  the  can perform      the code is  through the  The  code repositories were   the    APIs to identify  that perform   to the   This    by       with the   We then used the user   to  a user  for   This user   the  of the  such as the  of  the  of  the  of repositories and the    We  the     the user  To  the   to a  we         which  through a  of addresses to  the   address and    is a    by   and      and          data of   the    to   that  have    the  of   we   code    repositories were  that  content to social media platforms.  code repositories  for the    by  then  and  The  of code repositories is  in     in      of the data   of code repositories across social media    of   code repositories,  of data repositories  and  of   used in   in    The  of repositories        to  before    to  To  this  we   social media   on     in the  of code repositories can   to   of social media platforms    and   To understand how these code repositories perform their  we  to understand  they use official   APIs. To this  we   how  official APIs provided by the  facilitate the spread of disinformation. We first  a  of  relating to official and  methods of   data and  The  of official methods were  through   of  social media    The   of code  content  that repositories  official APIs   an   that  the   as is  in the social media     methods of   data and        of which were   for  user     We  the code content of  repositories to   methods of  actions on platforms. We   code   to   the code content for the  through the    to understand the  of methods used by repositories to perform specific actions on     a  of specific content    with the    for  through the content of the code  which is used to  the usage of official   APIs.  a   refer to     the code repositories through the    we   a   of   as some repositories  the content     and were hence     We then  the code   to identify the  of the  that  the  We  the  on      and  these platforms  the  repositories and are   used in disinformation  This   by  the  of the repositories through a  of    the    of social media APIs.   our   through a   and  on data   social media APIs, and data collection on the open-source development landscape of APIs, we  a  framework of pathways that can  used to spread disinformation on platforms. As   under the    the   so  are    on  technologies to spread disinformation on platforms   APIs,     on a specific context such as spreading political   the  of   disinformation campaigns,  are  to a  of actions and   on a   While we  these   and they are  to understand how  technologies  on digital platforms and their  on the spread of  there is a  of  of these methods that  how disinformation is spread  a combination of tools and the how APIs facilitate these  in various  To the  of our  the  framework  in this article is the first that characterises the  actions  through APIs on  platforms to spread disinformation. This  framework   to  pathways for content  and content collection on social media platforms and  to  platforms.   research in social  and   we identify   stages for the spread of fake       and   We examine these stages  identify and  actions that can   in   and  the   these stages in the  of this  We further highlight how through these  the goals of the  with intent to spread disinformation on social media platforms such as dissemination of  across   information amplification and  on desired  planting/altering the views of large groups of users, and    to spread their      This  framework on the spread of disinformation is  in   and a    can   in    actor can perform a   on a social media platform, like following    The actions are                and     A sequential combination of these actions in  stages is a  which   a    of a  could     user      of      and    with  this    a   The framework  various  which   activated in a     to reduce   in  and  the information dissemination     user       during an   not   actors   to a     during the  of a   they have  their    and  to perform further actions to  their information dissemination to the   We     of  (1)  which are   by  such as   and (2)  which are  that real    By  the usage of the term    to  that are generated by the  and    to   by  users.   the   in   we   actions  with the use of APIs to spread disinformation.      on the  through which  is  and the   is   We then    with data  on  usage in open-source code repositories to further  the actions  on how APIs    are used to  these  A  of the     could   as     of social media APIs,   a  to   and   an  to    on a    of  data on  usage  code repositories that use official and  APIs to like  with   on    we   code repositories that use an   to  and  a   This is      the       to  official  access and  must use    actions    and  were  and   to the  of actions    the actions of identifying   on their  account and identifying  that have   with  interests     are  as   of    are   on  they have   not    We  the  of  and     and with  to the large  of    and  to in    of the  of the   we  the actions    categories   stages of  and spreading disinformation on platforms. We  a  in   that  the  pathways of disinformation dissemination on platforms that are  by  (1) network  (2)  (3) content  and  information  We  platforms commonly used in disinformation    and  The              and     et al.,  spreading disinformation by  false  and         et al., 2020) used    social media  in the 2016 US  and the   and       the  of the  is that  social media platforms  the use of official   to   and hence    in  the spread of disinformation through  pathways and     the actions in the  to disinformation. In the network   actors  a network of  that will   the  of   with a    and     the three   of actions that can   in this  To  the  the actor needs to  a network of   account  is the   of     account can have         While official APIs  not  this   APIs, like      for    et al.,   this is    as social media platforms  to reduce the  of    a    and    a   actors use a     to avoid detection by social media  which  detection through     can also    that are   This  their  to  the    like   to  new  and they   the    and   is  to use a     to  the account   et al.,   to  a  in the      to  an access   et al., 2014).  can also    through the       that    are   in   in the   which are  and  not  by    et al., 2020). The    a   an   to access the  In  the     across  social media platforms. Fake  and    for    on  and the    in a  study    for a  access to a   et al., 2020).   a series of online  the actor then needs to  a network of  by following         used the  of following one's network of  to  a false  of  across     can then    the  to increase the   to the   social media       the goal is to  information to real users, the actor also needs to perform the   actions on real   that a  will  By    real  the actor  to   with real users. In the   APIs are used to  user  with digital content on the       the  of the     the   used by the   data   are used to    the user that will  used in the   to   and to    to their    et al.,   tools provided by  actors can       that   actions in   profiles can   for   information dissemination by  user     and    research is on     the    through their online content    2020)  the content they   for    2020).   of these  effectiveness is their  to     et al.,  which by   the  of  that can   the user will  and spread disinformation content.    the three  categories of actions under this  To    actors   their  with  digital content on      actors can     to   on  and user   and   can then   user  data to  these to an     like  addresses          user  for actors that  their    such as  on  and    While the  does not   personal   is a  that can  used to   groups so that actors can  on   are   to      actions can   to  the desired  of   on  they    not  a     This   on digital  and    identifying  through   such as  of   through their  and    of  and  and   such as  and   et al.,   social media APIs  a    actors can  these   as    official APIs are  code  use   methods by  a real    in the    the  then   on the  to identify  of  and by   of    to  the desired  of  is to  by      to the       with a   a     that can   on a   to   data   The   can then     have  the   can    on which network they    for the network    the user   official and  APIs   social media platforms  actors to  network information    their   and    network  actors  identify   with a large network  to  as   to  their message  et al.,   the    APIs  achieve the   by    on the     of identifying   is through identifying      of users. The   of    that  the  for  a    the network  actors  identify     can     social media users,  is then  to  to  content to the users.    an actor must  content. We    as   which    content  techniques that   used in this  The techniques used in this  and  are  in   In this  actors  fake content to   the social media platforms.  such  actors can     of   content  to the  purposes.  content is   to   by the    and is   to   by the  These  can   the  landscape  the disinformation   user   a  that    on a  network   relating to    before   account  The   in   is the  (Brown et al., 2020) by   is a    with      on     and   The  of the  of  data     is     In     used  information and     The  development has   the  to  to the   and   by    with a    2020). In  in      and   of    on   and   has  a      can   for  By  the  on  the  can  specific      et al.,       an algorithmic  of    networks    to    of data  to real data (Goodfellow et al., 2014).   use these techniques to    and  to  the information   this       creation,  actors    which   a network of profiles that  not use real  and that are not  to   A  in    on   actors can use to  user  so the account    to a real  This   \u201cFake      and   on  and   in      also  the   as a   for user      to    so  account     to a real       are  in     can   to  to the   The  of     in the  of          actions can   to  information on a large     for the           the actor   dissemination of a message across a     is a  that this network  with real  to   users. The  network  first   content to  a   et al.,   real  as  before  and  disinformation.  characterising social  networks in the       of a   of  that have   through       to  through   and  to the actor's  network of    with the    et al.,  As social media platforms   through their   this   the information the   to  and  the message through the   with user  through    is  to develop the   and to increase the  of the  The           on in their campaigns, to  the  of the  and to   in the network    2020).   to    the actor's account  by      can    to   such as    in the   through network  This  seeks to use   to spread a message through their   which they have a   and to hide  trace of the  such that the  of the message is   with user    and  on   seeks to increase the  of   on     targeting in the   the    to  with     hence   and  the  of the              providing an  that    the   and also    by providing an  that   to a      would involve        then  to the  by   a    framework to perform the    and   To  the  of the  tools  the       used to  a     the   we  to understand how the actions  by APIs are  in  to spread disinformation. The   can  in        profiles   can  the  of  dissemination of a    across a     information on a desired   a  combination and  of actions is  to  a       is  to identify and examine the  pathways through which actions are  to   goals for  disinformation. This   a  study of the 2016 US Presidential  and  the   to  how the actors  their disinformation pathway.    a   of the  of the framework of disinformation that were activated during this  and    the actions and    of the  of the   the  of   the   a large network of  The  of  of    the  of a disinformation        as  in    account has    and  of content   The     of  on    to  to   during and  the 2016 US Presidential  This   a   disinformation  through    and   2020).  were also     that     and    et al.,  While we  identify the  of these  they were  in the  before the  and  content    and   news  and   content  et al.,   in account   on  and   to the  to the  of the    et al.,  To avoid    of  were   the   by  as news    and US   with political parties       In   the     used a   of  to identify      2020).    through  of  by  for  and by     et al.,   also    to  their political   to  a user  that could  used for further targeting       that are  to    and spread  can    use   content  to  content for their  that spread the disinformation  they  to   with the  of content   While there has     on the  of generated   by the    have    through content  like  and  of   et al.,     content generated on  include     and     To increase the  and  of their  these      of a political   et al., 2020). In the   of the  of   of the    campaign, the  were    content before  to a  of   and    then to   The  further  with the user  of the networks they  to join through   the   they   content to  the  of the  These   a   of  and       to the   et al.,  In  and  their   content, they   and network content,  specific to the  of the   et al.,  This   of   the  to hide under the  and    by the   they are targeting and  detection  The application of the framework does not   a sequential     can           to  stages to  their    that  of which  the actors are  they   to   to increase their   and  their network by following      the  network has  large    to   and perform information  This is  the   information     their content through  on     2020) and   content to   on   et al.,   on the research  in this study on  how code repositories can  used to access platforms through APIs for spreading fake news on the  the following policy recommendations are  for platforms and governments in the  of social media APIs. In the   we  platforms      and     and  platforms and governments to      In  governments can  a   to   and  disinformation  To      platforms  to   their  to increase the  of   with their  to  the  to identify  and  with malicious   platforms     during the  of   the  of  a  can   actors can  this  by       usage to  one account  user will not    will  to have   for   for  an account for  news and  account for   Platforms    of the   and perform  on the account content, to   the account is   on the  in  with their   In  of   the      the  that     the terms of     These  and    can  to some     a  to  for  as    and  can  in a   and  have a    that is   we  that platforms are  revenue-generating businesses that depend on user  and content   their  of   and  content not     also  the  of content in    While   such as the 2016 US Presidential  have  the platforms to    in    and     to the    While platforms   a   access that    of data and   that  a   of data to businesses  facilitate  research in  online  they  to  further  in       a  of   the   before  access to  their  Platforms   in with the  and    a    in the  of     and research  to   of APIs.   the    is  to   with a    and   to      as   2020).   can  further  across  social media platforms to     to  and    as  as they have a   and   in a   of   on the  of their         user  platforms   content.  content like generated  and   a  as these tools  the  for content to   generated to spread  While some   has   in  generated   et al.,   of  is  in   Platforms    with   that develop  tools to develop  detection    research  platforms can   data to develop detection  then further  the  detection   their              on the platform, there   a   to   of groups of users. These  are    by a network of  and can  in the  of   To develop a rapid response to  campaigns,  has  a  and   to  such  and is  to   campaigns with a  policy    during the      there is  significant    on the platform,   have  that       in    on     et al., 2020). Platforms  also   with  to  their  on how to  and    and  campaigns    use  in     as well to  information.  are a   of  for social media platforms. Platforms   the  of the   and   their content to ensure  use of their     to   a      there   a     that   information to  the  content  the    also can  in     In an    governments can   on online   media has become a   for online  with    online and  political   their views through these platforms     is the    Elections, which  a    online   not  the  before the     information  through social media during that  can   as    in the malicious  disinformation. This regulation can  further  to   by  the dissemination of information through online media, for  for the     the public through the official  on online platforms  for information   the  and     a  of   et al.,     the  the public will  to   of information.   to  stewardship in  the risks of  with     to  technologies     In the context of social media,  the risks of  and the  of disinformation is the  The  government has      and    to  disinformation. While the  government has not      has  a   to  recommendations to  online platforms under     The   has  to   as the  has     on    false  and   has led to the  of  to   political  in   2020). This   on the  to   and  disinformation spread and has     the      an   with       to  the  the     fake information. The  and  spread of disinformation across social media platforms    While in the  governments can     and  with   to   strategies must   to address  disinformation   the spread of disinformation also  identifying disinformation and  the public of the fake information.    address the spread of disinformation  identify  the disinformation  during a    and platforms    to  content and  further  with   such as  which  the     a series of   that   by  These networks have  large  and have also    the   and US   has  a  in this  by  with the  to identify fake news and  content, and the   this information to inform   the  of the news    have    one of    of      the  of a    across   and  for  In  disinformation  can    can    in a participatory  such as    information through public     platforms are   the effectiveness of the participatory  is      is the     by   in  for  to   to information they are    is real  fake  2020). Platforms and governments   on and promote these groups to   of the   of  through   et al.,  for   to    identify disinformation. This article has  social media APIs and  the various  of actions code   use to  these APIs to    content  social media platforms.  a data  of these code repositories, we  the following  (1) the  of repositories     to  before    to  (2) the  in the  of repositories   with     terms and   (3)  code repositories are  of  for the platforms.  by further  the code  of the code repositories relating to social media APIs, we  the mechanisms code repositories use to  with social media platforms  official   APIs. We  that  code repositories use official platforms APIs, and the   programming  is  This    an  of the   the social media  and the code development  By characterising  of these  we  a    the pathways for content  and content collection on social media platforms  a   The framework  of    network creation,  content  and information   this  some of the goals that actors with an intent to spread disinformation on social media platforms  achieve  dissemination of  across   information amplification and  on desired  planting/altering the views of large groups of users, and    to spread their   We   the application of the  of    through the  study of the 2016 US Presidential  and  the  stages of the framework that were activated during this  This  a  application of the  framework  in this  The framework can inform   research to  the techniques actors use across    and platforms through   and     the framework can  further  to examine pathways for the spread of disinformation and actions    of the  which   on the spread of  to include the use of  and   of  content and examine   that   to   use for the spread of fake news. We further  policy recommendations platforms and governments can  to  the digital landscape and  a  online information    has   not  for   also for  as a   can  a  to the   the spreading of false  could  to    as  through the   through   to   that are  to their  such as         in   and   in the  through  and  to  such as the      which could     disinformation     to the  of  of  in the information they  In the digital     information through online   social  We  that this study  a    of the spread of disinformation on social media platforms through a framework  by the  usage of  APIs by code  We further  that the findings of this study are  to  the research and policy   and   to  a   of the pathways by which fake news   spread on social media platforms to further   to identify and address  disinformation.   The  is not  for the content   of   information  by the           to the   for the",
+      "authors": [],
+      "year": null,
+      "venue": "Policy & Internet",
+      "url": "https://doi.org/10.1002/poi3.268"
+    },
+    "concept:strategic information operations": {
+      "type": "Concept",
+      "label": "strategic information operations"
+    },
+    "concept:cscw research insights": {
+      "type": "Concept",
+      "label": "CSCW research insights"
+    },
+    "concept:sociotechnical analysis": {
+      "type": "Concept",
+      "label": "sociotechnical analysis"
+    },
+    "concept:orchestrated vs. organic online behaviors": {
+      "type": "Concept",
+      "label": "orchestrated vs. organic online behaviors"
+    },
+    "concept:online crowd collaboration": {
+      "type": "Concept",
+      "label": "online crowd collaboration"
+    },
+    "concept:information operations framework": {
+      "type": "Concept",
+      "label": "information operations framework"
     },
     "openalex:W2760944227": {
       "type": "Paper",
@@ -165,449 +384,1952 @@
       "venue": "Nature Reviews Psychology",
       "url": "https://doi.org/10.1038/s44159-021-00006-y"
     },
-    "concept:persuasive ai explanations": {
-      "type": "Concept",
-      "label": "Persuasive AI Explanations"
+    "openalex:W4327946446": {
+      "type": "Paper",
+      "title": "ChatGPT Utility in Healthcare Education, Research, and Practice: Systematic Review on the Promising Perspectives and Valid Concerns",
+      "abstract": "ChatGPT is an artificial intelligence (AI)-based conversational large language model (LLM). The potential applications of LLMs in health care education, research, and practice could be promising if the associated valid concerns are proactively examined and addressed. The current systematic review aimed to investigate the utility of ChatGPT in health care education, research, and practice and to highlight its potential limitations. Using the PRIMSA guidelines, a systematic search was conducted to retrieve English records in PubMed/MEDLINE and Google Scholar (published research or preprints) that examined ChatGPT in the context of health care education, research, or practice. A total of 60 records were eligible for inclusion. Benefits of ChatGPT were cited in 51/60 (85.0%) records and included: (1) improved scientific writing and enhancing research equity and versatility; (2) utility in health care research (efficient analysis of datasets, code generation, literature reviews, saving time to focus on experimental design, and drug discovery and development); (3) benefits in health care practice (streamlining the workflow, cost saving, documentation, personalized medicine, and improved health literacy); and (4) benefits in health care education including improved personalized learning and the focus on critical thinking and problem-based learning. Concerns regarding ChatGPT use were stated in 58/60 (96.7%) records including ethical, copyright, transparency, and legal issues, the risk of bias, plagiarism, lack of originality, inaccurate content with risk of hallucination, limited knowledge, incorrect citations, cybersecurity issues, and risk of infodemics. The promising applications of ChatGPT can induce paradigm shifts in health care education, research, and practice. However, the embrace of this AI chatbot should be conducted with extreme caution considering its potential limitations. As it currently stands, ChatGPT does not qualify to be listed as an author in scientific articles unless the ICMJE/COPE guidelines are revised or amended. An initiative involving all stakeholders in health care education, research, and practice is urgently needed. This will help to set a code of ethics to guide the responsible use of ChatGPT among other LLMs in health care and academia.",
+      "authors": [
+        "Malik Sallam"
+      ],
+      "year": 2023,
+      "venue": "Healthcare",
+      "url": "https://doi.org/10.3390/healthcare11060887"
     },
-    "concept:cialdini's persuasion theory": {
+    "concept:post-truth society": {
       "type": "Concept",
-      "label": "Cialdini's Persuasion Theory"
+      "label": "post-truth society"
+    },
+    "concept:misinformation impact": {
+      "type": "Concept",
+      "label": "misinformation impact"
+    },
+    "concept:correction effectiveness": {
+      "type": "Concept",
+      "label": "correction effectiveness"
+    },
+    "concept:technocognition approach": {
+      "type": "Concept",
+      "label": "technocognition approach"
+    },
+    "concept:societal mega-trends": {
+      "type": "Concept",
+      "label": "societal mega-trends"
+    },
+    "concept:trust in science decline": {
+      "type": "Concept",
+      "label": "trust in science decline"
+    },
+    "concept:media fragmentation": {
+      "type": "Concept",
+      "label": "media fragmentation"
+    },
+    "concept:artificial intelligence (ai)": {
+      "type": "Concept",
+      "label": "Artificial Intelligence (AI)"
     },
     "concept:large language models (llms)": {
       "type": "Concept",
       "label": "Large Language Models (LLMs)"
     },
-    "concept:healthcare vs. finance domains": {
+    "concept:healthcare education": {
       "type": "Concept",
-      "label": "Healthcare vs. Finance Domains"
+      "label": "Healthcare Education"
     },
-    "concept:compliance behavior": {
+    "concept:healthcare research": {
       "type": "Concept",
-      "label": "Compliance Behavior"
+      "label": "Healthcare Research"
     },
-    "concept:factual vs. persuasive strength": {
+    "concept:ethical concerns": {
       "type": "Concept",
-      "label": "Factual vs. Persuasive Strength"
+      "label": "Ethical Concerns"
     },
-    "concept:trust and transparency": {
+    "concept:data analysis": {
       "type": "Concept",
-      "label": "Trust and Transparency"
+      "label": "Data Analysis"
     },
-    "concept:short-term memory capacity limit": {
+    "concept:personalized medicine": {
       "type": "Concept",
-      "label": "Short-term memory capacity limit"
+      "label": "Personalized Medicine"
     },
-    "concept:chunking in stm tasks": {
-      "type": "Concept",
-      "label": "Chunking in STM tasks"
+    "0fcad9b7-c72f-4054-bc1b-fbae370b69ac": {
+      "type": "IdeaNode",
+      "title": "Policy Framework for Regulating Collaborative Disinformation Ecosystems: Integrating Social Identity Metrics with API Governance and Algorithmic Transparency",
+      "description": "<h1>Policy Framework for Regulating Collaborative Disinformation Ecosystems: Integrating Social Identity Metrics with API Governance and Algorithmic Transparency</h1><p>This policy framework proposes a regulatory approach to mitigate disinformation ecosystems by operationalizing social identity metrics as accountability tools for platforms. Building on [1]\u2019s concept of disinformation as collaborative work, it mandates platform-level monitoring of social identity markers (e.g., political or cultural affiliations) to detect coordinated group behaviors and automated amplification patterns. The framework integrates [2]\u2019s API pathway analysis to establish governance protocols for restricting unverified API access, monitoring bulk content distribution, and imposing penalties for manipulative automation. Algorithmic transparency requirements are expanded to include public disclosure of identity-based content prioritization mechanisms, aligning with [1]\u2019s sociotechnical critique of platform design. Psychological drivers identified in [3]\u2014such as ideological commitment\u2014are incorporated into risk-assessment models to differentiate between organic misinformation and orchestrated campaigns. The policy emphasizes cross-sector collaboration, leveraging [4]\u2019s multidisciplinary approach to enforce accountability while preserving democratic discourse. Implementation strategies include mandatory audits of API usage, dynamic identity-based moderation policies, and public reporting of disinformation network metrics.</p><p>References</p><ol><li><p>[1] Disinformation as Collaborative Work. Proceedings of the ACM on Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3359229\">https://doi.org/10.1145/3359229</a></p></li><li><p>[2] How does fake news spread? Understanding pathways of disinformation spread through APIs. Policy &amp; Internet. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1002/poi3.268\">https://doi.org/10.1002/poi3.268</a></p></li><li><p>[3] The psychological drivers of misinformation belief and its resistance to correction. Nature Reviews Psychology. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1038/s44159-021-00006-y\">https://doi.org/10.1038/s44159-021-00006-y</a></p></li><li><p>[4] The science of fake news. Science. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1126/science.aao2998\">https://doi.org/10.1126/science.aao2998</a></p></li></ol><h1>Critique Summary</h1><h3>Novelty</h3><p><em>The research idea presents a new and original contribution to the field</em></p><p>The integration of social identity metrics with API governance and algorithmic transparency offers a novel approach to disinformation regulation by explicitly operationalizing identity-based accountability. While [1] conceptualizes disinformation as collaborative work and [2] examines API pathways, the proposed framework uniquely combines these with psychological drivers [3] and dynamic identity-based moderation policies. However, prior work on API governance [2] and identity markers in disinformation detection [4] suggests incremental rather than breakthrough innovation.</p><h3>Feasibility</h3><p><em>The research can be completed with available resources and within a reasonable timeframe</em></p><p>Implementation faces significant technical and political challenges. Monitoring social identity markers risks privacy violations and may be technically infeasible at scale. API audits and bulk content monitoring require platform cooperation, which is unlikely without binding legal frameworks. The psychological risk-assessment models [3] lack established metrics for integration into policy, requiring extensive validation before enforcement. Cross-sector collaboration [4] is aspirational but lacks concrete mechanisms for stakeholder alignment.</p><h3>Impact</h3><p><em>The research\u2019s potential to make a significant contribution to its domain</em></p><p>The policy could meaningfully disrupt orchestrated disinformation campaigns by targeting API pathways [2] and identity-based amplification patterns. Public algorithmic transparency requirements align with growing regulatory trends [4]. However, risk of over-censorship exists if identity metrics are misapplied, potentially stifling legitimate discourse. The psychological focus [3] may improve detection accuracy but could also pathologize normal ideological engagement. Long-term impact depends on balancing accountability with democratic speech protections.</p><p>References</p><ol><li><p>[1] Disinformation as Collaborative Work. Proceedings of the ACM on Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3359229\">https://doi.org/10.1145/3359229</a></p></li><li><p>[2] How does fake news spread? Understanding pathways of disinformation spread through APIs. Policy &amp; Internet. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1002/poi3.268\">https://doi.org/10.1002/poi3.268</a></p></li><li><p>[3] The psychological drivers of misinformation belief and its resistance to correction. Nature Reviews Psychology. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1038/s44159-021-00006-y\">https://doi.org/10.1038/s44159-021-00006-y</a></p></li><li><p>[4] The science of fake news. Science. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1126/science.aao2998\">https://doi.org/10.1126/science.aao2998</a></p></li></ol><p></p>"
     },
-    "concept:three to five chunks (precise limit)": {
-      "type": "Concept",
-      "label": "Three to five chunks (precise limit)"
+    "openalex:W2797202416": {
+      "type": "Paper",
+      "title": "Social Media, Political Polarization, and Political Disinformation: A Review of the Scientific Literature",
+      "abstract": "",
+      "authors": [
+        "Joshua A. Tucker",
+        "Andrew M. Guess",
+        "Pablo Barber\u00e1",
+        "Cristian Vaccari",
+        "Alexandra Siegel",
+        "Sergey Sanovich",
+        "\u0414\u0435\u043d\u0438\u0441 \u0421\u0442\u0443\u043a\u0430\u043b",
+        "Brendan Nyhan"
+      ],
+      "year": 2018,
+      "venue": "SSRN Electronic Journal",
+      "url": "https://doi.org/10.2139/ssrn.3144139"
     },
-    "concept:information overload limiting chunks": {
-      "type": "Concept",
-      "label": "Information overload limiting chunks"
+    "openalex:W4308433048": {
+      "type": "Paper",
+      "title": "A systematic review of worldwide causal and correlational evidence on digital media and democracy",
+      "abstract": "",
+      "authors": [
+        "Philipp Lorenz-Spreen",
+        "Lisa Oswald",
+        "Stephan Lewandowsky",
+        "Ralph Hertwig"
+      ],
+      "year": 2022,
+      "venue": "Nature Human Behaviour",
+      "url": "https://doi.org/10.1038/s41562-022-01460-1"
     },
-    "concept:pure vs. compound stm limits": {
-      "type": "Concept",
-      "label": "Pure vs. compound STM limits"
+    "openalex:W4283170666": {
+      "type": "Paper",
+      "title": "Taxonomy of Risks posed by Language Models",
+      "abstract": "Responsible innovation on large-scale Language Models (LMs) requires foresight into and in-depth understanding of the risks these models may pose. This paper develops a comprehensive taxonomy of ethical and social risks associated with LMs. We identify twenty-one risks, drawing on expertise and literature from computer science, linguistics, and the social sciences. We situate these risks in our taxonomy of six risk areas: I. Discrimination, Hate speech and Exclusion, II. Information Hazards, III. Misinformation Harms, IV. Malicious Uses, V. Human-Computer Interaction Harms, and VI. Environmental and Socioeconomic harms. For risks that have already been observed in LMs, the causal mechanism leading to harm, evidence of the risk, and approaches to risk mitigation are discussed. We further describe and analyse risks that have not yet been observed but are anticipated based on assessments of other language technologies, and situate these in the same taxonomy. We underscore that it is the responsibility of organizations to engage with the mitigations we discuss throughout the paper. We close by highlighting challenges and directions for further research on risk evaluation and mitigation with the goal of ensuring that language models are developed responsibly.",
+      "authors": [
+        "Laura Weidinger",
+        "Jonathan Uesato",
+        "Maribeth Rauh",
+        "Conor Griffin",
+        "Po-Sen Huang",
+        "John Mellor",
+        "Amelia Glaese",
+        "Myra Cheng",
+        "Borja Balle",
+        "Atoosa Kasirzadeh",
+        "Courtney Biles",
+        "Sasha Brown",
+        "Zac Kenton",
+        "Will Hawkins",
+        "Tom Stepleton",
+        "Abeba Birhane",
+        "Lisa Anne Hendricks",
+        "Laura Rimell",
+        "William Isaac",
+        "Julia Haas",
+        "Sean Legassick",
+        "Geoffrey Irving",
+        "Iason Gabriel"
+      ],
+      "year": 2022,
+      "venue": "2022 ACM Conference on Fairness, Accountability, and Transparency",
+      "url": "https://doi.org/10.1145/3531146.3533088"
     },
-    "concept:focus of attention capacity limit": {
+    "openalex:W4389636360": {
+      "type": "Paper",
+      "title": "Can Large Language Models Transform Computational Social Science?",
+      "abstract": "Abstract Large language models (LLMs) are capable of successfully performing many language processing tasks zero-shot (without training data). If zero-shot LLMs can also reliably classify and explain social phenomena like persuasiveness and political ideology, then LLMs could augment the computational social science (CSS) pipeline in important ways. This work provides a road map for using LLMs as CSS tools. Towards this end, we contribute a set of prompting best practices and an extensive evaluation pipeline to measure the zero-shot performance of 13 language models on 25 representative English CSS benchmarks. On taxonomic labeling tasks (classification), LLMs fail to outperform the best fine-tuned models but still achieve fair levels of agreement with humans. On free-form coding tasks (generation), LLMs produce explanations that often exceed the quality of crowdworkers\u2019 gold references. We conclude that the performance of today\u2019s LLMs can augment the CSS research pipeline in two ways: (1) serving as zero-shot data annotators on human annotation teams, and (2) bootstrapping challenging creative generation tasks (e.g., explaining the underlying attributes of a text). In summary, LLMs are posed to meaningfully participate in social science analysis in partnership with humans.",
+      "authors": [
+        "Caleb Ziems",
+        "William A. Held",
+        "Omar Ahmed Shaikh",
+        "Jiaao Chen",
+        "Zhehao Zhang",
+        "Diyi Yang"
+      ],
+      "year": 2023,
+      "venue": "Computational Linguistics",
+      "url": "https://doi.org/10.1162/coli_a_00502"
+    },
+    "concept:risk taxonomy": {
       "type": "Concept",
-      "label": "Focus of attention capacity limit"
+      "label": "Risk Taxonomy"
+    },
+    "concept:ethical and social risks": {
+      "type": "Concept",
+      "label": "Ethical and Social Risks"
+    },
+    "concept:discrimination, hate speech, exclusion": {
+      "type": "Concept",
+      "label": "Discrimination, Hate Speech, Exclusion"
+    },
+    "concept:information hazards": {
+      "type": "Concept",
+      "label": "Information Hazards"
+    },
+    "concept:misinformation harms": {
+      "type": "Concept",
+      "label": "Misinformation Harms"
+    },
+    "concept:malicious uses": {
+      "type": "Concept",
+      "label": "Malicious Uses"
+    },
+    "concept:environmental and socioeconomic impacts": {
+      "type": "Concept",
+      "label": "Environmental and Socioeconomic Impacts"
+    },
+    "concept:large language models": {
+      "type": "Concept",
+      "label": "Large Language Models"
+    },
+    "concept:zero-shot performance": {
+      "type": "Concept",
+      "label": "Zero-Shot Performance"
+    },
+    "concept:computational social science": {
+      "type": "Concept",
+      "label": "Computational Social Science"
+    },
+    "concept:taxonomic labeling tasks": {
+      "type": "Concept",
+      "label": "Taxonomic Labeling Tasks"
+    },
+    "concept:free-form coding tasks": {
+      "type": "Concept",
+      "label": "Free-Form Coding Tasks"
+    },
+    "concept:human annotation teams": {
+      "type": "Concept",
+      "label": "Human Annotation Teams"
+    },
+    "concept:creative generation tasks": {
+      "type": "Concept",
+      "label": "Creative Generation Tasks"
+    },
+    "fbf6f042-19bd-48d7-bda5-ceda5bf9d08e": {
+      "type": "IdeaNode",
+      "title": "New Idea",
+      "description": "<h1>New Idea</h1><p></p>"
+    },
+    "openalex:W3033678240": {
+      "type": "Paper",
+      "title": "The MAD Model of Moral Contagion: The Role of Motivation, Attention, and Design in the Spread of Moralized Content Online",
+      "abstract": "With more than 3 billion users, online social networks represent an important venue for moral and political discourse and have been used to organize political revolutions, influence elections, and raise awareness of social issues. These examples rely on a common process to be effective: the ability to engage users and spread moralized content through online networks. Here, we review evidence that expressions of moral emotion play an important role in the spread of moralized content (a phenomenon we call <i>moral contagion</i>). Next, we propose a psychological model called the motivation, attention, and design (MAD) model to explain moral contagion. The MAD model posits that people have group-identity-based <i>motivations</i> to share moral-emotional content, that such content is especially likely to capture our <i>attention</i>, and that the <i>design</i> of social-media platforms amplifies our natural motivational and cognitive tendencies to spread such content. We review each component of the model (as well as interactions between components) and raise several novel, testable hypotheses that can spark progress on the scientific investigation of civic engagement and activism, political polarization, propaganda and disinformation, and other moralized behaviors in the digital age.",
+      "authors": [
+        "William J. Brady",
+        "Molly J. Crockett",
+        "Jay Joseph Van Bavel"
+      ],
+      "year": 2020,
+      "venue": "Perspectives on Psychological Science",
+      "url": "https://doi.org/10.1177/1745691620917336"
+    },
+    "openalex:W3027149665": {
+      "type": "Paper",
+      "title": "WhatsApp vigilantes: an exploration of citizen reception and circulation of WhatsApp misinformation linked to mob violence in India",
+      "abstract": "This research study analyses the relationship between the use of WhatsApp to spread misinformation (also known as fake news) and disinformation in India, and the increase in lynchings and associated vigilante violence in India since 2015. Our focus is on the intersection of disinformation, misinformation, fake news, propaganda, mob violence, socio-political contexts of technology use, technological affordances and infrastructures, user experiences and motivations, media literacy, policy and regulation. This study will have particular resonance outside India for countries such as the USA, Israel, Pakistan, Brazil and Indonesia.",
+      "authors": [
+        "Shakuntala Banaji",
+        "Ramnath Bhat",
+        "Anushi Agarwal",
+        "N.K.J. Passanha",
+        "M Pravin"
+      ],
+      "year": 2019,
+      "venue": "London School of Economics and Political Science Research Online (London School of Economics and Political Science)",
+      "url": "https://orcid.org/0000-0002-9233-247X>,"
+    },
+    "openalex:W2970187690": {
+      "type": "Paper",
+      "title": "No diga fake news, di desinformaci\u00f3n: una revisi\u00f3n sobre el fen\u00f3meno de las noticias falsas y sus implicaciones",
+      "abstract": "Fake news has become a worldwide phenomenon in relation to the consumption of online information. This article aims to analyze the disinformation and fake news concept, its implications and consequences as well as to provoke a reflection on the phenomenon and its discursive appropriation. Moreover, this article proposes replacing the concept of fake news with disinformation for four reasons: fake news does not cover all the dimensions of disinformation that abound on the Internet (failed media, hoaxes, biased or misleading content, manipulated information, or propaganda); the term is an oxymoron; it has been taken over by political discourse to discredit the work of journalists; and there is an underlying economic and ideological motivation in generating fake news. In contrast, disinformation refers to the distortion of information by spreading false news that deceives the final recipient. In response to the trend of disinformation, fact- hecking journalism is apparently the only real firewall with the goal of improving the quality of public debate.",
+      "authors": [
+        "Carlos Rodr\u00edguez P\u00e9rez"
+      ],
+      "year": 2019,
+      "venue": "Comunicaci\u00f3n",
+      "url": "https://doi.org/10.18566/comunica.n40.a05"
+    },
+    "openalex:W3047686491": {
+      "type": "Paper",
+      "title": "Your Fake News, Our Facts",
+      "abstract": "In making sense of experience and choosing a course of action, identities matter. People are more likely to accept and share messages that fit the way they make sense of themselves and their world. Messages that fit are more likely to stick and are less likely to be counterargued. One way to create this \u201cfit\u201d is to frame persuasion attempts in culturally fluent terms and yoke a call to action to the social categories people experience as \u201ctrue\u201d and \u201cnatural\u201d. This two-step process (setting a culturally fluent frame and linking action to identity) shifts people from information-based to identity-based processing. Once this occurs, identities shape which facts matter; how much information is enough; how carefully information is scrutinized; and how much people accept, believe, and share rather than reject, disbelieve, and counterargue messages regarding these facts and information. We outline how this works, arguing that by combining cultural fluency and identities, disinformation may be more efficient than information or misinformation in rallying people to action and that corrective \u201cundoing\u201d attempts must address this culture-identity framing.",
+      "authors": [
+        "Daphna Oyserman",
+        "Andrew Dawson"
+      ],
+      "year": 2020,
+      "venue": "The Psychology of Fake News",
+      "url": "https://doi.org/10.4324/9780429295379-13"
+    },
+    "openalex:W3130700834": {
+      "type": "Paper",
+      "title": "Countering Misinformation and Fake News Through Inoculation and Prebunking",
+      "abstract": "There has been increasing concern with the growing infusion of misinformation, or \u201cfake news\u201d, into public discourse and politics in many western democracies. Our article first briefly reviews the current state of the literature on conventional countermeasures to misinformation. We then explore proactive measures to prevent misinformation from finding traction in the first place that is based on the psychological theory of \u201cinoculation\u201d. Inoculation rests on the idea that if people are forewarned that they might be misinformed and are exposed to weakened examples of the ways in which they might be misled, they will become more immune to misinformation. We review a number of techniques that can boost people\u2019s resilience to misinformation, ranging from general warnings to more specific instructions about misleading (rhetorical) techniques. We show that based on the available evidence, inoculation appears to be a promising avenue to help protect people from misinformation and \u201cfake news\u201d.",
+      "authors": [
+        "Stephan Lewandowsky",
+        "Sander van der Linden"
+      ],
+      "year": 2021,
+      "venue": "European Review of Social Psychology",
+      "url": "https://doi.org/10.1080/10463283.2021.1876983"
+    },
+    "concept:whatsapp misinformation": {
+      "type": "Concept",
+      "label": "WhatsApp misinformation"
+    },
+    "concept:disinformation and fake news": {
+      "type": "Concept",
+      "label": "disinformation and fake news"
+    },
+    "concept:lynchings and vigilante violence": {
+      "type": "Concept",
+      "label": "lynchings and vigilante violence"
+    },
+    "concept:socio-political context": {
+      "type": "Concept",
+      "label": "socio-political context"
+    },
+    "concept:technological affordances": {
+      "type": "Concept",
+      "label": "technological affordances"
+    },
+    "concept:media literacy": {
+      "type": "Concept",
+      "label": "media literacy"
+    },
+    "concept:cross-national policy implications": {
+      "type": "Concept",
+      "label": "cross-national policy implications"
+    },
+    "concept:moral contagion": {
+      "type": "Concept",
+      "label": "moral contagion"
+    },
+    "concept:moral emotion expressions": {
+      "type": "Concept",
+      "label": "moral emotion expressions"
+    },
+    "concept:group identity-based motivations": {
+      "type": "Concept",
+      "label": "group identity-based motivations"
+    },
+    "concept:attention capture": {
+      "type": "Concept",
+      "label": "attention capture"
+    },
+    "concept:social media platform design": {
+      "type": "Concept",
+      "label": "social media platform design"
+    },
+    "concept:political polarization": {
+      "type": "Concept",
+      "label": "political polarization"
+    },
+    "concept:propaganda and disinformation": {
+      "type": "Concept",
+      "label": "propaganda and disinformation"
+    },
+    "concept:cultural fluency in messaging": {
+      "type": "Concept",
+      "label": "Cultural fluency in messaging"
+    },
+    "concept:identity-based processing": {
+      "type": "Concept",
+      "label": "Identity-based processing"
+    },
+    "concept:social category alignment": {
+      "type": "Concept",
+      "label": "Social category alignment"
+    },
+    "concept:disinformation efficiency": {
+      "type": "Concept",
+      "label": "Disinformation efficiency"
+    },
+    "concept:identity-shaping fact evaluation": {
+      "type": "Concept",
+      "label": "Identity-shaping fact evaluation"
+    },
+    "concept:cultural-identity framing": {
+      "type": "Concept",
+      "label": "Cultural-identity framing"
+    },
+    "concept:disinformation vs fake news": {
+      "type": "Concept",
+      "label": "Disinformation vs Fake News"
+    },
+    "concept:disinformation dimensions": {
+      "type": "Concept",
+      "label": "Disinformation Dimensions"
+    },
+    "concept:political discourse appropriation": {
+      "type": "Concept",
+      "label": "Political Discourse Appropriation"
+    },
+    "concept:oxymoron critique": {
+      "type": "Concept",
+      "label": "Oxymoron Critique"
+    },
+    "concept:economic and ideological motives": {
+      "type": "Concept",
+      "label": "Economic and Ideological Motives"
+    },
+    "concept:fact-checking journalism": {
+      "type": "Concept",
+      "label": "Fact-Checking Journalism"
+    },
+    "concept:public debate quality": {
+      "type": "Concept",
+      "label": "Public Debate Quality"
+    },
+    "concept:misinformation prevention": {
+      "type": "Concept",
+      "label": "misinformation prevention"
+    },
+    "concept:psychological inoculation theory": {
+      "type": "Concept",
+      "label": "psychological inoculation theory"
+    },
+    "concept:proactive countermeasures": {
+      "type": "Concept",
+      "label": "proactive countermeasures"
+    },
+    "concept:general warnings": {
+      "type": "Concept",
+      "label": "general warnings"
+    },
+    "concept:rhetorical techniques": {
+      "type": "Concept",
+      "label": "rhetorical techniques"
+    },
+    "concept:resilience building": {
+      "type": "Concept",
+      "label": "resilience building"
+    },
+    "concept:the interplay of identity-driven persuasion and motivational forces in online moral contagion amplifies disinformation s": {
+      "type": "Concept",
+      "label": "The interplay of identity-driven persuasion and motivational forces in online moral contagion amplifies disinformation s"
+    },
+    "4966a367-1cda-43aa-8f0b-02620239a3c5": {
+      "type": "IdeaNode",
+      "title": "Group polarization dynamics in misinformation campaign",
+      "description": "<h1><strong>Group polarization dynamics in misinformation campaign</strong></h1><p>This research proposes an explainable AI (XAI) framework to counteract entropic polarization dynamics in social media by enhancing algorithmic transparency in content amplification mechanisms. Building on entropic social dynamics models [1], the framework integrates XAI principles to demystify how algorithms prioritize and disseminate information, thereby reducing distortions caused by human memory imprecision and communication biases. By explicitly visualizing the decision pathways of content recommendation systems, the approach disrupts the feedback loops that amplify misinformation while preserving networked community structures. The framework further addresses coordinated disinformation campaigns [2] by exposing the sociotechnical orchestration of collaborative work within online crowds, enabling users to trace the origins and intent behind amplified narratives. This synthesis bridges entropic drift in opinion dynamics with algorithmic accountability, demonstrating how transparent AI mechanisms can reengineer polarization toward inclusive consensus by recalibrating trust hierarchies and user agency within social media platforms.</p><p>References</p><ol><li><p>[1] Progressive Information Polarization in a Complex-Network Entropic Social Dynamics Model. IEEE Access. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1109/access.2019.2902400\">https://doi.org/10.1109/access.2019.2902400</a></p></li><li><p>[2] Disinformation as Collaborative Work. Proceedings of the ACM on Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3359229\">https://doi.org/10.1145/3359229</a></p></li></ol><p></p>"
+    },
+    "concept:group polarization dynamics": {
+      "type": "Concept",
+      "label": "Group polarization dynamics"
+    },
+    "openalex:W3016902371": {
+      "type": "Paper",
+      "title": "Using social and behavioural science to support COVID-19 pandemic response",
+      "abstract": "URL: https://doi.org/10.1038/s41562-020-0884-z\n(No abstract available)",
+      "authors": [],
+      "year": null,
+      "venue": "Nature Human Behaviour",
+      "url": "https://doi.org/10.1038/s41562-020-0884-z"
+    },
+    "openalex:W2918662385": {
+      "type": "Paper",
+      "title": "Progressive Information Polarization in a Complex-Network Entropic Social Dynamics Model",
+      "abstract": "URL: https://doi.org/10.1109/access.2019.2902400\nThe advent of social media and technologies augmenting social communication has dramatically amplified the role of rumor spreading in shaping society, via means of misinformation and fact distortion. Existing research commonly utilize contagion mechanisms, statistical mechanics frameworks, or complex-network opinion dynamics models. In this paper, we incorporate information distortion and polarization effects into an opinion dynamics model based on information entropy, modeling imprecision in human memory and communication, and the consequent progressive drift of information toward subjective extremes. Simulation results predict a wide variety of possible system behavior, heavily dependent on the relative trust placed on individuals of differing social connectivity. Mass-polarization toward a positive or negative consensus occurs when a synergistic mechanism between preferential trust and polarization tendencies is sustained; a division of the population into segregated groups of different polarity is also possible under certain conditions. These results may aid in the analysis and prediction of opinion polarization phenomena on social platforms, and the presented agent-based modeling approach may aid in the simulation of complex-network information systems.",
+      "authors": [],
+      "year": null,
+      "venue": "IEEE Access",
+      "url": "https://doi.org/10.1109/access.2019.2902400"
+    },
+    "openalex:W3011345566": {
+      "type": "Paper",
+      "title": "The COVID-19 social media infodemic",
+      "abstract": "URL: https://doi.org/10.1038/s41598-020-73510-5\n(No abstract available)",
+      "authors": [],
+      "year": null,
+      "venue": "Scientific Reports",
+      "url": "https://doi.org/10.1038/s41598-020-73510-5"
+    },
+    "openalex:W4211017739": {
+      "type": "Paper",
+      "title": "Machine behaviour",
+      "abstract": "",
+      "authors": [
+        "Iyad Rahwan",
+        "Manuel Cebri\u00e1n",
+        "Nick Obradovich",
+        "Josh Bongard",
+        "Jean\u2010Fran\u00e7ois Bonnefon",
+        "Cynthia Breazeal",
+        "Jacob W. Crandall",
+        "Nicholas A. Christakis",
+        "Iain D. Couzin",
+        "Matthew O. Jackson",
+        "Nicholas R. Jennings",
+        "Ece Kamar",
+        "Isabel M. Kloumann",
+        "Hugo Larochelle",
+        "David Lazer",
+        "Richard McElreath",
+        "Alan Mislove",
+        "David C. Parkes",
+        "Alex Pentland",
+        "Margaret E. Roberts",
+        "Azim Shariff",
+        "Joshua B. Tenenbaum",
+        "Michael P. Wellman"
+      ],
+      "year": 2019,
+      "venue": "Nature",
+      "url": "https://doi.org/10.1038/s41586-019-1138-y"
+    },
+    "openalex:W3047335959": {
+      "type": "Paper",
+      "title": "A comprehensive review of deep learning applications in hydrology and water resources",
+      "abstract": "The global volume of digital data is expected to reach 175 zettabytes by 2025. The volume, variety and velocity of water-related data are increasing due to large-scale sensor networks and increased attention to topics such as disaster response, water resources management, and climate change. Combined with the growing availability of computational resources and popularity of deep learning, these data are transformed into actionable and practical knowledge, revolutionizing the water industry. In this article, a systematic review of literature is conducted to identify existing research that incorporates deep learning methods in the water sector, with regard to monitoring, management, governance and communication of water resources. The study provides a comprehensive review of state-of-the-art deep learning approaches used in the water industry for generation, prediction, enhancement, and classification tasks, and serves as a guide for how to utilize available deep learning methods for future water resources challenges. Key issues and challenges in the application of these techniques in the water domain are discussed, including the ethics of these technologies for decision-making in water resources management and governance. Finally, we provide recommendations and future directions for the application of deep learning models in hydrology and water resources.",
+      "authors": [
+        "Muhammed Sit",
+        "Bekir Zahit Demiray",
+        "Zhongrun Xiang",
+        "Gregory J. Ewing",
+        "Yusuf Sermet",
+        "\u0130brahim Demir"
+      ],
+      "year": 2020,
+      "venue": "Water Science & Technology",
+      "url": "https://doi.org/10.2166/wst.2020.369"
+    },
+    "openalex:W4403733476": {
+      "type": "Paper",
+      "title": "The Essential Physics of Medical Imaging",
+      "abstract": "",
+      "authors": [
+        "Zaid Hazem Jassim Talib",
+        "Falah Hasan Abd Alzahra",
+        "Rasool Basim Mohammed Al-Mamoori",
+        "Ali Salah Mahdi Jassim"
+      ],
+      "year": 2024,
+      "venue": "Bright Sky Publications eBooks",
+      "url": "https://doi.org/10.62906/bs.book.174"
+    },
+    "concept:deep learning in water resources": {
+      "type": "Concept",
+      "label": "Deep learning in water resources"
+    },
+    "concept:water-related data analytics": {
+      "type": "Concept",
+      "label": "Water-related data analytics"
+    },
+    "concept:water monitoring and management": {
+      "type": "Concept",
+      "label": "Water monitoring and management"
+    },
+    "concept:systematic literature review": {
+      "type": "Concept",
+      "label": "Systematic literature review"
+    },
+    "concept:ai ethics in water governance": {
+      "type": "Concept",
+      "label": "AI ethics in water governance"
+    },
+    "concept:deep learning applications in hydrology": {
+      "type": "Concept",
+      "label": "Deep learning applications in hydrology"
+    },
+    "concept:future directions for ai in water resources": {
+      "type": "Concept",
+      "label": "Future directions for AI in water resources"
+    },
+    "21b8735d-c6bd-4d04-981b-54c060fcb94a": {
+      "type": "IdeaNode",
+      "title": "Explainable AI Framework for Mitigating Entropic Polarization in Social Media Ecosystems",
+      "description": "<h1>Explainable AI Framework for Mitigating Entropic Polarization in Social Media Ecosystems</h1><p>This research proposes an explainable AI (XAI) framework to counteract entropic polarization dynamics in social media by enhancing algorithmic transparency in content amplification mechanisms. Building on entropic social dynamics models [1], the framework integrates XAI principles to demystify how algorithms prioritize and disseminate information, thereby reducing distortions caused by human memory imprecision and communication biases. By explicitly visualizing the decision pathways of content recommendation systems, the approach disrupts the feedback loops that amplify misinformation while preserving networked community structures. The framework further addresses coordinated disinformation campaigns [2] by exposing the sociotechnical orchestration of collaborative work within online crowds, enabling users to trace the origins and intent behind amplified narratives. This synthesis bridges entropic drift in opinion dynamics with algorithmic accountability, demonstrating how transparent AI mechanisms can reengineer polarization toward inclusive consensus by recalibrating trust hierarchies and user agency within social media platforms.</p><p>References</p><ol><li><p>[1] Progressive Information Polarization in a Complex-Network Entropic Social Dynamics Model. IEEE Access. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1109/access.2019.2902400\">https://doi.org/10.1109/access.2019.2902400</a></p></li><li><p>[2] Disinformation as Collaborative Work. Proceedings of the ACM on Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3359229\">https://doi.org/10.1145/3359229</a></p></li></ol><p></p>"
+    },
+    "2d394d22-80d6-4620-94c1-5f75247725e5": {
+      "type": "IdeaNode",
+      "title": "This is a new idea",
+      "description": "<h1>This is a new idea</h1><p></p>"
     }
   },
   "edges": [
     [
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
       "cites",
-      "openalex:W4415198690"
+      "openalex:W2791544114"
     ],
     [
-      "openalex:W4415198690",
+      "openalex:W2791544114",
       "cited_by",
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce"
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
     ],
     [
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
       "cites",
-      "openalex:W7133344795"
+      "openalex:W3015197879"
     ],
     [
-      "openalex:W7133344795",
+      "openalex:W3015197879",
       "cited_by",
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce"
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
     ],
     [
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
       "cites",
-      "openalex:W3123497755"
+      "openalex:W4360620450"
     ],
     [
-      "openalex:W3123497755",
+      "openalex:W4360620450",
       "cited_by",
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce"
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
     ],
     [
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce",
+      "openalex:W2791544114",
+      "contains_concept",
+      "concept:fake news mitigation"
+    ],
+    [
+      "concept:fake news mitigation",
+      "concept_in",
+      "openalex:W2791544114"
+    ],
+    [
+      "openalex:W2791544114",
+      "contains_concept",
+      "concept:multidisciplinary collaboration"
+    ],
+    [
+      "concept:multidisciplinary collaboration",
+      "concept_in",
+      "openalex:W2791544114"
+    ],
+    [
+      "openalex:W2791544114",
+      "contains_concept",
+      "concept:information verification"
+    ],
+    [
+      "concept:information verification",
+      "concept_in",
+      "openalex:W2791544114"
+    ],
+    [
+      "openalex:W2791544114",
+      "contains_concept",
+      "concept:misinformation detection"
+    ],
+    [
+      "concept:misinformation detection",
+      "concept_in",
+      "openalex:W2791544114"
+    ],
+    [
+      "openalex:W2791544114",
+      "contains_concept",
+      "concept:cross-disciplinary research"
+    ],
+    [
+      "concept:cross-disciplinary research",
+      "concept_in",
+      "openalex:W2791544114"
+    ],
+    [
+      "openalex:W3015197879",
+      "contains_concept",
+      "concept:psychological and social pandemic effects"
+    ],
+    [
+      "concept:psychological and social pandemic effects",
+      "concept_in",
+      "openalex:W3015197879"
+    ],
+    [
+      "openalex:W3015197879",
+      "contains_concept",
+      "concept:neuroscientific effects of pandemic"
+    ],
+    [
+      "concept:neuroscientific effects of pandemic",
+      "concept_in",
+      "openalex:W3015197879"
+    ],
+    [
+      "openalex:W3015197879",
+      "contains_concept",
+      "concept:mental health data collection"
+    ],
+    [
+      "concept:mental health data collection",
+      "concept_in",
+      "openalex:W3015197879"
+    ],
+    [
+      "openalex:W3015197879",
+      "contains_concept",
+      "concept:vulnerable group mental health mitigation"
+    ],
+    [
+      "concept:vulnerable group mental health mitigation",
+      "concept_in",
+      "openalex:W3015197879"
+    ],
+    [
+      "openalex:W3015197879",
+      "contains_concept",
+      "concept:media impact on mental health"
+    ],
+    [
+      "concept:media impact on mental health",
+      "concept_in",
+      "openalex:W3015197879"
+    ],
+    [
+      "openalex:W3015197879",
+      "contains_concept",
+      "concept:mechanistically driven interventions"
+    ],
+    [
+      "concept:mechanistically driven interventions",
+      "concept_in",
+      "openalex:W3015197879"
+    ],
+    [
+      "openalex:W3015197879",
+      "contains_concept",
+      "concept:international collaboration"
+    ],
+    [
+      "concept:international collaboration",
+      "concept_in",
+      "openalex:W3015197879"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
       "cites",
-      "openalex:W3035317050"
+      "openalex:W2979963738"
     ],
     [
-      "openalex:W3035317050",
+      "openalex:W2979963738",
       "cited_by",
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce"
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
     ],
     [
-      "openalex:W4415198690",
-      "contains_concept",
-      "concept:rhetorical xai"
-    ],
-    [
-      "concept:rhetorical xai",
-      "concept_in",
-      "openalex:W4415198690"
-    ],
-    [
-      "openalex:W4415198690",
-      "contains_concept",
-      "concept:logos ethos pathos"
-    ],
-    [
-      "concept:logos ethos pathos",
-      "concept_in",
-      "openalex:W4415198690"
-    ],
-    [
-      "openalex:W4415198690",
-      "contains_concept",
-      "concept:explanatory goals"
-    ],
-    [
-      "concept:explanatory goals",
-      "concept_in",
-      "openalex:W4415198690"
-    ],
-    [
-      "openalex:W4415198690",
-      "contains_concept",
-      "concept:experiential affective effects"
-    ],
-    [
-      "concept:experiential affective effects",
-      "concept_in",
-      "openalex:W4415198690"
-    ],
-    [
-      "openalex:W4415198690",
-      "contains_concept",
-      "concept:contextual credibility"
-    ],
-    [
-      "concept:contextual credibility",
-      "concept_in",
-      "openalex:W4415198690"
-    ],
-    [
-      "openalex:W4415198690",
-      "contains_concept",
-      "concept:technical logic alignment"
-    ],
-    [
-      "concept:technical logic alignment",
-      "concept_in",
-      "openalex:W4415198690"
-    ],
-    [
-      "openalex:W4415198690",
-      "contains_concept",
-      "concept:narrative review"
-    ],
-    [
-      "concept:narrative review",
-      "concept_in",
-      "openalex:W4415198690"
-    ],
-    [
-      "openalex:W3035317050",
-      "contains_concept",
-      "concept:automated fact checking"
-    ],
-    [
-      "concept:automated fact checking",
-      "concept_in",
-      "openalex:W3035317050"
-    ],
-    [
-      "openalex:W3035317050",
-      "contains_concept",
-      "concept:veracity prediction"
-    ],
-    [
-      "concept:veracity prediction",
-      "concept_in",
-      "openalex:W3035317050"
-    ],
-    [
-      "openalex:W3035317050",
-      "contains_concept",
-      "concept:justification generation"
-    ],
-    [
-      "concept:justification generation",
-      "concept_in",
-      "openalex:W3035317050"
-    ],
-    [
-      "openalex:W3035317050",
-      "contains_concept",
-      "concept:multi-task learning"
-    ],
-    [
-      "concept:multi-task learning",
-      "concept_in",
-      "openalex:W3035317050"
-    ],
-    [
-      "openalex:W3035317050",
-      "contains_concept",
-      "concept:explanation quality"
-    ],
-    [
-      "concept:explanation quality",
-      "concept_in",
-      "openalex:W3035317050"
-    ],
-    [
-      "openalex:W3123497755",
-      "contains_concept",
-      "concept:granular stakeholder framework"
-    ],
-    [
-      "concept:granular stakeholder framework",
-      "concept_in",
-      "openalex:W3123497755"
-    ],
-    [
-      "openalex:W3123497755",
-      "contains_concept",
-      "concept:knowledge typology (formal, instrumental, personal)"
-    ],
-    [
-      "concept:knowledge typology (formal, instrumental, personal)",
-      "concept_in",
-      "openalex:W3123497755"
-    ],
-    [
-      "openalex:W3123497755",
-      "contains_concept",
-      "concept:contextual knowledge domains (ml, data, milieu)"
-    ],
-    [
-      "concept:contextual knowledge domains (ml, data, milieu)",
-      "concept_in",
-      "openalex:W3123497755"
-    ],
-    [
-      "openalex:W3123497755",
-      "contains_concept",
-      "concept:hierarchical stakeholder needs"
-    ],
-    [
-      "concept:hierarchical stakeholder needs",
-      "concept_in",
-      "openalex:W3123497755"
-    ],
-    [
-      "openalex:W3123497755",
-      "contains_concept",
-      "concept:descriptive-evaluative-generative powers"
-    ],
-    [
-      "concept:descriptive-evaluative-generative powers",
-      "concept_in",
-      "openalex:W3123497755"
-    ],
-    [
-      "openalex:W3123497755",
-      "contains_concept",
-      "concept:interpretability literature gaps"
-    ],
-    [
-      "concept:interpretability literature gaps",
-      "concept_in",
-      "openalex:W3123497755"
-    ],
-    [
-      "openalex:W3123497755",
-      "contains_concept",
-      "concept:reflexive research approach"
-    ],
-    [
-      "concept:reflexive research approach",
-      "concept_in",
-      "openalex:W3123497755"
-    ],
-    [
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
       "cites",
-      "openalex:W2166667242"
+      "openalex:W4327810158"
     ],
     [
-      "openalex:W2166667242",
+      "openalex:W4327810158",
       "cited_by",
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce"
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
     ],
     [
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce",
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:mfour vibe framework (mvf)"
+    ],
+    [
+      "concept:mfour vibe framework (mvf)",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:five-layer topology"
+    ],
+    [
+      "concept:five-layer topology",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:kernel identity"
+    ],
+    [
+      "concept:kernel identity",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:synaptic routing"
+    ],
+    [
+      "concept:synaptic routing",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:interface contracts"
+    ],
+    [
+      "concept:interface contracts",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:context anchoring"
+    ],
+    [
+      "concept:context anchoring",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:mirror test"
+    ],
+    [
+      "concept:mirror test",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:vibe integrity score (vis)"
+    ],
+    [
+      "concept:vibe integrity score (vis)",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "openalex:W4327810158",
+      "contains_concept",
+      "concept:glass box ai systems"
+    ],
+    [
+      "concept:glass box ai systems",
+      "concept_in",
+      "openalex:W4327810158"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W3046539507"
+    ],
+    [
+      "openalex:W3046539507",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W4291021016"
+    ],
+    [
+      "openalex:W4291021016",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "has_concept",
+      "concept:social identity and motivation in disinformation networks"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W4319983294"
+    ],
+    [
+      "openalex:W4319983294",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W3202334857"
+    ],
+    [
+      "openalex:W3202334857",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "openalex:W2988120509",
+      "contains_concept",
+      "concept:strategic information operations"
+    ],
+    [
+      "concept:strategic information operations",
+      "concept_in",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "contains_concept",
+      "concept:cscw research insights"
+    ],
+    [
+      "concept:cscw research insights",
+      "concept_in",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "contains_concept",
+      "concept:sociotechnical analysis"
+    ],
+    [
+      "concept:sociotechnical analysis",
+      "concept_in",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "contains_concept",
+      "concept:orchestrated vs. organic online behaviors"
+    ],
+    [
+      "concept:orchestrated vs. organic online behaviors",
+      "concept_in",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "contains_concept",
+      "concept:online crowd collaboration"
+    ],
+    [
+      "concept:online crowd collaboration",
+      "concept_in",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "contains_concept",
+      "concept:information operations framework"
+    ],
+    [
+      "concept:information operations framework",
+      "concept_in",
+      "openalex:W2988120509"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
       "cites",
       "openalex:W2760944227"
     ],
     [
       "openalex:W2760944227",
       "cited_by",
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce"
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
     ],
     [
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
       "cites",
       "openalex:W4206236567"
     ],
     [
       "openalex:W4206236567",
       "cited_by",
-      "00658a8f-de1e-4546-a50a-1a3b1ae124ce"
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
     ],
     [
-      "openalex:W7133344795",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "openalex:W2760944227",
       "contains_concept",
-      "concept:persuasive ai explanations"
+      "concept:post-truth society"
     ],
     [
-      "concept:persuasive ai explanations",
+      "concept:post-truth society",
       "concept_in",
-      "openalex:W7133344795"
+      "openalex:W2760944227"
     ],
     [
-      "openalex:W7133344795",
+      "openalex:W2760944227",
       "contains_concept",
-      "concept:cialdini's persuasion theory"
+      "concept:misinformation impact"
     ],
     [
-      "concept:cialdini's persuasion theory",
+      "concept:misinformation impact",
       "concept_in",
-      "openalex:W7133344795"
+      "openalex:W2760944227"
     ],
     [
-      "openalex:W7133344795",
+      "openalex:W2760944227",
+      "contains_concept",
+      "concept:correction effectiveness"
+    ],
+    [
+      "concept:correction effectiveness",
+      "concept_in",
+      "openalex:W2760944227"
+    ],
+    [
+      "openalex:W2760944227",
+      "contains_concept",
+      "concept:technocognition approach"
+    ],
+    [
+      "concept:technocognition approach",
+      "concept_in",
+      "openalex:W2760944227"
+    ],
+    [
+      "openalex:W2760944227",
+      "contains_concept",
+      "concept:societal mega-trends"
+    ],
+    [
+      "concept:societal mega-trends",
+      "concept_in",
+      "openalex:W2760944227"
+    ],
+    [
+      "openalex:W2760944227",
+      "contains_concept",
+      "concept:trust in science decline"
+    ],
+    [
+      "concept:trust in science decline",
+      "concept_in",
+      "openalex:W2760944227"
+    ],
+    [
+      "openalex:W2760944227",
+      "contains_concept",
+      "concept:media fragmentation"
+    ],
+    [
+      "concept:media fragmentation",
+      "concept_in",
+      "openalex:W2760944227"
+    ],
+    [
+      "openalex:W4327946446",
+      "contains_concept",
+      "concept:artificial intelligence (ai)"
+    ],
+    [
+      "concept:artificial intelligence (ai)",
+      "concept_in",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
       "contains_concept",
       "concept:large language models (llms)"
     ],
     [
       "concept:large language models (llms)",
       "concept_in",
-      "openalex:W7133344795"
+      "openalex:W4327946446"
     ],
     [
-      "openalex:W7133344795",
+      "openalex:W4327946446",
       "contains_concept",
-      "concept:healthcare vs. finance domains"
+      "concept:healthcare education"
     ],
     [
-      "concept:healthcare vs. finance domains",
+      "concept:healthcare education",
       "concept_in",
-      "openalex:W7133344795"
+      "openalex:W4327946446"
     ],
     [
-      "openalex:W7133344795",
+      "openalex:W4327946446",
       "contains_concept",
-      "concept:compliance behavior"
+      "concept:healthcare research"
     ],
     [
-      "concept:compliance behavior",
+      "concept:healthcare research",
       "concept_in",
-      "openalex:W7133344795"
+      "openalex:W4327946446"
     ],
     [
-      "openalex:W7133344795",
+      "openalex:W4327946446",
       "contains_concept",
-      "concept:factual vs. persuasive strength"
+      "concept:ethical concerns"
     ],
     [
-      "concept:factual vs. persuasive strength",
+      "concept:ethical concerns",
       "concept_in",
-      "openalex:W7133344795"
+      "openalex:W4327946446"
     ],
     [
-      "openalex:W7133344795",
+      "openalex:W4327946446",
       "contains_concept",
-      "concept:trust and transparency"
+      "concept:data analysis"
     ],
     [
-      "concept:trust and transparency",
+      "concept:data analysis",
       "concept_in",
-      "openalex:W7133344795"
+      "openalex:W4327946446"
     ],
     [
-      "openalex:W2166667242",
+      "openalex:W4327946446",
       "contains_concept",
-      "concept:short-term memory capacity limit"
+      "concept:personalized medicine"
     ],
     [
-      "concept:short-term memory capacity limit",
+      "concept:personalized medicine",
       "concept_in",
-      "openalex:W2166667242"
+      "openalex:W4327946446"
     ],
     [
-      "openalex:W2166667242",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "spawned_from",
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac"
+    ],
+    [
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac",
+      "cites",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "cited_by",
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac"
+    ],
+    [
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac",
+      "cites",
+      "openalex:W3202334857"
+    ],
+    [
+      "openalex:W3202334857",
+      "cited_by",
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac"
+    ],
+    [
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac",
+      "cites",
+      "openalex:W4206236567"
+    ],
+    [
+      "openalex:W4206236567",
+      "cited_by",
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac"
+    ],
+    [
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac",
+      "cites",
+      "openalex:W2791544114"
+    ],
+    [
+      "openalex:W2791544114",
+      "cited_by",
+      "0fcad9b7-c72f-4054-bc1b-fbae370b69ac"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W2797202416"
+    ],
+    [
+      "openalex:W2797202416",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W4308433048"
+    ],
+    [
+      "openalex:W4308433048",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W4283170666"
+    ],
+    [
+      "openalex:W4283170666",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W4389636360"
+    ],
+    [
+      "openalex:W4389636360",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "openalex:W4283170666",
       "contains_concept",
-      "concept:chunking in stm tasks"
+      "concept:risk taxonomy"
     ],
     [
-      "concept:chunking in stm tasks",
+      "concept:risk taxonomy",
       "concept_in",
-      "openalex:W2166667242"
+      "openalex:W4283170666"
     ],
     [
-      "openalex:W2166667242",
+      "openalex:W4283170666",
       "contains_concept",
-      "concept:three to five chunks (precise limit)"
+      "concept:ethical and social risks"
     ],
     [
-      "concept:three to five chunks (precise limit)",
+      "concept:ethical and social risks",
       "concept_in",
-      "openalex:W2166667242"
+      "openalex:W4283170666"
     ],
     [
-      "openalex:W2166667242",
+      "openalex:W4283170666",
       "contains_concept",
-      "concept:information overload limiting chunks"
+      "concept:discrimination, hate speech, exclusion"
     ],
     [
-      "concept:information overload limiting chunks",
+      "concept:discrimination, hate speech, exclusion",
       "concept_in",
-      "openalex:W2166667242"
+      "openalex:W4283170666"
     ],
     [
-      "openalex:W2166667242",
+      "openalex:W4283170666",
       "contains_concept",
-      "concept:pure vs. compound stm limits"
+      "concept:information hazards"
     ],
     [
-      "concept:pure vs. compound stm limits",
+      "concept:information hazards",
       "concept_in",
-      "openalex:W2166667242"
+      "openalex:W4283170666"
     ],
     [
-      "openalex:W2166667242",
+      "openalex:W4283170666",
       "contains_concept",
-      "concept:focus of attention capacity limit"
+      "concept:misinformation harms"
     ],
     [
-      "concept:focus of attention capacity limit",
+      "concept:misinformation harms",
       "concept_in",
-      "openalex:W2166667242"
+      "openalex:W4283170666"
+    ],
+    [
+      "openalex:W4283170666",
+      "contains_concept",
+      "concept:malicious uses"
+    ],
+    [
+      "concept:malicious uses",
+      "concept_in",
+      "openalex:W4283170666"
+    ],
+    [
+      "openalex:W4283170666",
+      "contains_concept",
+      "concept:environmental and socioeconomic impacts"
+    ],
+    [
+      "concept:environmental and socioeconomic impacts",
+      "concept_in",
+      "openalex:W4283170666"
+    ],
+    [
+      "openalex:W4389636360",
+      "contains_concept",
+      "concept:large language models"
+    ],
+    [
+      "concept:large language models",
+      "concept_in",
+      "openalex:W4389636360"
+    ],
+    [
+      "openalex:W4389636360",
+      "contains_concept",
+      "concept:zero-shot performance"
+    ],
+    [
+      "concept:zero-shot performance",
+      "concept_in",
+      "openalex:W4389636360"
+    ],
+    [
+      "openalex:W4389636360",
+      "contains_concept",
+      "concept:computational social science"
+    ],
+    [
+      "concept:computational social science",
+      "concept_in",
+      "openalex:W4389636360"
+    ],
+    [
+      "openalex:W4389636360",
+      "contains_concept",
+      "concept:taxonomic labeling tasks"
+    ],
+    [
+      "concept:taxonomic labeling tasks",
+      "concept_in",
+      "openalex:W4389636360"
+    ],
+    [
+      "openalex:W4389636360",
+      "contains_concept",
+      "concept:free-form coding tasks"
+    ],
+    [
+      "concept:free-form coding tasks",
+      "concept_in",
+      "openalex:W4389636360"
+    ],
+    [
+      "openalex:W4389636360",
+      "contains_concept",
+      "concept:human annotation teams"
+    ],
+    [
+      "concept:human annotation teams",
+      "concept_in",
+      "openalex:W4389636360"
+    ],
+    [
+      "openalex:W4389636360",
+      "contains_concept",
+      "concept:creative generation tasks"
+    ],
+    [
+      "concept:creative generation tasks",
+      "concept_in",
+      "openalex:W4389636360"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W3033678240"
+    ],
+    [
+      "openalex:W3033678240",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W3027149665"
+    ],
+    [
+      "openalex:W3027149665",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W2970187690"
+    ],
+    [
+      "openalex:W2970187690",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W3047686491"
+    ],
+    [
+      "openalex:W3047686491",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "cites",
+      "openalex:W3130700834"
+    ],
+    [
+      "openalex:W3130700834",
+      "cited_by",
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c"
+    ],
+    [
+      "openalex:W3027149665",
+      "contains_concept",
+      "concept:whatsapp misinformation"
+    ],
+    [
+      "concept:whatsapp misinformation",
+      "concept_in",
+      "openalex:W3027149665"
+    ],
+    [
+      "openalex:W3027149665",
+      "contains_concept",
+      "concept:disinformation and fake news"
+    ],
+    [
+      "concept:disinformation and fake news",
+      "concept_in",
+      "openalex:W3027149665"
+    ],
+    [
+      "openalex:W3027149665",
+      "contains_concept",
+      "concept:lynchings and vigilante violence"
+    ],
+    [
+      "concept:lynchings and vigilante violence",
+      "concept_in",
+      "openalex:W3027149665"
+    ],
+    [
+      "openalex:W3027149665",
+      "contains_concept",
+      "concept:socio-political context"
+    ],
+    [
+      "concept:socio-political context",
+      "concept_in",
+      "openalex:W3027149665"
+    ],
+    [
+      "openalex:W3027149665",
+      "contains_concept",
+      "concept:technological affordances"
+    ],
+    [
+      "concept:technological affordances",
+      "concept_in",
+      "openalex:W3027149665"
+    ],
+    [
+      "openalex:W3027149665",
+      "contains_concept",
+      "concept:media literacy"
+    ],
+    [
+      "concept:media literacy",
+      "concept_in",
+      "openalex:W3027149665"
+    ],
+    [
+      "openalex:W3027149665",
+      "contains_concept",
+      "concept:cross-national policy implications"
+    ],
+    [
+      "concept:cross-national policy implications",
+      "concept_in",
+      "openalex:W3027149665"
+    ],
+    [
+      "openalex:W3033678240",
+      "contains_concept",
+      "concept:moral contagion"
+    ],
+    [
+      "concept:moral contagion",
+      "concept_in",
+      "openalex:W3033678240"
+    ],
+    [
+      "openalex:W3033678240",
+      "contains_concept",
+      "concept:moral emotion expressions"
+    ],
+    [
+      "concept:moral emotion expressions",
+      "concept_in",
+      "openalex:W3033678240"
+    ],
+    [
+      "openalex:W3033678240",
+      "contains_concept",
+      "concept:group identity-based motivations"
+    ],
+    [
+      "concept:group identity-based motivations",
+      "concept_in",
+      "openalex:W3033678240"
+    ],
+    [
+      "openalex:W3033678240",
+      "contains_concept",
+      "concept:attention capture"
+    ],
+    [
+      "concept:attention capture",
+      "concept_in",
+      "openalex:W3033678240"
+    ],
+    [
+      "openalex:W3033678240",
+      "contains_concept",
+      "concept:social media platform design"
+    ],
+    [
+      "concept:social media platform design",
+      "concept_in",
+      "openalex:W3033678240"
+    ],
+    [
+      "openalex:W3033678240",
+      "contains_concept",
+      "concept:political polarization"
+    ],
+    [
+      "concept:political polarization",
+      "concept_in",
+      "openalex:W3033678240"
+    ],
+    [
+      "openalex:W3033678240",
+      "contains_concept",
+      "concept:propaganda and disinformation"
+    ],
+    [
+      "concept:propaganda and disinformation",
+      "concept_in",
+      "openalex:W3033678240"
+    ],
+    [
+      "openalex:W3047686491",
+      "contains_concept",
+      "concept:cultural fluency in messaging"
+    ],
+    [
+      "concept:cultural fluency in messaging",
+      "concept_in",
+      "openalex:W3047686491"
+    ],
+    [
+      "openalex:W3047686491",
+      "contains_concept",
+      "concept:identity-based processing"
+    ],
+    [
+      "concept:identity-based processing",
+      "concept_in",
+      "openalex:W3047686491"
+    ],
+    [
+      "openalex:W3047686491",
+      "contains_concept",
+      "concept:social category alignment"
+    ],
+    [
+      "concept:social category alignment",
+      "concept_in",
+      "openalex:W3047686491"
+    ],
+    [
+      "openalex:W3047686491",
+      "contains_concept",
+      "concept:disinformation efficiency"
+    ],
+    [
+      "concept:disinformation efficiency",
+      "concept_in",
+      "openalex:W3047686491"
+    ],
+    [
+      "openalex:W3047686491",
+      "contains_concept",
+      "concept:identity-shaping fact evaluation"
+    ],
+    [
+      "concept:identity-shaping fact evaluation",
+      "concept_in",
+      "openalex:W3047686491"
+    ],
+    [
+      "openalex:W3047686491",
+      "contains_concept",
+      "concept:cultural-identity framing"
+    ],
+    [
+      "concept:cultural-identity framing",
+      "concept_in",
+      "openalex:W3047686491"
+    ],
+    [
+      "openalex:W2970187690",
+      "contains_concept",
+      "concept:disinformation vs fake news"
+    ],
+    [
+      "concept:disinformation vs fake news",
+      "concept_in",
+      "openalex:W2970187690"
+    ],
+    [
+      "openalex:W2970187690",
+      "contains_concept",
+      "concept:disinformation dimensions"
+    ],
+    [
+      "concept:disinformation dimensions",
+      "concept_in",
+      "openalex:W2970187690"
+    ],
+    [
+      "openalex:W2970187690",
+      "contains_concept",
+      "concept:political discourse appropriation"
+    ],
+    [
+      "concept:political discourse appropriation",
+      "concept_in",
+      "openalex:W2970187690"
+    ],
+    [
+      "openalex:W2970187690",
+      "contains_concept",
+      "concept:oxymoron critique"
+    ],
+    [
+      "concept:oxymoron critique",
+      "concept_in",
+      "openalex:W2970187690"
+    ],
+    [
+      "openalex:W2970187690",
+      "contains_concept",
+      "concept:economic and ideological motives"
+    ],
+    [
+      "concept:economic and ideological motives",
+      "concept_in",
+      "openalex:W2970187690"
+    ],
+    [
+      "openalex:W2970187690",
+      "contains_concept",
+      "concept:fact-checking journalism"
+    ],
+    [
+      "concept:fact-checking journalism",
+      "concept_in",
+      "openalex:W2970187690"
+    ],
+    [
+      "openalex:W2970187690",
+      "contains_concept",
+      "concept:public debate quality"
+    ],
+    [
+      "concept:public debate quality",
+      "concept_in",
+      "openalex:W2970187690"
+    ],
+    [
+      "openalex:W3130700834",
+      "contains_concept",
+      "concept:misinformation prevention"
+    ],
+    [
+      "concept:misinformation prevention",
+      "concept_in",
+      "openalex:W3130700834"
+    ],
+    [
+      "openalex:W3130700834",
+      "contains_concept",
+      "concept:psychological inoculation theory"
+    ],
+    [
+      "concept:psychological inoculation theory",
+      "concept_in",
+      "openalex:W3130700834"
+    ],
+    [
+      "openalex:W3130700834",
+      "contains_concept",
+      "concept:proactive countermeasures"
+    ],
+    [
+      "concept:proactive countermeasures",
+      "concept_in",
+      "openalex:W3130700834"
+    ],
+    [
+      "openalex:W3130700834",
+      "contains_concept",
+      "concept:general warnings"
+    ],
+    [
+      "concept:general warnings",
+      "concept_in",
+      "openalex:W3130700834"
+    ],
+    [
+      "openalex:W3130700834",
+      "contains_concept",
+      "concept:rhetorical techniques"
+    ],
+    [
+      "concept:rhetorical techniques",
+      "concept_in",
+      "openalex:W3130700834"
+    ],
+    [
+      "openalex:W3130700834",
+      "contains_concept",
+      "concept:resilience building"
+    ],
+    [
+      "concept:resilience building",
+      "concept_in",
+      "openalex:W3130700834"
+    ],
+    [
+      "openalex:W3130700834",
+      "contains_concept",
+      "concept:fake news mitigation"
+    ],
+    [
+      "concept:fake news mitigation",
+      "concept_in",
+      "openalex:W3130700834"
+    ],
+    [
+      "dd9ce68e-67ac-442e-b615-5bfaad8b389c",
+      "has_concept",
+      "concept:the interplay of identity-driven persuasion and motivational forces in online moral contagion amplifies disinformation s"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W3015197879"
+    ],
+    [
+      "openalex:W3015197879",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W4360620450"
+    ],
+    [
+      "openalex:W4360620450",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W2979963738"
+    ],
+    [
+      "openalex:W2979963738",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W2791544114"
+    ],
+    [
+      "openalex:W2791544114",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W4327946446"
+    ],
+    [
+      "openalex:W4327946446",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "has_concept",
+      "concept:group polarization dynamics"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W3016902371"
+    ],
+    [
+      "openalex:W3016902371",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W2918662385"
+    ],
+    [
+      "openalex:W2918662385",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W3011345566"
+    ],
+    [
+      "openalex:W3011345566",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W4211017739"
+    ],
+    [
+      "openalex:W4211017739",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W3047335959"
+    ],
+    [
+      "openalex:W3047335959",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "cites",
+      "openalex:W4403733476"
+    ],
+    [
+      "openalex:W4403733476",
+      "cited_by",
+      "4966a367-1cda-43aa-8f0b-02620239a3c5"
+    ],
+    [
+      "openalex:W3047335959",
+      "contains_concept",
+      "concept:deep learning in water resources"
+    ],
+    [
+      "concept:deep learning in water resources",
+      "concept_in",
+      "openalex:W3047335959"
+    ],
+    [
+      "openalex:W3047335959",
+      "contains_concept",
+      "concept:water-related data analytics"
+    ],
+    [
+      "concept:water-related data analytics",
+      "concept_in",
+      "openalex:W3047335959"
+    ],
+    [
+      "openalex:W3047335959",
+      "contains_concept",
+      "concept:water monitoring and management"
+    ],
+    [
+      "concept:water monitoring and management",
+      "concept_in",
+      "openalex:W3047335959"
+    ],
+    [
+      "openalex:W3047335959",
+      "contains_concept",
+      "concept:systematic literature review"
+    ],
+    [
+      "concept:systematic literature review",
+      "concept_in",
+      "openalex:W3047335959"
+    ],
+    [
+      "openalex:W3047335959",
+      "contains_concept",
+      "concept:ai ethics in water governance"
+    ],
+    [
+      "concept:ai ethics in water governance",
+      "concept_in",
+      "openalex:W3047335959"
+    ],
+    [
+      "openalex:W3047335959",
+      "contains_concept",
+      "concept:deep learning applications in hydrology"
+    ],
+    [
+      "concept:deep learning applications in hydrology",
+      "concept_in",
+      "openalex:W3047335959"
+    ],
+    [
+      "openalex:W3047335959",
+      "contains_concept",
+      "concept:future directions for ai in water resources"
+    ],
+    [
+      "concept:future directions for ai in water resources",
+      "concept_in",
+      "openalex:W3047335959"
+    ],
+    [
+      "4966a367-1cda-43aa-8f0b-02620239a3c5",
+      "spawned_from",
+      "21b8735d-c6bd-4d04-981b-54c060fcb94a"
+    ],
+    [
+      "21b8735d-c6bd-4d04-981b-54c060fcb94a",
+      "cites",
+      "openalex:W2918662385"
+    ],
+    [
+      "openalex:W2918662385",
+      "cited_by",
+      "21b8735d-c6bd-4d04-981b-54c060fcb94a"
+    ],
+    [
+      "21b8735d-c6bd-4d04-981b-54c060fcb94a",
+      "cites",
+      "openalex:W2988120509"
+    ],
+    [
+      "openalex:W2988120509",
+      "cited_by",
+      "21b8735d-c6bd-4d04-981b-54c060fcb94a"
+    ],
+    [
+      "21b8735d-c6bd-4d04-981b-54c060fcb94a",
+      "cites",
+      "openalex:W4211017739"
+    ],
+    [
+      "openalex:W4211017739",
+      "cited_by",
+      "21b8735d-c6bd-4d04-981b-54c060fcb94a"
     ]
   ]
 }

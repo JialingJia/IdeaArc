@@ -346,16 +346,33 @@ export function GlobalModals() {
                 tabId: newTabId
             });
 
-            if (paperIds && paperIds.length > 0 && activeModal.nodeId) {
+            // 1. Link parent idea to the new tab in the backend Knowledge Graph
+            if (activeModal.nodeId) {
                 fetch(`${API}/api/graph/link-batch`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         sourceId: activeModal.nodeId,
+                        sourceContent: { title: itemTitle, description: itemDesc },
+                        targetIds: [newTabId],
+                        edgeType: "spawned_from"
+                    })
+                }).catch(console.error);
+            }
+
+            // 2. Link citations to the NEW tab node (NOT the parent)
+            if (paperIds && paperIds.length > 0) {
+                fetch(`${API}/api/graph/link-batch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sourceId: newTabId,
                         targetIds: paperIds,
                         edgeType: 'cites',
-                        sourceContent: { title: extraData?.title, description: html }
+                        sourceContent: { title: tabTitle, description: html }
                     })
+                }).then(r => r.json()).then(d => {
+                    if (d.graphDelta) setGraphDelta(d.graphDelta);
                 }).catch(console.error);
             }
         } else {

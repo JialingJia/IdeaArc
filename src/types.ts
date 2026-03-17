@@ -61,6 +61,7 @@ export type EditorTab = {
     title: string;
     content: string;
     historyCursor: string | null;
+    colorIndex: number;
 }
 
 export type TrajectoryNode = {
@@ -73,19 +74,24 @@ export type TrajectoryNode = {
     diffData?: any;
     parentId: string | null;
     tabId: string;
+    version: string;
 }
 
 export interface EditorState {
     activeTabId: string | null;
     tabs: EditorTab[];
     trajectoryNodes: Record<string, TrajectoryNode>;
-    addTab: (tab: EditorTab) => void;
+    showOnlyCurrentTrajectory: boolean;
+    nextMajorVersion: number;
+    addTab: (tab: Omit<EditorTab, 'colorIndex'>) => void;
     closeTab: (id: string) => void;
     setActiveTab: (id: string) => void;
     updateTabContent: (id: string, content: string, title?: string) => void;
     setTabHistoryCursor: (tabId: string, cursorId: string | null) => void;
-    addTrajectoryEvent: (event: TrajectoryNode) => void;
+    addTrajectoryEvent: (event: Omit<TrajectoryNode, 'version'>) => void;
     restoreAsNewVersion: (tabId: string, trajectoryId: string) => void;
+    updateTrajectoryEventLabel: (id: string, label: string) => void;
     updateTrajectoryEventContent: (id: string, stateAfter: string) => void;
+    setShowOnlyCurrentTrajectory: (show: boolean) => void;
     resetSession: () => void;
 }

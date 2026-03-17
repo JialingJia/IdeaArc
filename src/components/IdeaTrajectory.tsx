@@ -1,17 +1,27 @@
 import { useMemo, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
-import { History, RotateCcw, Trash2 } from 'lucide-react';
+import { History, RotateCcw, Trash2, Filter, X, Edit2, Check, ChevronRight, ChevronLeft } from 'lucide-react';
+import { useUiStore } from '../store/useUiStore';
 
 export function IdeaTrajectory() {
     const trajectoryNodes = useEditorStore(state => state.trajectoryNodes);
     const tabs = useEditorStore(state => state.tabs);
     const activeTabId = useEditorStore(state => state.activeTabId);
     const restoreAsNewVersion = useEditorStore(state => state.restoreAsNewVersion);
+    const updateTrajectoryEventLabel = useEditorStore(state => state.updateTrajectoryEventLabel);
+    const showOnlyCurrentTrajectory = useEditorStore(state => state.showOnlyCurrentTrajectory);
+    const setShowOnlyCurrentTrajectory = useEditorStore(state => state.setShowOnlyCurrentTrajectory);
+    
+    const sidebarCollapsed = useUiStore(state => state.sidebarCollapsed);
+    const setSidebarCollapsed = useUiStore(state => state.setSidebarCollapsed);
+    
     const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
+    const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+    const [newLabel, setNewLabel] = useState("");
 
     const activeTab = tabs.find(t => t.id === activeTabId);
 
-    const { sortedNodes, activePathIds, tabMarkers } = useMemo(() => {
+    const { activePathIds, tabMarkers, displayNodes, tabColorMap } = useMemo(() => {
         const nodesList = Object.values(trajectoryNodes).sort((a, b) => b.timestamp - a.timestamp);
         
         const activePath = new Set<string>();
@@ -24,15 +34,26 @@ export function IdeaTrajectory() {
         }
 
         const markers = new Map<string, string[]>();
+        const colorMap = new Map<string, number>();
         tabs.forEach(tab => {
+            colorMap.set(tab.id, tab.colorIndex);
             if (tab.historyCursor) {
                 const current = markers.get(tab.historyCursor) || [];
                 markers.set(tab.historyCursor, [...current, tab.title || 'Untitled']);
             }
         });
 
-        return { sortedNodes: nodesList, activePathIds: activePath, tabMarkers: markers };
-    }, [trajectoryNodes, tabs, activeTab]);
+        const filteredNodes = showOnlyCurrentTrajectory 
+            ? nodesList.filter(node => node.tabId === activeTabId || activePath.has(node.id))
+            : nodesList;
+
+        return { 
+            activePathIds: activePath, 
+            tabMarkers: markers,
+            displayNodes: filteredNodes,
+            tabColorMap: colorMap
+        };
+    }, [trajectoryNodes, tabs, activeTab, showOnlyCurrentTrajectory, activeTabId]);
 
     const handleRestore = (nodeId: string) => {
         if (activeTabId) {
@@ -41,89 +62,160 @@ export function IdeaTrajectory() {
         }
     };
 
+    const handleSaveLabel = () => {
+        if (editingNodeId && newLabel.trim()) {
+            updateTrajectoryEventLabel(editingNodeId, newLabel.trim());
+            setEditingNodeId(null);
+            setNewLabel("");
+        }
+    };
+
     return (
-        <div className="idea-trajectory-sidebar">
-            <div className="trajectory-header">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <History size={18} />
-                    <h3>Idea Trajectory</h3>
-                </div>
-                <button 
-                    className="btn-icon-small" 
-                    title="Clear Session (New Project)" 
-                    style={{ color: '#ef4444' }}
-                    onClick={() => {
-                        if (confirm('Are you sure you want to clear all tabs and history? This cannot be undone.')) {
-                            useEditorStore.getState().resetSession();
-                        }
-                    }}
-                >
-                    <Trash2 size={16} />
-                </button>
-            </div>
-            
-            <div className="trajectory-content">
-                {sortedNodes.length === 0 ? (
-                    <div className="empty-trajectory">
-                        <p>No AI scaffolding operations applied yet.</p>
-                        <p>Highlight text or use the toolbar to generate ideas.</p>
+        <div className={`idea-trajectory-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+            <div className="sidebar-inner">
+                <div className="trajectory-header">
+                    {!sidebarCollapsed && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <History size={18} />
+                            <h3>Idea Trajectory</h3>
+                        </div>
+                    )}
+                    <div style={{ 
+                        display: 'flex', 
+                        gap: '4px', 
+                        marginLeft: sidebarCollapsed ? '0' : 'auto', 
+                        width: sidebarCollapsed ? '100%' : 'auto', 
+                        justifyContent: sidebarCollapsed ? 'center' : 'flex-end',
+                        padding: sidebarCollapsed ? '0 4px' : '0'
+                    }}>
+                        {!sidebarCollapsed && (
+                            <>
+                                <button 
+                                    className={`btn-icon-small ${showOnlyCurrentTrajectory ? 'active-filter' : ''}`}
+                                    title={showOnlyCurrentTrajectory ? "Show All Trajectories" : "Show Only Current Trajectory"}
+                                    onClick={() => setShowOnlyCurrentTrajectory(!showOnlyCurrentTrajectory)}
+                                >
+                                    <Filter size={14} />
+                                </button>
+                                <button 
+                                    className="btn-icon-small" 
+                                    title="Clear Session (New Project)" 
+                                    style={{ color: '#ef4444' }}
+                                    onClick={() => {
+                                        if (confirm('Are you sure you want to clear all tabs and history? This cannot be undone.')) {
+                                            useEditorStore.getState().resetSession();
+                                        }
+                                    }}
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                            </>
+                        )}
+                        <button 
+                            className="btn-icon-small collapse-btn"
+                            title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+                            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                        >
+                            {sidebarCollapsed ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+                        </button>
                     </div>
-                ) : (
-                    <div className="trajectory-timeline">
-                        {sortedNodes.map((node, index) => {
-                            const isNodeInActivePath = activePathIds.has(node.id);
-                            const markers = tabMarkers.get(node.id) || [];
-                            
-                            // To keep it simple and lightweight as requested:
-                            // We draw a connector if the NEXT node in the timeline is the parent
-                            // OR if the next node is part of the same "branch" (same tab trajectory)
-                            const nextNode = sortedNodes[index + 1];
-                            const hasConnector = nextNode && (
-                                node.parentId === nextNode.id || 
-                                (node.tabId === nextNode.tabId && activePathIds.has(node.id) && activePathIds.has(nextNode.id))
-                            );
+                </div>
+                
+                {!sidebarCollapsed && (
+                    <div className="trajectory-content">
+                        {displayNodes.length === 0 ? (
+                            <div className="empty-trajectory">
+                                <p>{showOnlyCurrentTrajectory ? "No operations in this trajectory." : "No AI scaffolding operations applied yet."}</p>
+                                <p>Highlight text or use the toolbar to generate ideas.</p>
+                            </div>
+                        ) : (
+                            <div className="trajectory-timeline">
+                                {displayNodes.map((node, index) => {
+                                    const isNodeInActivePath = activePathIds.has(node.id);
+                                    const markers = tabMarkers.get(node.id) || [];
+                                    
+                                    const nextNode = displayNodes[index + 1];
+                                    const hasConnector = nextNode && (
+                                        node.parentId === nextNode.id || 
+                                        (node.tabId === nextNode.tabId && activePathIds.has(node.id) && activePathIds.has(nextNode.id))
+                                    );
 
-                            const isBranched = nextNode && node.parentId === nextNode.id && node.tabId !== nextNode.tabId;
+                                    const isBranched = nextNode && node.parentId === nextNode.id && node.tabId !== nextNode.tabId;
 
-                            return (
-                                <div key={node.id} className="trajectory-node-row">
-                                    <div className={`trajectory-item ${isNodeInActivePath ? 'active-path' : ''}`}>
-                                        <div className="dot-container">
-                                            <div className={`trajectory-dot ${previewNodeId === node.id ? 'previewing' : ''}`} onClick={() => setPreviewNodeId(node.id === previewNodeId ? null : node.id)} title="Click to Preview">
-                                                <div className="dot-inner" />
-                                            </div>
-                                            {hasConnector && (
-                                                <div className={`trajectory-connector ${isBranched ? 'branched' : ''} ${isNodeInActivePath && activePathIds.has(nextNode.id) ? 'active-connector' : ''}`} />
-                                            )}
-                                        </div>
-                                        
-                                        <div className="trajectory-details">
-                                            <div className="trajectory-meta">
-                                                <span className="scaffold-label">{node.scaffoldType}</span>
-                                                <span className="timestamp">{new Date(node.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                                                {node.id !== activeTab?.historyCursor && (
-                                                    <button className="revert-icon-btn" onClick={() => setPreviewNodeId(node.id)} title="Preview this state">
-                                                        <RotateCcw size={12} />
-                                                    </button>
-                                                )}
-                                            </div>
-                                            
-                                            {markers.length > 0 && (
-                                                <div className="tab-markers">
-                                                    {markers.map(title => (
-                                                        <span key={title} className="tab-badge" title={title}>{title}</span>
-                                                    ))}
+                                    return (
+                                        <div key={node.id} className="trajectory-node-row">
+                                            <div className={`trajectory-item ${isNodeInActivePath ? 'active-path' : ''}`}>
+                                                <div className="dot-container">
+                                                     <div className={`trajectory-dot trajectory-color-${tabColorMap.get(node.tabId) ?? 0} ${previewNodeId === node.id ? 'previewing' : ''}`} onClick={() => setPreviewNodeId(node.id === previewNodeId ? null : node.id)} title="Click to Preview">
+                                                        <div className="dot-inner" />
+                                                    </div>
+                                                    {hasConnector && (
+                                                         <div className={`trajectory-connector trajectory-color-${tabColorMap.get(node.tabId) ?? 0} ${isBranched ? 'branched' : ''} ${isNodeInActivePath && activePathIds.has(nextNode.id) ? 'active-connector' : ''}`} />
+                                                    )}
                                                 </div>
-                                            )}
+                                                
+                                                <div className="trajectory-details">
+                                                    <div className="trajectory-meta">
+                                                        <span className={`trajectory-version trajectory-color-${tabColorMap.get(node.tabId) ?? 0}`}>v{node.version ?? '—'}</span>
+                                                        {editingNodeId === node.id ? (
+                                                            <div className="label-edit-container">
+                                                                <input 
+                                                                    autoFocus
+                                                                    className="label-edit-input"
+                                                                    value={newLabel}
+                                                                    onChange={(e) => setNewLabel(e.target.value)}
+                                                                    onKeyDown={(e) => {
+                                                                        if (e.key === 'Enter') handleSaveLabel();
+                                                                        if (e.key === 'Escape') setEditingNodeId(null);
+                                                                    }}
+                                                                />
+                                                                <button className="btn-save-label" onClick={handleSaveLabel}><Check size={12} /></button>
+                                                                <button className="btn-cancel-label" onClick={() => setEditingNodeId(null)}><X size={12} /></button>
+                                                            </div>
+                                                        ) : (
+                                                            <span className={`scaffold-label trajectory-color-${tabColorMap.get(node.tabId) ?? 0}`}>{node.scaffoldType}</span>
+                                                        )}
+                                                        <span className="timestamp">{new Date(node.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                        {!editingNodeId && (
+                                                            <div className="trajectory-actions-inline">
+                                                                <button 
+                                                                    className="edit-label-btn" 
+                                                                    onClick={() => {
+                                                                        setEditingNodeId(node.id);
+                                                                        setNewLabel(node.scaffoldType);
+                                                                    }}
+                                                                    title="Edit label"
+                                                                >
+                                                                    <Edit2 size={10} />
+                                                                </button>
+                                                                {node.id !== activeTab?.historyCursor && (
+                                                                    <button className="revert-icon-btn" onClick={() => setPreviewNodeId(node.id)} title="Preview this state">
+                                                                        <RotateCcw size={12} />
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    
+                                                    {markers.length > 0 && (
+                                                        <div className="tab-markers">
+                                                            {markers.map(title => (
+                                                                <span key={title} className={`tab-badge trajectory-color-${tabColorMap.get(node.tabId) ?? 0}`} title={title}>{title}</span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
                                         </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
-            {previewNodeId && trajectoryNodes[previewNodeId] && (
+
+            {previewNodeId && trajectoryNodes[previewNodeId] && !sidebarCollapsed && (
                 <div className="trajectory-preview-panel">
                     <div className="preview-header">
                         <div className="preview-meta">
@@ -135,7 +227,7 @@ export function IdeaTrajectory() {
                                 <RotateCcw size={14} /> Restore as New Version
                             </button>
                             <button className="btn-icon-small" onClick={() => setPreviewNodeId(null)}>
-                                <XIcon size={18} />
+                                <X size={18} />
                             </button>
                         </div>
                     </div>
@@ -149,9 +241,4 @@ export function IdeaTrajectory() {
             )}
         </div>
     );
-}
-
-// Helper to use XIcon
-const XIcon = ({ size }: { size: number }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-);
+};
