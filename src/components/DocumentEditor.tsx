@@ -289,15 +289,15 @@ export function DocumentEditor() {
                         <Sigma size={16} />
                     </button>
                     <div className="toolbar-divider" />
-                    <button 
-                        onClick={() => editor.chain().focus().undo().run()} 
+                    <button
+                        onClick={() => editor.chain().focus().undo().run()}
                         disabled={!editor.can().undo()}
                         title="Undo"
                     >
                         <Undo size={16} />
                     </button>
-                    <button 
-                        onClick={() => editor.chain().focus().redo().run()} 
+                    <button
+                        onClick={() => editor.chain().focus().redo().run()}
                         disabled={!editor.can().redo()}
                         title="Redo"
                     >
@@ -309,7 +309,7 @@ export function DocumentEditor() {
 
                 {/* AI Text Formatting */}
                 <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
-                    <span className="toolbar-label"></span>
+                    <span className="toolbar-label">✨ AI Text</span>
                     <button disabled={!hasTextSelected} onClick={() => openModal('distill', activeTabId, localSelectedText)} title="Distill selected text"><Wand2 size={16} /> Distill</button>
                     <button disabled={!hasTextSelected} onClick={() => openModal('elevate', activeTabId, localSelectedText)} title="Elevate selected text"><ArrowUpCircle size={16} /> Elevate</button>
                     <button disabled={!hasTextSelected} onClick={() => openModal('revise', activeTabId, localSelectedText)} title="Revise selected text"><Edit3 size={16} /> Revise</button>
@@ -319,7 +319,7 @@ export function DocumentEditor() {
 
                 {/* AI Document Operations */}
                 <div className={`toolbar-group ai-group ${!hasDescription ? 'disabled' : ''}`}>
-                    <span className="toolbar-label"></span>
+                    <span className="toolbar-label">✨ AI Document</span>
                     <button disabled={!hasDescription} onClick={() => openModal('elaborate', activeTabId)} title="Elaborate Document"><PlusCircle size={16} /> Elaborate</button>
                     <button disabled={!hasDescription} onClick={() => openModal('reframe', activeTabId)} title="Reframe Document"><GitMerge size={16} /> Reframe</button>
                     <button disabled={!hasDescription} onClick={() => openModal('critique', activeTabId)} title="Critique Document"><CheckSquare size={16} /> Critique</button>

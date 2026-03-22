@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { History, RotateCcw, Trash2, Filter, X, Edit2, Check, ChevronRight, ChevronLeft } from 'lucide-react';
 import { useUiStore } from '../store/useUiStore';
+import HtmlDiff from 'htmldiff-js';
 
 export function IdeaTrajectory() {
     const trajectoryNodes = useEditorStore(state => state.trajectoryNodes);
@@ -233,8 +234,12 @@ export function IdeaTrajectory() {
                     </div>
                     <div className="preview-scroll-area">
                         <div 
-                            className="preview-content-rendered prose"
-                            dangerouslySetInnerHTML={{ __html: trajectoryNodes[previewNodeId].stateAfter }} 
+                            className="preview-content-rendered prose diff-view"
+                            dangerouslySetInnerHTML={{ 
+                                __html: activeTab?.content 
+                                    ? HtmlDiff.execute(activeTab.content, trajectoryNodes[previewNodeId].stateAfter)
+                                    : trajectoryNodes[previewNodeId].stateAfter 
+                            }} 
                         />
                     </div>
                 </div>
