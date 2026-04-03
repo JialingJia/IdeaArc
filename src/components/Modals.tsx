@@ -89,7 +89,7 @@ export function GlobalModals() {
     const selectedText = activeModal.selectedText;
 
     const handleClose = () => {
-        if (chatStarted && chatHistory.length > 2) {
+        if (chatStarted && chatHistory.length > 0) {
             if (!window.confirm('You have an ongoing dialogue. Close and lose this conversation?')) {
                 return;
             }
