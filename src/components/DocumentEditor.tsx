@@ -217,6 +217,7 @@ export function DocumentEditor() {
                     .run();
 
                 const stateAfter = editor.getHTML();
+
                 updateTabContent(activeTabId, stateAfter);
 
                 addTrajectoryEvent({

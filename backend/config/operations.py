@@ -111,6 +111,22 @@ OPERATION_CONFIG: dict[str, dict] = {
         "graph_reads": ["cites"],
         "graph_writes": ["spawned_from"],
     },
+    "reframe-structured-finalize": {
+        "pattern": "reflect-execute",
+        "persona": (
+            "You are an expert academic writer. Rewrite the provided idea into a structured "
+            "research proposal based on the user's selected reframing direction. "
+            "Return a strict JSON object with EXACTLY these five string keys: "
+            "'title', 'problem_statement', 'related_work', 'proposed_solution', 'evaluation_plan'. "
+            "You MUST use inline numeral citations (e.g., [1], [2]) in 'related_work' and "
+            "'proposed_solution'. Do NOT include markdown blocks surrounding the JSON."
+        ),
+        "output_spec": "node-object",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites"],
+        "graph_writes": ["spawned_from"],
+    },
     "elaborate": {
         "pattern": "curate-enrich",
         "persona": (
@@ -126,6 +142,25 @@ OPERATION_CONFIG: dict[str, dict] = {
         "graph_reads": ["cites", "contains_concept"],
         "graph_writes": ["cites", "contains_concept", "spawned_from"],
     },
+    "elaborate-structured": {
+        "pattern": "curate-enrich",
+        "persona": (
+            "You are an expert academic writer. Elaborate on the user's idea by "
+            "synthesizing it into a structured research proposal based on the "
+            "provided literature abstracts and user motivation. "
+            "Return a strict JSON object with EXACTLY these five string keys: "
+            "'title', 'problem_statement', 'related_work', 'proposed_solution', 'evaluation_plan'. "
+            "You MUST use inline numeral citations (e.g., [1], [2]) throughout the sections, "
+            "especially in 'related_work' and 'proposed_solution'. "
+            "Do NOT include markdown blocks surrounding the JSON."
+        ),
+        "output_spec": "node-object",
+        "output_count": 1,
+        "output_target": "node",
+        "graph_reads": ["cites", "contains_concept"],
+        "graph_writes": ["cites", "contains_concept", "spawned_from"],
+    },
+
     "critique": {
         "pattern": "reflect-execute",
         "persona": (
@@ -215,11 +250,55 @@ OPERATION_CONFIG: dict[str, dict] = {
         "graph_reads": ["cites", "has_concept"],
         "graph_writes": ["cites", "has_concept", "spawned_from"],
     },
+    "associate-seed": {
+        "pattern": "reflect-execute",
+        "persona": (
+            "You are an expert academic collaborator. Suggest 3 concise, diverse "
+            "research starting points, potential analogies, or cross-disciplinary "
+            "connections for the provided idea. Each suggestion should be a single "
+            "sentence that invites further exploration. Return ONLY a strict JSON "
+            "array of 3 strings. Do NOT include markdown fences."
+        ),
+        "output_spec": "string[]",
+        "output_count": 3,
+        "output_target": "none",
+        "graph_reads": ["has_concept"],
+        "graph_writes": [],
+    },
+    "think-outside-the-box-seed": {
+        "pattern": "reflect-execute",
+        "persona": (
+            "You are a bold intellectual challenger. Suggest 3 concise, provocative "
+            "research questions or radical reframings that challenge the core "
+            "assumptions of the provided idea. Each suggestion should be a single "
+            "sentence designed to force new thinking. Return ONLY a strict JSON "
+            "array of 3 strings. Do NOT include markdown fences."
+        ),
+        "output_spec": "string[]",
+        "output_count": 3,
+        "output_target": "none",
+        "graph_reads": ["has_concept"],
+        "graph_writes": [],
+    },
     "register-concept": {
         "pattern": "internal",
         "persona": "",
         "output_spec": "string",
         "output_count": 0,
+        "output_target": "none",
+        "graph_reads": [],
+        "graph_writes": ["has_concept"],
+    },
+    "distill-explain": {
+        "pattern": "internal",
+        "persona": (
+            "You are an expert academic editor. For each provided research concept, "
+            "write a single, concise sentence (max 20 words) explaining its core meaning. "
+            "Return ONLY a strict JSON object where keys are the concept names and "
+            "values are the explanation strings. Do NOT add markdown."
+        ),
+        "output_spec": "dict",
+        "output_count": 1,
         "output_target": "none",
         "graph_reads": [],
         "graph_writes": ["has_concept"],

@@ -54,7 +54,7 @@ def _enrich_with_papers(node_id: str, query: str, max_papers: int = 8):
         url = p.get("url", "")
         abstracts_parts.append(f"[{i}] Title: {title}\nAbstract: {abstract}")
         refs_parts.append(f"[{i}] {title}. {venue}. {url}" if url else f"[{i}] {title}. {venue}.")
-
+        
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts)
 
 
@@ -153,7 +153,6 @@ If no relevant papers can be found, return an empty list: [].
 
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts), paper_ids
 
-
 def dispatch_operation(operation, cfg, node_content, selected_text, user_input, context, session_id):
     """
     Main core router for IdeaTracker operations.
@@ -182,38 +181,50 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                 print(f"[OperationService] JSON parse failed for distill: {e}")
                 return {"output": {"General": ["Concept extraction failed. Please try again."]}, "refs": "", "paperIds": []}
             
-            # Pass 2: Ground each domain with UNIQUE citation indices
-            all_refs = []
-            all_paper_ids = []
-            final_map = {}
-            current_ref_idx = 1
-            
-            for domain_name, concepts in result_map.items():
-                abs_ctx, refs, p_ids = _gap_aware_enrich(
+            # Pass 2: Ground each domain with UNIQUE citation indices (run in parallel)
+            domains = list(result_map.items())
+            # Pre-assign start indices assuming up to 8 papers per domain
+            start_indices = [1 + i * 8 for i in range(len(domains))]
+
+            def _enrich_domain(args):
+                domain_name, concepts, start_idx = args
+                _, refs, p_ids = _gap_aware_enrich(
                     node_id,
                     idea_title=node_content.get('title', ''),
                     idea_description=node_content.get('description', ''),
                     task_context=f"Distilling into domain: {domain_name}. User focus: {user_reflection}. Source text: {selected_text}",
-                    start_index=current_ref_idx
+                    start_index=start_idx
                 )
-                
-                # Update map with concepts
-                # We no longer append [idx] to concepts to keep UI clean.
-                # The papers are still returned in paperIds and refs.
+                return domain_name, concepts, refs, p_ids
+
+            enrich_args = [(dn, c, si) for (dn, c), si in zip(domains, start_indices)]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(domains)) as executor:
+                domain_results = list(executor.map(_enrich_domain, enrich_args))
+
+            all_refs = []
+            all_paper_ids = []
+            final_map = {}
+            for domain_name, concepts, refs, p_ids in domain_results:
                 final_map[domain_name] = concepts
-                if refs: 
+                if refs:
                     all_refs.append(f"--- {domain_name} ---\n{refs}")
                 all_paper_ids.extend(p_ids)
-                current_ref_idx += len(p_ids)
-            
+
             return {"output": final_map, "refs": "\n".join(all_refs), "paperIds": list(set(all_paper_ids))}
 
         elif sub_op == "more_domains":
             existing_domains = user_input.get("existingDomains", [])
+            new_domains = user_input.get("newDomains", "")
+            
             prompt = (
                 f"Based on the text: {selected_text}\n"
                 f"And the existing distillation domains: {json.dumps(existing_domains)}\n"
-                "Suggest 2-3 NEW distinct research domains and 3 concepts for each. "
+            )
+            if new_domains:
+                prompt += f"The user has specifically requested to explore these domain(s): {new_domains}. You MUST include these requested domains as keys in your response.\n"
+            
+            prompt += (
+                "Suggest 2-3 total NEW distinct research domains (prioritizing the requested ones) and 3 concepts for each. "
                 "Output ONLY a strict JSON object with domain keys and concept array values."
             )
             result = _run_chain(cfg["persona"], prompt)
@@ -257,15 +268,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             except (json.JSONDecodeError, ValueError) as e:
                 print(f"[distill/more_concepts] JSON parse failed: {e}")
                 return {"output": {}, "refs": "", "paperIds": []}
-            
-            abs_ctx, refs, p_ids = _gap_aware_enrich(
-                node_id,
-                idea_title=node_content.get('title', ''),
-                idea_description=node_content.get('description', ''),
-                task_context=f"Finding more concepts for domain: {target_domain}. Source text: {selected_text}",
-                start_index=20 # Arbitrary high start for iterative
-            )
-            return {"output": {target_domain: concepts}, "refs": refs, "paperIds": p_ids}
+            return {"output": {target_domain: concepts}, "refs": "", "paperIds": []}
 
     # ELEVATE / REVISE
     elif operation in ("elevate", "revise"):
@@ -274,20 +277,39 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         node_id = user_input.get("nodeId", "")
 
         if operation == "elevate":
+            sub_op = user_input.get("subOperation", "initial")
+            existing = user_input.get("existingElevations", [])
+            
+            user_reflections = user_input.get('userReflections', '')
+            custom_direction = user_input.get('customDirection', '')
+            
+            task_ctx = f"Operation: {operation}. User reflections/goals: {json.dumps(user_reflections)}."
+            if custom_direction:
+                task_ctx += f" Custom direction provided by user: {custom_direction}."
+            task_ctx += f" Text to modify: {selected_text}"
+            
+            if sub_op == "more" and existing:
+                task_ctx += f" Avoid repeating these existing suggestions: {json.dumps(existing)}"
+
             abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
                 node_id,
                 idea_title=node_content.get('title', ''),
                 idea_description=node_content.get('description', ''),
-                task_context=f"Operation: {operation}. User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}. Text to modify: {selected_text}"
+                task_context=task_ctx,
+                start_index=len(existing) + 1 if sub_op == "more" else 1
             )
-            
-            paper_section = f"\n\nRelevant Literature (use these to inform your response if helpful):\n{abstracts_ctx}" if abstracts_ctx else ""
 
-            result = _run_chain(
-                persona,
-                f"User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}\n"
-                f"Text to strictly modify: {selected_text}{paper_section}"
-            )
+            paper_section = f"\n\nRelevant Literature (use these to inform your response if helpful):\n{abstracts_ctx}" if abstracts_ctx else ""
+            
+            prompt_content = f"User reflections/goals: {json.dumps(user_reflections)}\n"
+            if custom_direction:
+                prompt_content += f"User's specific direction: {custom_direction}\n"
+            prompt_content += f"Text to strictly modify: {selected_text}{paper_section}"
+            
+            if sub_op == "more" and existing:
+                prompt_content += f"\n\nCRITICAL: Provide {count} NEW suggestions that are DIFFERENT from these: {json.dumps(existing)}."
+
+            result = _run_chain(persona, prompt_content)
             result = clean_json_string(result)
             try:
                 parsed = json.loads(result)
@@ -296,10 +318,16 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             return {"output": parsed, "refs": refs_text, "paperIds": paper_ids}
         else:
             # REVISE: No literature enrichment, faster response
+            # Include surrounding document content for cohesion-aware revision
+            doc_context = node_content.get('description', '')
+            doc_section = (
+                f"\n\nFull document context (for reference only — revise only the highlighted text):\n{doc_context}"
+                if doc_context and doc_context.strip() else ""
+            )
             result = _run_chain(
                 persona,
                 f"User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}\n"
-                f"Text to strictly modify: {selected_text}"
+                f"Text to strictly modify: {selected_text}{doc_section}"
             )
             result = clean_json_string(result)
             return {"output": result.strip('"').strip("'"), "refs": "", "paperIds": []}
@@ -316,20 +344,26 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             canvas_graph.link(node_id, "has_concept", concept_id)
         return {"output": "ok"}
 
-
     # -----------------------------------------------------------------------
     # REFRAME — stage 1: generate directions
     # -----------------------------------------------------------------------
     elif operation == "reframe":
         count = cfg["output_count"]
         persona = cfg["persona"].format(count=count)
-        current_domain = user_input.get("currentDomain", "")
+        sub_op = user_input.get("subOperation", "initial")
+        existing = user_input.get("existingReframes", [])
         new_domains = user_input.get("newDomains", "")
-        result = _run_chain(
-            persona,
-            f"Idea: {node_content.get('title')} - {node_content.get('description')}\n"
-            f"Current Domain: {current_domain}\nNew Domains: {new_domains}"
-        )
+        
+        prompt = f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n"
+        if new_domains:
+            prompt += f"Target Domains: {new_domains}\n"
+        else:
+            prompt += "Goal: Suggest diverse, creative repositioning directions across different fields.\n"
+
+        if sub_op == "more" and existing:
+            prompt += f"\nCRITICAL: Provide {count} NEW directions that are DIFFERENT from these: {json.dumps(existing)}."
+
+        result = _run_chain(persona, prompt)
         match = re.search(r'\[.*\]', result, re.DOTALL)
         directions = json.loads(match.group(0) if match else clean_json_string(result))
         return {"output": directions}
@@ -337,7 +371,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
     # -----------------------------------------------------------------------
     # REFRAME-FINALIZE — stage 2: full rewrite
     # -----------------------------------------------------------------------
-    elif operation == "reframe-finalize":
+    elif operation in ("reframe-finalize", "reframe-structured-finalize"):
         selected_direction = context.get("selectedDirection", "")
         parent_id = context.get("nodeId", "") # The front-end passed the original idea ID as nodeId
         abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
@@ -356,16 +390,25 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = json.loads(match.group(0) if match else clean_json_string(result))
         
+        if operation == "reframe-structured-finalize":
+            result_json = {
+                "title":             result_json.get("title", node_content.get("title", "Reframed Idea")),
+                "problem_statement": result_json.get("problem_statement", ""),
+                "related_work":      result_json.get("related_work", ""),
+                "proposed_solution": result_json.get("proposed_solution", ""),
+                "evaluation_plan":   result_json.get("evaluation_plan", ""),
+            }
+        
         # Knowledge Graph Fix: Properly implement Idea Node Lineage
         if session_id and parent_id:
             create_spawned_node(parent_id, session_id, result_json)
-            
+
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids}
 
     # -----------------------------------------------------------------------
     # ELABORATE
     # -----------------------------------------------------------------------
-    elif operation == "elaborate":
+    elif operation in ("elaborate", "elaborate-structured"):
         article_ids = user_input.get("articleIds", [])
         motivation = user_input.get("motivation", "")
         prev_context = context.get("abstractsContext", {})
@@ -387,7 +430,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         fetched_results = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
             fetched_results = list(executor.map(fetch_and_parse, enumerate(article_ids)))
-        
+
         fetched_results.sort(key=lambda x: x[0])
 
         for index, aid, abs_text in fetched_results:
@@ -449,7 +492,17 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                 "references": combined_refs,
                 "count": start_idx + len(article_ids),
             }
-            
+
+        # Handle structural mapping for proposal mode
+        if operation == "elaborate-structured":
+            result_json = {
+                "title":             result_json.get("title", node_content.get("title", "Elaborated Idea")),
+                "problem_statement": result_json.get("problem_statement", ""),
+                "related_work":      result_json.get("related_work", ""),
+                "proposed_solution": result_json.get("proposed_solution", ""),
+                "evaluation_plan":   result_json.get("evaluation_plan", ""),
+            }
+
         all_paper_ids = article_ids + gap_paper_ids
         return {"output": result_json, "refs": combined_refs, "paperIds": all_paper_ids}
 
@@ -499,7 +552,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                 f"and find any missing literature to resolve these specific critique points."
             )
         )
-        
+
         paper_section = f"\n\nRelevant Literature (maintain numbered citations like [1], [2] where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
 
         prompt = (
@@ -520,7 +573,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         # Knowledge Graph Fix: properly spawned idea node 
         if session_id and parent_id:
             create_spawned_node(parent_id, session_id, result_json)
-            
+
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids}
 
     # -----------------------------------------------------------------------
@@ -620,6 +673,39 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             create_spawned_node(parent_id, session_id, result_json)
         
         return {"output": result_json, "refs": full_refs_text, "paperIds": all_paper_ids}
-
+    # -----------------------------------------------------------------------
+    # DISTILL-EXPLAIN — generate concise definitions for selected concepts
+    # -----------------------------------------------------------------------
+    elif operation == "distill-explain":
+        concept_terms = user_input.get("concept_terms", [])
+        if not concept_terms:
+            return {"output": {}}
+        
+        prompt = (
+            f"Based on the context of the idea '{node_content.get('title')}', "
+            f"provide a one-sentence academic explanation for each of the following concepts: "
+            f"{', '.join(concept_terms)}. "
+            "Return ONLY a strict JSON object where keys are the concepts and values are the explanations."
+        )
+        result = _run_chain(cfg["persona"], prompt)
+        try:
+            explanations = json.loads(clean_json_string(result))
+        except:
+            explanations = {term: "" for term in concept_terms}
+        
+        return {"output": explanations}
+    elif operation in ("associate-seed", "think-outside-the-box-seed"):
+        prompt = (
+            f"Original Idea: {node_content.get('title')}\n"
+            f"Description: {node_content.get('description')}\n"
+        )
+        result = _run_chain(cfg["persona"], prompt)
+        try:
+            seeds = json.loads(clean_json_string(result))
+        except:
+            # Fallback for parsing errors
+            seeds = ["Could this be applied to a completely different domain?", "What is the most fragile assumption here?", "How would a non-expert perceive this problem?"]
+        return {"output": seeds}
     else:
         raise ValueError(f"No dispatch handler for operation: {operation}")
+        

@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useUiStore } from '../store/useUiStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { X, Send, Plus, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
+import { X, Send, Plus, ChevronDown, ChevronRight, Trash2, RefreshCw } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import { useStore } from '../store/useStore';
@@ -42,13 +42,19 @@ export function GlobalModals() {
     const [selectedArticles, setSelectedArticles] = useState<string[]>([]);
     const [selectedArticleObjs, setSelectedArticleObjs] = useState<any[]>([]); // full objects for persistent chips
     const [isSelectedExpanded, setIsSelectedExpanded] = useState(true);
+    const [selectedConcepts, setSelectedConcepts] = useState<Set<string>>(new Set());
+    const [appendExplanations, setAppendExplanations] = useState(true);
+    const [customDirection, setCustomDirection] = useState('');
+    const [useStructuredFormat, setUseStructuredFormat] = useState(false);
+    const [sortBy, setSortBy] = useState<'relevance' | 'citations'>('relevance');
     const setGraphDelta = useUiStore(state => state.setGraphDelta);
     const [chatStarted, setChatStarted] = useState(false); // whether seed step passed
     const [chatError, setChatError] = useState<string | null>(null); // inline SSE error banner
     const [synthesisStep, setSynthesisStep] = useState<null | 'gathering' | 'writing'>(null);
     const [isApplying, setIsApplying] = useState(false);
     const [importUrl, setImportUrl] = useState('');
-    const [selectedConcept, setSelectedConcept] = useState('');
+    const [newDomainInput, setNewDomainInput] = useState('');
+    const [genRefs, setGenRefs] = useState('');
     const chatEndRef = useRef<HTMLDivElement>(null);
 
     const modalType = activeModal.type;
@@ -82,6 +88,21 @@ export function GlobalModals() {
         }
     }, [modalType]);
 
+    // Auto-trigger for Distill, Elevate, Reframe, Associate, and TOTB
+    useEffect(() => {
+        const isDialogue = modalType === 'associate' || modalType === 'think-outside-the-box';
+        if ((['distill', 'elevate', 'reframe'].includes(modalType as string) || isDialogue) && step === 1 && !isLoading && !genResponse && !chatStarted) {
+            handleNextStep();
+        }
+    }, [modalType, step, isLoading, genResponse, chatStarted]);
+
+    // Ensure Elaborate starts on Step 1 (Motivation)
+    useEffect(() => {
+        if (modalType === 'elaborate' && step !== 1 && !isLoading && !genResponse && selectedArticles.length === 0) {
+            setStep(1);
+        }
+    }, [modalType]);
+
     if (!modalType) return null;
     if (!isEditorMode && !node && modalType !== 'chatgpt-import') return null;
     if (isEditorMode && !activeTab && modalType !== 'chatgpt-import') return null;
@@ -110,14 +131,19 @@ export function GlobalModals() {
         setSelectedArticles([]);
         setSelectedArticleObjs([]);
         setGenResponse(null);
+        setGenRefs('');
         setSelectedOptionIndex(0);
+        setSelectedConcepts(new Set());
         setChatStarted(false);
         setChatError(null);
         setSynthesisStep(null);
         setIsApplying(false);
         setIsSelectedExpanded(true);
+        setCustomDirection('');
+        setUseStructuredFormat(false);
         setFinalPayload(null);
         closeModal();
+        setIsLoading(false);
     };
 
 
@@ -195,7 +221,7 @@ export function GlobalModals() {
             const res = await fetch(`${API}/api/academic-search`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ query: userInput, offset: currentOffset })
+                body: JSON.stringify({ query: userInput, offset: currentOffset, sort_by: sortBy })
             });
             const data = await res.json();
             const newResults = data.results || [];
@@ -419,10 +445,12 @@ export function GlobalModals() {
                     body: JSON.stringify({
                         operation: modalType,
                         selectedText,
+                        nodeContent: { title: itemTitle, description: itemDesc },
                         userInput: { nodeId: activeModal.nodeId, userReflections: userInput },
                     })
                 });
                 const data = await res.json();
+                if (!res.ok) throw new Error(data.error || `Server error: ${res.status}`);
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
 
                 // Immediately link newly discovered papers to the current node
@@ -442,20 +470,9 @@ export function GlobalModals() {
                     }).catch(console.error);
                 }
 
-                if (modalType === 'revise') {
-                    const resultText = data.payload?.output;
-                    if (resultText) {
-                        applyContent(resultText.strip ? resultText.strip('"').strip("'") : resultText);
-                        handleClose();
-                        return;
-                    }
-                }
-
                 if (modalType === 'distill') {
                     const output = data.payload?.output;
-                    // output is { domain: [concepts] }
                     if (step === 2) {
-                        // Merging logic for iterative updates
                         setGenResponse((prev: any) => {
                             if (!prev || typeof prev !== 'object') return output;
                             const next = { ...prev };
@@ -468,11 +485,14 @@ export function GlobalModals() {
                             }
                             return next;
                         });
+                        setGenRefs(prev => (prev + '\n' + (data.payload?.refs || '')).trim());
                     } else {
                         setGenResponse(output);
+                        setGenRefs(data.payload?.refs || '');
                     }
                 } else {
                     setGenResponse(data.payload?.output);
+                    setGenRefs(data.payload?.refs || '');
                     setSelectedOptionIndex(0);
                 }
 
@@ -488,6 +508,7 @@ export function GlobalModals() {
                     })
                 });
                 const data = await res.json();
+                if (!res.ok) throw new Error(data.error || `Server error: ${res.status}`);
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 setGenResponse(data.payload?.output);
 
@@ -497,7 +518,7 @@ export function GlobalModals() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        operation: 'elaborate',
+                        operation: useStructuredFormat ? 'elaborate-structured' : 'elaborate',
                         nodeContent: { title: itemTitle, description: itemDesc },
                         userInput: { articleIds: selectedArticles, motivation },
                         context: {
@@ -507,15 +528,30 @@ export function GlobalModals() {
                     })
                 });
                 const data = await res.json();
+                if (!res.ok) throw new Error(data.error || `Server error: ${res.status}`);
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
                 const title = output?.title || 'Elaborated Idea';
                 const refsHtml = buildRefsHtml(data.payload?.refs || '');
-                const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
+
+                let builtHtml = `<p>${output?.description || ''}</p>`;
+                const sections = [
+                    { key: 'problem_statement', heading: 'Problem Statement' },
+                    { key: 'related_work', heading: 'Related Work' },
+                    { key: 'proposed_solution', heading: 'Proposed Solution' },
+                    { key: 'evaluation_plan', heading: 'Evaluation Plan' }
+                ];
+                sections.forEach(sec => {
+                    if (output?.[sec.key]) {
+                        builtHtml += `<h3>${sec.heading}</h3><p>${output[sec.key]}</p>`;
+                    }
+                });
+                builtHtml += refsHtml;
+
                 const extraData: any = { title };
                 if (output?.abstractsContext) extraData.abstractsContext = output.abstractsContext;
 
-                promptIdeaApplication(outHtml, extraData, selectedArticles);
+                promptIdeaApplication(builtHtml, extraData, selectedArticles);
                 setIsLoading(false);
                 return;
 
@@ -532,6 +568,7 @@ export function GlobalModals() {
                     })
                 });
                 const data = await res.json();
+                if (!res.ok) throw new Error(data.error || `Server error: ${res.status}`);
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
                 const references: string = data.payload?.refs || '';
@@ -553,17 +590,211 @@ export function GlobalModals() {
                 return;
             }
 
-            if (['distill', 'elevate', 'reframe'].includes(modalType as string)) {
+            if (['distill', 'elevate', 'revise', 'reframe'].includes(modalType as string)) {
                 setStep(2);
+            } else if (modalType === 'associate' || modalType === 'think-outside-the-box') {
+                const res = await fetch(`${API}/api/agent`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        operation: `${modalType}-seed`,
+                        nodeContent: { title: itemTitle, description: itemDesc },
+                        context: { nodeId: activeModal.nodeId }
+                    })
+                });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || `Server error: ${res.status}`);
+                }
+                const data = await res.json();
+                if (data.graphDelta) setGraphDelta(data.graphDelta);
+                setGenResponse(data.payload?.output);
+                setIsLoading(false);
+                return;
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error('API Error:', error);
-            setGenResponse("Failed to connect to the AI backend. Is the Flask server running?");
+            setGenResponse(error.message || "Failed to connect to the AI backend. Is the Flask server running?");
             if (['distill', 'elevate', 'revise', 'reframe'].includes(modalType as string)) {
                 setStep(2);
             }
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    const handleDistillSubOp = async (subOp: string, extra: any = {}) => {
+        setIsLoading(true);
+        try {
+            const res = await fetch(`${API}/api/agent`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    operation: 'distill',
+                    selectedText,
+                    nodeContent: { title: itemTitle, description: itemDesc },
+                    userInput: {
+                        nodeId: activeModal.nodeId,
+                        subOperation: subOp,
+                        existingDomains: Object.keys(genResponse || {}),
+                        ...extra
+                    }
+                })
+            });
+            const data = await res.json();
+            const output = data.payload?.output;
+            if (subOp === 'more_domains') {
+                setGenResponse((prev: any) => ({ ...prev, ...output }));
+                setGenRefs(prev => (prev + '\n' + (data.payload?.refs || '')).trim());
+            } else if (subOp === 'more_concepts') {
+                const domain = extra.domain;
+                setGenResponse((prev: any) => ({
+                    ...prev,
+                    [domain]: Array.from(new Set([...(prev[domain] || []), ...(output[domain] || [])]))
+                }));
+            }
+        } catch (e) {
+            console.error('Distill sub-op error:', e);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleElevateSubOp = async (extra: any = {}) => {
+        setIsLoading(true);
+        try {
+            const res = await fetch(`${API}/api/agent`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    operation: 'elevate',
+                    selectedText,
+                    nodeContent: { title: itemTitle, description: itemDesc },
+                    userInput: {
+                        nodeId: activeModal.nodeId,
+                        subOperation: 'more',
+                        existingElevations: genResponse,
+                        ...extra
+                    }
+                })
+            });
+            const data = await res.json();
+            const output = data.payload?.output;
+            if (Array.isArray(output)) {
+                setGenResponse((prev: any) => [...(Array.isArray(prev) ? prev : []), ...output]);
+                if (data.payload?.refs) {
+                    setGenRefs((prev: string) => (prev + '\n' + data.payload.refs).trim());
+                }
+            }
+        } catch (e) {
+            console.error('Elevate sub-op error:', e);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleReframeSubOp = async (extra: any = {}) => {
+        setIsLoading(true);
+        try {
+            const res = await fetch(`${API}/api/agent`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    operation: 'reframe',
+                    nodeContent: { title: itemTitle, description: itemDesc },
+                    userInput: {
+                        subOperation: 'more',
+                        existingReframes: genResponse,
+                        ...extra
+                    }
+                })
+            });
+            const data = await res.json();
+            const output = data.payload?.output;
+            if (Array.isArray(output)) {
+                setGenResponse((prev: any) => [...(Array.isArray(prev) ? prev : []), ...output]);
+                setSelectedOptionIndex((prev: any) => (Array.isArray(prev) ? prev.length : (genResponse?.length || 0)));
+            }
+        } catch (e) {
+            console.error('Reframe sub-op error:', e);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleCompleteTextAction = async (mode: 'replace' | 'insert-after') => {
+        let resultText = '';
+        if (modalType === 'distill') {
+            const selectedList = Array.from(selectedConcepts);
+            if (selectedList.length === 0) {
+                const firstDomain = Object.keys(genResponse || {})[0];
+                if (firstDomain && genResponse[firstDomain]?.length > 0) {
+                    selectedList.push(genResponse[firstDomain][0]);
+                }
+            }
+
+            if (appendExplanations) {
+                setIsLoading(true);
+                try {
+                    const res = await fetch(`${API}/api/agent`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            operation: 'distill-explain',
+                            nodeContent: { title: itemTitle, description: itemDesc },
+                            userInput: { concept_terms: selectedList }
+                        })
+                    });
+                    const data = await res.json();
+                    const explanations = data.payload?.output || {};
+                    resultText = selectedList.map(term => {
+                        const exp = explanations[term];
+                        return exp ? `**${term}**: ${exp}` : term;
+                    }).join('\n\n');
+                } catch (e) {
+                    console.error('Explanation fetch failed:', e);
+                    resultText = selectedList.join(', ');
+                } finally {
+                    setIsLoading(false);
+                }
+            } else {
+                resultText = selectedList.join(', ');
+            }
+        } else {
+            resultText = Array.isArray(genResponse)
+                ? genResponse[selectedOptionIndex]
+                : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
+        }
+
+        if (resultText) {
+            // Write selected concept to Knowledge Graph (distill / elevate only)
+            if ((modalType === 'distill' || modalType === 'elevate') && activeModal.nodeId) {
+                const firstTerm = modalType === 'distill' ? Array.from(selectedConcepts)[0] : resultText;
+                if (firstTerm) {
+                    fetch(`${API}/api/agent`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            operation: 'register-concept',
+                            nodeContent: { title: itemTitle, description: itemDesc },
+                            userInput: { nodeId: activeModal.nodeId, conceptLabel: firstTerm.slice(0, 120) }
+                        })
+                    }).catch(() => { });
+                }
+            }
+
+            if (mode === 'replace') {
+                applyContent(resultText);
+            } else {
+                window.dispatchEvent(new CustomEvent('editor:insert-after', {
+                    detail: {
+                        nodeId: activeModal.nodeId,
+                        content: resultText,
+                        scaffoldType: modalType
+                    }
+                }));
+            }
+            handleClose();
         }
     };
 
@@ -574,14 +805,18 @@ export function GlobalModals() {
         if (modalType === 'reframe') {
             setIsLoading(true);
             try {
-                const selectedDirection = Array.isArray(genResponse)
-                    ? genResponse[selectedOptionIndex]
-                    : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
+                // Custom input takes precedence over card selection
+                const selectedDirection = customDirection.trim()
+                    ? customDirection.trim()
+                    : Array.isArray(genResponse)
+                        ? genResponse[selectedOptionIndex]
+                        : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
+
                 const res = await fetch(`${API}/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        operation: 'reframe-finalize',
+                        operation: useStructuredFormat ? 'reframe-structured-finalize' : 'reframe-finalize',
                         nodeContent: { title: itemTitle, description: itemDesc },
                         context: { selectedDirection, nodeId: activeModal.nodeId }
                     })
@@ -591,50 +826,24 @@ export function GlobalModals() {
                 const output = data.payload?.output;
                 const title = output?.title || 'Reframed Idea';
                 const refsHtml = buildRefsHtml(data.payload?.refs || '');
-                const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
+
+                const sections = [
+                    { key: 'problem_statement', heading: 'Problem Statement' },
+                    { key: 'related_work', heading: 'Related Work' },
+                    { key: 'proposed_solution', heading: 'Proposed Solution' },
+                    { key: 'evaluation_plan', heading: 'Evaluation Plan' }
+                ];
+
+                const outHtml = useStructuredFormat
+                    ? sections.map(s => `<h2>${s.heading}</h2><p>${output?.[s.key] || ''}</p>`).join('') + refsHtml
+                    : `<p>${output?.description || ''}</p>${refsHtml}`;
+
                 promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || []);
             } catch (error) {
                 console.error(error);
             } finally {
                 setIsLoading(false);
             }
-        } else if (isTextMode) {
-            let resultText = '';
-            if (modalType === 'distill') {
-                if (selectedConcept) {
-                    resultText = selectedConcept;
-                } else {
-                    // Fallback: pick first concept of first domain if nothing selected
-                    if (genResponse && typeof genResponse === 'object' && !Array.isArray(genResponse)) {
-                        const firstDomain = Object.keys(genResponse)[0];
-                        if (firstDomain && genResponse[firstDomain]?.length > 0) {
-                            resultText = genResponse[firstDomain][0];
-                        }
-                    }
-                }
-            }
-
-            if (!resultText) {
-                resultText = Array.isArray(genResponse)
-                    ? genResponse[selectedOptionIndex]
-                    : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
-            }
-            applyContent(resultText);
-
-            // Write selected concept to Knowledge Graph (distill / elevate only)
-            if ((modalType === 'distill' || modalType === 'elevate') && resultText && activeModal.nodeId) {
-                // Fire-and-forget — don't block the user
-                fetch(`${API}/api/agent`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        operation: 'register-concept',
-                        userInput: { nodeId: activeModal.nodeId, conceptLabel: resultText.slice(0, 120) }
-                    })
-                }).catch(() => {/* ignore errors */ });
-            }
-
-            handleClose();
         } else {
             const outHtml = `<p>${genResponse?.description || ''}</p>`;
             applyContent(outHtml, { title: genResponse?.title || 'AI Idea' });
@@ -648,7 +857,7 @@ export function GlobalModals() {
     const handleStartChat = () => {
         // Clear any stale backend session for this node before starting fresh
         if (activeModal.nodeId) {
-            fetch(`${API}/api/agent/session/${activeModal.nodeId}`, { method: 'DELETE' }).catch(() => {});
+            fetch(`${API}/api/agent/session/${activeModal.nodeId}`, { method: 'DELETE' }).catch(() => { });
         }
         setChatStarted(true);
         if (seedInput.trim()) {
@@ -772,53 +981,6 @@ export function GlobalModals() {
     const isTextMode = modalType === 'distill' || modalType === 'elevate' || modalType === 'revise';
     const isChatMode = modalType === 'associate' || modalType === 'think-outside-the-box';
 
-    // -----------------------------------------------------------------------
-    // Distill Iterative Helpers
-    // -----------------------------------------------------------------------
-    const handleDistillSubOp = async (subOp: 'more_domains' | 'more_concepts', extraParams: any = {}) => {
-        setIsLoading(true);
-        try {
-            const body = {
-                operation: 'distill',
-                selectedText,
-                nodeContent: { title: itemTitle, description: itemDesc },
-                userInput: {
-                    nodeId: activeModal.nodeId,
-                    subOperation: subOp,
-                    ...extraParams
-                },
-            };
-            if (subOp === 'more_domains') {
-                body.userInput.existingDomains = Object.keys(genResponse || {});
-            }
-
-            const res = await fetch(`${API}/api/agent`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-            });
-            const data = await res.json();
-            if (data.graphDelta) setGraphDelta(data.graphDelta);
-
-            const output = data.payload?.output;
-            setGenResponse((prev: any) => {
-                const next = { ...prev };
-                for (const [domain, concepts] of Object.entries(output)) {
-                    if (Array.isArray(concepts)) {
-                        next[domain] = Array.isArray(next[domain])
-                            ? Array.from(new Set([...next[domain], ...concepts]))
-                            : concepts;
-                    }
-                }
-                return next;
-            });
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
     const SEED_QUESTIONS: Record<string, string> = {
         associate: "Specify potential similar concepts or domains from other fields that this idea might connect to:",
         'think-outside-the-box': "What fundamental principles or assumptions does this idea rely on?",
@@ -901,19 +1063,75 @@ export function GlobalModals() {
 
                     {/* Seed friction step — shown before chat begins */}
                     {!chatStarted ? (
-                        <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                            <label className="modal-label">{SEED_QUESTIONS[modalType || '']}</label>
-                            <textarea
-                                className="modal-textarea"
-                                value={seedInput}
-                                onChange={e => setSeedInput(e.target.value)}
-                                rows={3}
-                                placeholder="Share your initial thoughts..."
-                                autoFocus
-                            />
-                            <div className="modal-actions">
+                        <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: '16px', overflowY: 'auto' }}>
+                            <div>
+                                <label className="modal-label" style={{ marginBottom: '12px', display: 'block' }}>
+                                    {SEED_QUESTIONS[modalType || '']}
+                                </label>
+                                
+                                {isLoading && !genResponse && !seedInput && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Analyzing options...</span>
+                                        </div>
+                                        <div className="skeleton-chip" />
+                                        <div className="skeleton-chip" style={{ animationDelay: '0.2s' }} />
+                                        <div className="skeleton-chip" style={{ animationDelay: '0.4s' }} />
+                                    </div>
+                                )}
+
+                                {Array.isArray(genResponse) && (
+                                    <div style={{ marginBottom: '20px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Suggested Seeds</span>
+                                            <button 
+                                                onClick={() => { setGenResponse(null); handleNextStep(); }}
+                                                className="btn-icon-small"
+                                                title="Refresh suggestions"
+                                                disabled={isLoading}
+                                                style={{ padding: '2px', color: 'var(--primary-color)' }}
+                                            >
+                                                <RefreshCw size={14} />
+                                            </button>
+                                        </div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                            {genResponse.map((seed: string, i: number) => (
+                                                <button
+                                                    key={i}
+                                                    onClick={() => setSeedInput(seed)}
+                                                    style={{
+                                                        textAlign: 'left',
+                                                        padding: '10px 14px',
+                                                        background: seedInput === seed ? 'rgba(59, 130, 246, 0.08)' : '#fff',
+                                                        border: `1px solid ${seedInput === seed ? 'var(--primary-color)' : '#e2e8f0'}`,
+                                                        borderRadius: '8px',
+                                                        fontSize: '13px',
+                                                        color: seedInput === seed ? '#1e40af' : '#475569',
+                                                        cursor: 'pointer',
+                                                        transition: 'all 0.2s ease',
+                                                        lineHeight: '1.4'
+                                                    }}
+                                                >
+                                                    {seed}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <textarea
+                                    className="modal-textarea"
+                                    value={seedInput}
+                                    onChange={e => setSeedInput(e.target.value)}
+                                    rows={4}
+                                    placeholder="Or share your own initial thoughts..."
+                                    autoFocus
+                                />
+                            </div>
+
+                            <div className="modal-actions" style={{ marginTop: 'auto', padding: '16px 0 0 0' }}>
                                 <button className="btn-secondary" onClick={handleClose}>Cancel</button>
-                                <button className="btn-primary" onClick={handleStartChat}>Start Dialogue</button>
+                                <button className="btn-primary" onClick={handleStartChat} disabled={!seedInput.trim()}>Start Dialogue</button>
                             </div>
                         </div>
                     ) : (
@@ -993,9 +1211,58 @@ export function GlobalModals() {
                         step === 1 ? (
                             <>
                                 <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                                    {/* Paper search */}
-                                    <div style={{ paddingBottom: '0px' }}>
-                                        <div style={{ display: 'flex', gap: '8px' }}>
+                                    {/* Motivation field (1st friction) */}
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                        <div>
+                                            <label className="modal-label" style={{ marginBottom: '8px', display: 'block' }}>
+                                                Motivation: How does your idea stand out?
+                                            </label>
+                                            <textarea
+                                                className="modal-textarea"
+                                                value={motivation}
+                                                onChange={e => setMotivation(e.target.value)}
+                                                rows={5}
+                                                autoFocus
+                                                placeholder="e.g. Unlike prior work, my idea addresses X by doing Y..."
+                                            />
+                                        </div>
+
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                                            <div style={{ fontSize: '13px', color: '#64748b' }}>
+                                                Selected Context: <strong>{selectedArticles.length} paper(s)</strong>
+                                                <button
+                                                    onClick={() => setStep(2)}
+                                                    style={{ marginLeft: '12px', background: 'none', border: 'none', color: 'var(--primary-color)', fontSize: '13px', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                                                >
+                                                    {selectedArticles.length > 0 ? 'Edit papers' : 'Add academic context'}
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                    </div>
+                                </div>
+                                <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
+                                    <label className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b', cursor: 'pointer', margin: 0 }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={useStructuredFormat}
+                                            onChange={e => setUseStructuredFormat(e.target.checked)}
+                                            style={{ width: '14px', height: '14px' }}
+                                        />
+                                        Use structured idea template
+                                    </label>
+                                    <div style={{ flexGrow: 1 }} />
+                                    <button className="btn-primary" onClick={handleNextStep} disabled={isLoading}>
+                                        {isLoading ? <><span className="btn-spinner" />Generating…</> : `Elaborate Idea`}
+                                    </button>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                                    {/* Paper search (Sub-step) */}
+                                    <div style={{ paddingBottom: '12px', borderBottom: '1px solid #e2e8f0', marginBottom: '12px' }}>
+                                        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
                                             <input
                                                 type="text"
                                                 value={userInput}
@@ -1005,6 +1272,32 @@ export function GlobalModals() {
                                                 placeholder="Enter keywords to search for related papers"
                                             />
                                             <button className="btn-secondary" onClick={() => handleSearch(false)} disabled={isLoading}>Search</button>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '6px', padding: '2px' }}>
+                                                <button
+                                                    onClick={() => { setSortBy('relevance'); handleSearch(false); }}
+                                                    style={{
+                                                        padding: '4px 10px', fontSize: '11px', fontWeight: 600, border: 'none', borderRadius: '4px', cursor: 'pointer',
+                                                        background: sortBy === 'relevance' ? 'white' : 'transparent',
+                                                        color: sortBy === 'relevance' ? 'var(--primary-color)' : '#64748b',
+                                                        boxShadow: sortBy === 'relevance' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                                                    }}
+                                                >
+                                                    Relevance
+                                                </button>
+                                                <button
+                                                    onClick={() => { setSortBy('citations'); handleSearch(false); }}
+                                                    style={{
+                                                        padding: '4px 10px', fontSize: '11px', fontWeight: 600, border: 'none', borderRadius: '4px', cursor: 'pointer',
+                                                        background: sortBy === 'citations' ? 'white' : 'transparent',
+                                                        color: sortBy === 'citations' ? 'var(--primary-color)' : '#64748b',
+                                                        boxShadow: sortBy === 'citations' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
+                                                    }}
+                                                >
+                                                    Citations
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                     {(() => {
@@ -1049,7 +1342,7 @@ export function GlobalModals() {
                                                                 flexDirection: 'column',
                                                                 gap: '8px',
                                                                 marginTop: '8px',
-                                                                maxHeight: '30vh',
+                                                                maxHeight: '25vh',
                                                                 overflowY: 'auto',
                                                                 paddingBottom: '8px',
                                                                 borderBottom: '1px solid #e2e8f0'
@@ -1073,7 +1366,10 @@ export function GlobalModals() {
                                                                             ) : (
                                                                                 <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{paper.title}</span>
                                                                             )}
-                                                                            <span style={{ fontSize: '11px', color: '#64748b' }}>{paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}</span>
+                                                                            <span style={{ fontSize: '11px', color: '#64748b' }}>
+                                                                                {paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}
+                                                                                {paper.cited_by_count !== undefined && ` • ${paper.cited_by_count.toLocaleString()} citations`}
+                                                                            </span>
                                                                             <span style={{ fontSize: '11px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
                                                                         </div>
                                                                     </label>
@@ -1110,7 +1406,10 @@ export function GlobalModals() {
                                                                 ) : (
                                                                     <span style={{ fontSize: '13px', fontWeight: 400, color: '#334155' }}>{paper.title}</span>
                                                                 )}
-                                                                <span style={{ fontSize: '11px', color: '#64748b' }}>{paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}</span>
+                                                                <span style={{ fontSize: '11px', color: '#64748b' }}>
+                                                                    {paper.authors?.slice(0, 2).join(', ')}{paper.authors?.length > 2 ? ' et al.' : ''} • {paper.year} • {paper.venue}
+                                                                    {paper.cited_by_count !== undefined && ` • ${paper.cited_by_count.toLocaleString()} citations`}
+                                                                </span>
                                                                 <span style={{ fontSize: '11px', color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{paper.abstract}</span>
                                                             </div>
                                                         </label>
@@ -1124,41 +1423,13 @@ export function GlobalModals() {
                                     })()}
                                 </div>
                                 <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
-                                    <button className="btn-secondary" onClick={handleClose} disabled={isLoading}>Cancel</button>
-                                    <button className="btn-primary" onClick={() => setStep(2)} disabled={isLoading || selectedArticles.length === 0}>
-                                        Next
-                                    </button>
-                                </div>
-                            </>
-                        ) : (
-                            <>
-                                <div className="modal-body" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                                    {/* Motivation field (2nd friction) */}
-                                    <div>
-                                        <label className="modal-label" style={{ marginBottom: '6px', display: 'block' }}>
-                                            Motivation: why does your idea stand out?
-                                        </label>
-                                        <textarea
-                                            className="modal-textarea"
-                                            value={motivation}
-                                            onChange={e => setMotivation(e.target.value)}
-                                            rows={4}
-                                            autoFocus
-                                            placeholder="e.g. Unlike prior work, my idea addresses X by doing Y..."
-                                        />
-                                        <p style={{ fontSize: '13px', color: '#64748b', marginTop: '12px' }}>
-                                            Selected Context: {selectedArticles.length} paper(s)
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
-                                    <button className="btn-secondary" onClick={() => setStep(1)} disabled={isLoading}>Back</button>
-                                    <button className="btn-primary" onClick={handleNextStep} disabled={isLoading}>
-                                        {isLoading ? <><span className="btn-spinner" />Generating…</> : `Elaborate with Papers`}
+                                    <button className="btn-primary" onClick={() => setStep(1)} style={{ width: '100%' }}>
+                                        Confirm Selection & Back to Motivation
                                     </button>
                                 </div>
                             </>
                         )
+
                     ) : modalType === 'chatgpt-import' ? (
                         <div className="modal-body" style={{ flexGrow: 1, padding: '24px' }}>
                             <div className="import-container" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -1200,7 +1471,20 @@ export function GlobalModals() {
                     ) : step === 1 ? (
                         <>
                             <div className="modal-body" style={{ flexGrow: 1, overflowY: 'auto' }}>
-                                {modalType === 'critique' ? (
+                                {isLoading ? (
+                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '0px', color: '#64748b' }}>
+                                        <div className="btn-spinner" style={{ width: '40px', height: '40px', borderWidth: '3px', borderColor: '#cbd5e1', borderTopColor: '#3b82f6' }} />
+                                        <p style={{ margin: 0, fontSize: '15px' }}>
+                                            {modalType === 'distill'
+                                                ? `Decomposing: "${selectedText && selectedText.length > 60 ? selectedText.slice(0, 60) + '...' : selectedText}"`
+                                                : modalType === 'elevate'
+                                                    ? `Elevating: "${selectedText && selectedText.length > 60 ? selectedText.slice(0, 60) + '...' : selectedText}"`
+                                                    : modalType === 'reframe'
+                                                        ? `Reframing: "${itemTitle && itemTitle.length > 40 ? itemTitle.slice(0, 40) + '...' : itemTitle}"`
+                                                        : 'Analyzing context and generating options...'}
+                                        </p>
+                                    </div>
+                                ) : modalType === 'critique' ? (
                                     <>
                                         <div style={{
                                             display: 'flex',
@@ -1268,7 +1552,7 @@ export function GlobalModals() {
                                             ))}
                                         </div>
                                     </>
-                                ) : (
+                                ) : (modalType !== 'distill' && modalType !== 'elevate' && modalType !== 'reframe') ? (
                                     <>
                                         <label className="modal-label">{question}</label>
                                         <textarea
@@ -1280,20 +1564,24 @@ export function GlobalModals() {
                                             autoFocus
                                         />
                                     </>
-                                )}
+                                ) : null}
                             </div>
-                            <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
-                                <button className="btn-secondary" onClick={handleClose} disabled={isLoading}>Cancel</button>
-                                <button className="btn-primary" onClick={handleNextStep} disabled={isLoading || (modalType === 'critique' && !criteriaList[0].name)}>
-                                    {isLoading ? <><span className="btn-spinner" />Processing…</> : 'Enter to Confirm'}
-                                </button>
-                            </div>
+                            {!isLoading && (
+                                <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
+                                    <button className="btn-secondary" onClick={handleClose}>Cancel</button>
+                                    {(modalType !== 'distill' && modalType !== 'elevate' && modalType !== 'reframe') && (
+                                        <button className="btn-primary" onClick={handleNextStep} disabled={modalType === 'critique' && !criteriaList[0].name}>
+                                            Enter to Confirm
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </>
                     ) : (() => {
                         const isArrayResponse = Array.isArray(genResponse);
                         let aiSuggestionText = '';
                         if (modalType === 'distill' && genResponse && typeof genResponse === 'object' && !Array.isArray(genResponse)) {
-                            aiSuggestionText = selectedConcept;
+                            // distill show multi-select list
                         } else if (isArrayResponse && genResponse.length > 0) {
                             aiSuggestionText = genResponse[selectedOptionIndex] || '';
                         }
@@ -1307,55 +1595,122 @@ export function GlobalModals() {
                                 <div className="modal-body" style={{ flex: 1, overflowY: 'auto', paddingBottom: 0 }}>
                                     {modalType === 'distill' && genResponse && typeof genResponse === 'object' && !Array.isArray(genResponse) ? (
                                         <div className="distill-grouped-results">
-                                            {Object.entries(genResponse).map(([domain, concepts]) => (
-                                                <div key={domain} className="distill-domain-group">
-                                                    <div className="distill-domain-header">
-                                                        <h4 className="distill-domain-title">{domain}</h4>
-                                                        <button
-                                                            className="btn-icon-small"
-                                                            onClick={() => handleDistillSubOp('more_concepts', { domain })}
-                                                            disabled={isLoading}
-                                                            title="Add more concepts"
-                                                            style={{ padding: '2px', background: 'transparent' }}
-                                                        >
-                                                            <Plus size={12} color="#94a3b8" />
-                                                        </button>
+                                            <div style={{ display: 'flex', gap: '8px', alignSelf: 'stretch' }}>
+                                                <input
+                                                    type="text"
+                                                    className="modal-textarea"
+                                                    style={{ minHeight: '36px', padding: '6px 12px', flexGrow: 1 }}
+                                                    placeholder="Suggest a new domain..."
+                                                    value={newDomainInput}
+                                                    onChange={e => setNewDomainInput(e.target.value)}
+                                                    onKeyDown={e => {
+                                                        if (e.key === 'Enter' && newDomainInput.trim()) {
+                                                            handleDistillSubOp('more_domains', { newDomains: newDomainInput });
+                                                            setNewDomainInput('');
+                                                        }
+                                                    }}
+                                                    disabled={isLoading}
+                                                />
+                                                <button
+                                                    className="btn-secondary"
+                                                    style={{ padding: '6px 12px', minHeight: '36px', height: '36px', alignSelf: 'flex-start' }}
+                                                    onClick={() => {
+                                                        handleDistillSubOp('more_domains', { newDomains: newDomainInput });
+                                                        setNewDomainInput('');
+                                                    }}
+                                                    disabled={isLoading || !newDomainInput.trim()}
+                                                >
+                                                    Add
+                                                </button>
+                                            </div>
+                                            {Object.entries(genResponse).map(([domain, concepts]) => {
+                                                const domainSelected = (concepts as string[]).filter(c => selectedConcepts.has(c)).length;
+                                                return (
+                                                    <div key={domain} className="distill-domain-group">
+                                                        <div className="distill-domain-header">
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                                <h4 className="distill-domain-title">{domain}</h4>
+                                                                {domainSelected > 0 && (
+                                                                    <span style={{
+                                                                        fontSize: '10px', fontWeight: 700,
+                                                                        background: 'var(--primary-color)', color: 'white',
+                                                                        borderRadius: '10px', padding: '1px 7px', lineHeight: '16px'
+                                                                    }}>{domainSelected}</span>
+                                                                )}
+                                                            </div>
+                                                            <button
+                                                                className="btn-icon-small"
+                                                                onClick={() => handleDistillSubOp('more_concepts', { domain })}
+                                                                disabled={isLoading}
+                                                                title="Add more concepts"
+                                                                style={{ padding: '2px 6px', background: 'transparent', fontSize: '11px', color: '#94a3b8', borderRadius: '4px', border: '1px solid #e2e8f0' }}
+                                                            >
+                                                                +
+                                                            </button>
+                                                        </div>
+                                                        <div className="suggestion-tabs tags-layout" style={{ gap: '6px' }}>
+                                                            {(concepts as string[]).map((opt, cIdx) => {
+                                                                const uniqueId = `${domain}-${cIdx}`;
+                                                                const isActive = selectedConcepts.has(opt);
+                                                                return (
+                                                                    <div key={uniqueId} className="tag-tooltip-wrapper">
+                                                                        <button
+                                                                            className={`distill-concept-chip ${isActive ? 'active' : ''}`}
+                                                                            onClick={() => {
+                                                                                const next = new Set(selectedConcepts);
+                                                                                if (next.has(opt)) next.delete(opt);
+                                                                                else next.add(opt);
+                                                                                setSelectedConcepts(next);
+                                                                            }}
+                                                                        >
+                                                                            {isActive && <span style={{ marginRight: '4px', fontSize: '10px' }}>✓</span>}
+                                                                            <span className="distill-chip-text">{opt}</span>
+                                                                        </button>
+                                                                        <span className="tag-tooltip-text">{opt}</span>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
                                                     </div>
-                                                    <div className="suggestion-tabs tags-layout" style={{ gap: '6px' }}>
-                                                        {(concepts as string[]).map((opt, cIdx) => {
-                                                            const uniqueId = `${domain}-${cIdx}`;
-                                                            const isActive = aiSuggestionText === opt;
-                                                            return (
-                                                                <div key={uniqueId} className="tag-tooltip-wrapper">
-                                                                    <button
-                                                                        className={`suggestion-tab tag ${isActive ? 'active' : ''}`}
-                                                                        style={{ fontSize: '12px', padding: '4px 10px' }}
-                                                                        onClick={() => setSelectedConcept(opt)}
-                                                                    >
-                                                                        {opt}
-                                                                    </button>
-                                                                    <span className="tag-tooltip-text">{opt}</span>
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            ))}
-                                            <button
-                                                className="btn-text"
-                                                style={{ alignSelf: 'center', fontSize: '12px', color: '#3b82f6', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
-                                                onClick={() => handleDistillSubOp('more_domains')}
-                                                disabled={isLoading}
-                                            >
-                                                <Plus size={14} /> Add More Domains
-                                            </button>
+                                                );
+                                            })}
                                         </div>
                                     ) : isArrayResponse && (
                                         <div className={modalType === 'elevate' || modalType === 'reframe' ? "selection-group" : `suggestion-tabs ${modalType === 'distill' ? 'tags-layout' : ''}`}>
+                                            {(modalType === 'elevate' || modalType === 'reframe') && (
+                                                <div style={{ display: 'flex', gap: '8px', alignSelf: 'stretch', marginTop: '0px' }}>
+                                                    <input
+                                                        type="text"
+                                                        className="modal-textarea"
+                                                        style={{ minHeight: '36px', padding: '6px 12px', flexGrow: 1 }}
+                                                        placeholder={`Suggest a new ${modalType === 'elevate' ? 'elevation' : 'reframe'} direction...`}
+                                                        value={newDomainInput}
+                                                        onChange={e => setNewDomainInput(e.target.value)}
+                                                        onKeyDown={e => {
+                                                            if (e.key === 'Enter' && newDomainInput.trim()) {
+                                                                if (modalType === 'elevate') handleElevateSubOp(); // Standard elevate sub-op handles "more"
+                                                                else handleReframeSubOp({ newDomains: newDomainInput });
+                                                                setNewDomainInput('');
+                                                            }
+                                                        }}
+                                                        disabled={isLoading}
+                                                    />
+                                                    <button
+                                                        className="btn-secondary"
+                                                        style={{ padding: '6px 12px', minHeight: '36px', height: '36px', alignSelf: 'flex-start' }}
+                                                        onClick={() => {
+                                                            if (modalType === 'elevate') handleElevateSubOp();
+                                                            else handleReframeSubOp({ newDomains: newDomainInput });
+                                                            setNewDomainInput('');
+                                                        }}
+                                                        disabled={isLoading || !newDomainInput.trim()}
+                                                    >
+                                                        Add
+                                                    </button>
+                                                </div>
+                                            )}
                                             {genResponse.map((opt: string, idx: number) => {
-                                                const isActive = (modalType === 'elevate' || modalType === 'reframe')
-                                                    ? selectedOptionIndex === idx
-                                                    : selectedOptionIndex === idx;
+                                                const isActive = selectedOptionIndex === idx;
 
                                                 if (modalType === 'elevate' || modalType === 'reframe') {
                                                     return (
@@ -1399,32 +1754,83 @@ export function GlobalModals() {
                                                     </div>
                                                 );
                                             })}
+                                            {(modalType === 'elevate' || modalType === 'reframe') && (
+                                                <button
+                                                    className="btn-secondary"
+                                                    style={{ marginTop: '12px', width: '100%', justifyContent: 'center' }}
+                                                    onClick={() => modalType === 'elevate' ? handleElevateSubOp() : handleReframeSubOp()}
+                                                    disabled={isLoading}
+                                                >
+                                                    {isLoading ? <><span className="btn-spinner" /> Generating...</> : `+ Generate more ${modalType === 'elevate' ? 'suggestions' : 'directions'}`}
+                                                </button>
+                                            )}
                                         </div>
                                     )}
-                                    {modalType !== 'distill' && modalType !== 'elevate' && modalType !== 'reframe' && (
+
+                                    {!isArrayResponse && modalType !== 'distill' && (
                                         <textarea
                                             className="modal-textarea auto-filled"
                                             value={aiSuggestionText}
-                                            onChange={(e) => {
-                                                if (isArrayResponse) {
-                                                    const newArray = [...genResponse];
-                                                    newArray[selectedOptionIndex] = e.target.value;
-                                                    setGenResponse(newArray);
-                                                } else {
-                                                    setGenResponse(e.target.value);
-                                                }
-                                            }}
-                                            readOnly={false}
+                                            onChange={(e) => setGenResponse(e.target.value)}
                                             rows={8}
                                         />
                                     )}
+
+                                    {/* Literature sources — inside scroll area so it's always reachable */}
+                                    {(modalType === 'distill' || modalType === 'elevate') && genRefs && (
+                                        <details className="modal-refs-section" style={{ fontSize: '12px', color: '#64748b' }}>
+                                            <summary style={{ cursor: 'pointer', userSelect: 'none', padding: '6px 0', fontWeight: 500 }}>
+                                                Sources ({genRefs.split('\n').filter(l => l.match(/^\[\d+\]/)).length} papers)
+                                            </summary>
+                                            <div className="modal-refs-body" style={{ marginTop: '6px', paddingLeft: '8px', borderLeft: '2px solid #e2e8f0', lineHeight: '1.7', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '11px' }}>
+                                                {genRefs}
+                                            </div>
+                                        </details>
+                                    )}
                                 </div>
-                                {/* Fixed bottom actions — consistent with other operations */}
+
+                                {/* Fixed bottom actions — choice based bar */}
                                 <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0, flexShrink: 0 }}>
-                                    <button className="btn-secondary" onClick={() => setStep(1)} disabled={isLoading}>Back</button>
-                                    <button className="btn-primary" onClick={handleConfirmSetup} disabled={isLoading}>
-                                        {isLoading ? <><span className="btn-spinner" />Processing…</> : 'Confirm Selection'}
-                                    </button>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                                        {modalType === 'distill' && (
+                                            <label className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b', cursor: 'pointer', margin: 0 }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={appendExplanations}
+                                                    onChange={e => setAppendExplanations(e.target.checked)}
+                                                />
+                                                Append explanations
+                                            </label>
+                                        )}
+                                        {modalType === 'reframe' && (
+                                            <label className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b', cursor: 'pointer', margin: 0 }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={useStructuredFormat}
+                                                    onChange={e => setUseStructuredFormat(e.target.checked)}
+                                                />
+                                                Use structured idea template
+                                            </label>
+                                        )}
+                                        {(modalType !== 'distill' && modalType !== 'elevate' && modalType !== 'reframe') && (
+                                            <button className="btn-secondary" onClick={() => setStep(1)} disabled={isLoading}>Back</button>
+                                        )}
+                                    </div>
+                                    <div style={{ flexGrow: 1 }} />
+                                    {isTextMode ? (
+                                        <div style={{ display: 'flex', gap: '8px' }}>
+                                            <button className="btn-secondary" onClick={() => handleCompleteTextAction('insert-after')} disabled={isLoading || (modalType === 'distill' && selectedConcepts.size === 0)}>
+                                                Insert below
+                                            </button>
+                                            <button className="btn-primary" onClick={() => handleCompleteTextAction('replace')} disabled={isLoading || (modalType === 'distill' && selectedConcepts.size === 0)}>
+                                                {isLoading ? <><span className="btn-spinner" />Processing…</> : 'Replace'}
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <button className="btn-primary" onClick={handleConfirmSetup} disabled={isLoading}>
+                                            {isLoading ? <><span className="btn-spinner" />Processing…</> : 'Enter to Confirm'}
+                                        </button>
+                                    )}
                                 </div>
                             </>
                         );
