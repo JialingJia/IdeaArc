@@ -16,7 +16,7 @@ const API = 'http://localhost:5001';
 // ---------------------------------------------------------------------------
 
 export function GlobalModals() {
-    const { activeModal, closeModal, chatHistory, addChatMessage } = useUiStore();
+    const { activeModal, closeModal, chatHistory, addChatMessage, removeChatMessage } = useUiStore();
     const { nodes, addNode, addEdge, addHistoryLog, updateNodeData } = useStore();
     const location = useLocation();
     const isEditorMode = location.pathname !== '/canvas';
@@ -44,6 +44,9 @@ export function GlobalModals() {
     const [isSelectedExpanded, setIsSelectedExpanded] = useState(true);
     const setGraphDelta = useUiStore(state => state.setGraphDelta);
     const [chatStarted, setChatStarted] = useState(false); // whether seed step passed
+    const [chatError, setChatError] = useState<string | null>(null); // inline SSE error banner
+    const [synthesisStep, setSynthesisStep] = useState<null | 'gathering' | 'writing'>(null);
+    const [isApplying, setIsApplying] = useState(false);
     const [importUrl, setImportUrl] = useState('');
     const [selectedConcept, setSelectedConcept] = useState('');
     const chatEndRef = useRef<HTMLDivElement>(null);
@@ -86,13 +89,11 @@ export function GlobalModals() {
     const selectedText = activeModal.selectedText;
 
     const handleClose = () => {
-        // UI Refactoring Tasks (Completed)
-        // - [x] Refactor Elevate UI
-        // - [x] Research Current Implementation
-        // - [x] Create Implementation Plan
-        // - [x] Add CSS for vertical selection group
-        // - [x] Update Modals.tsx JSX
-        // - [x] Verify UI changes
+        if (chatStarted && chatHistory.length > 2) {
+            if (!window.confirm('You have an ongoing dialogue. Close and lose this conversation?')) {
+                return;
+            }
+        }
         setStep(1);
         setUserInput('');
         setMotivation('');
@@ -111,6 +112,9 @@ export function GlobalModals() {
         setGenResponse(null);
         setSelectedOptionIndex(0);
         setChatStarted(false);
+        setChatError(null);
+        setSynthesisStep(null);
+        setIsApplying(false);
         setIsSelectedExpanded(true);
         setFinalPayload(null);
         closeModal();
@@ -318,6 +322,7 @@ export function GlobalModals() {
 
     const handleApplyEditor = (action: 'append' | 'replace' | 'new-tab') => {
         if (!finalPayload) return;
+        setIsApplying(true);
         const { html, extraData, paperIds } = finalPayload;
         const scaffoldType = modalType || 'unknown';
 
@@ -396,6 +401,7 @@ export function GlobalModals() {
             }
         }
 
+        setIsApplying(false);
         handleClose();
     };
 
@@ -640,7 +646,10 @@ export function GlobalModals() {
     // Chat (Associate / Think OTB)
     // -----------------------------------------------------------------------
     const handleStartChat = () => {
-        // After seed friction question answered, open chat
+        // Clear any stale backend session for this node before starting fresh
+        if (activeModal.nodeId) {
+            fetch(`${API}/api/agent/session/${activeModal.nodeId}`, { method: 'DELETE' }).catch(() => {});
+        }
         setChatStarted(true);
         if (seedInput.trim()) {
             sendChatMessage(seedInput);
@@ -649,6 +658,7 @@ export function GlobalModals() {
 
     const sendChatMessage = async (messageText: string) => {
         if (!messageText.trim()) return;
+        setChatError(null);
         addChatMessage('user', messageText);
         const aiMessageId = uuidv4();
         setIsLoading(true);
@@ -684,13 +694,20 @@ export function GlobalModals() {
                             if (data.done && data.graphDelta) {
                                 setGraphDelta(data.graphDelta);
                             }
+                            if (data.error) {
+                                throw new Error(data.error);
+                            }
                         } catch { /* ignore partial parse */ }
                     }
                 }
             }
         } catch (error) {
             console.error('Chat error:', error);
-            useUiStore.getState().updateChatMessage(aiMessageId, "Error connecting to backend.");
+            // If no tokens were received, remove the empty placeholder instead of leaving a broken bubble
+            if (!useUiStore.getState().chatHistory.find(m => m.id === aiMessageId)?.content.trim()) {
+                useUiStore.getState().removeChatMessage(aiMessageId);
+            }
+            setChatError('Failed to get a response. Please try again.');
         } finally {
             setIsLoading(false);
         }
@@ -707,6 +724,7 @@ export function GlobalModals() {
     const handleConcludeChat = async () => {
         if (chatHistory.length === 0) { handleClose(); return; }
         setIsLoading(true);
+        setSynthesisStep('gathering');
         try {
             // synthesize uses the same /api/agent endpoint (no streaming)
             const synthesizeOp = modalType === 'associate' ? 'associate-synthesize' : 'think-outside-the-box-synthesize';
@@ -723,18 +741,28 @@ export function GlobalModals() {
                     }
                 })
             });
+            setSynthesisStep('writing');
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || `Server error ${res.status}`);
+            }
             const data = await res.json();
             if (data.graphDelta) setGraphDelta(data.graphDelta);
             const output = data.payload?.output;
-            const title = output?.title || 'Synthesized Idea';
+            if (!output?.description) {
+                throw new Error('Synthesis returned empty content. Please try again.');
+            }
+            const title = output.title || 'Synthesized Idea';
             const refsHtml = buildRefsHtml(data.payload?.refs || '');
-            const outHtml = `<p>${output?.description || ''}</p>${refsHtml}`;
+            const outHtml = `<p>${output.description}</p>${refsHtml}`;
 
             promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || []);
-        } catch (error) {
+        } catch (error: any) {
             console.error(error);
+            setChatError(error.message || 'Synthesis failed. Please try again.');
         } finally {
             setIsLoading(false);
+            setSynthesisStep(null);
         }
     };
 
@@ -828,8 +856,9 @@ export function GlobalModals() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             <button
                                 className="btn-secondary"
-                                style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
+                                style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0, opacity: isApplying ? 0.6 : 1 }}
                                 onClick={() => handleApplyEditor('append')}
+                                disabled={isApplying}
                             >
                                 <div style={{ textAlign: 'left' }}>
                                     <div style={{ fontWeight: 600, color: '#1e293b' }}>Append to Document</div>
@@ -839,8 +868,9 @@ export function GlobalModals() {
                             {isTextMode && (
                                 <button
                                     className="btn-secondary"
-                                    style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
+                                    style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0, opacity: isApplying ? 0.6 : 1 }}
                                     onClick={() => handleApplyEditor('replace')}
+                                    disabled={isApplying}
                                 >
                                     <div style={{ textAlign: 'left' }}>
                                         <div style={{ fontWeight: 600, color: '#1e293b' }}>Replace Output Content</div>
@@ -850,8 +880,9 @@ export function GlobalModals() {
                             )}
                             <button
                                 className="btn-secondary"
-                                style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0 }}
+                                style={{ padding: '14px', justifyContent: 'flex-start', background: '#f8fafc', border: '1px solid #e2e8f0', height: 'auto', gap: 0, opacity: isApplying ? 0.6 : 1 }}
                                 onClick={() => handleApplyEditor('new-tab')}
+                                disabled={isApplying}
                             >
                                 <div style={{ textAlign: 'left' }}>
                                     <div style={{ fontWeight: 600, color: '#1e293b' }}>Open in New Tab</div>
@@ -925,6 +956,11 @@ export function GlobalModals() {
                             </div>
 
                             <div className="chat-input-area">
+                                {chatError && (
+                                    <div style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#dc2626', fontSize: '13px', marginBottom: '8px' }}>
+                                        {chatError}
+                                    </div>
+                                )}
                                 <form onSubmit={handleSendChatMessage} className="chat-form">
                                     <input
                                         type="text"
@@ -934,12 +970,12 @@ export function GlobalModals() {
                                         className="chat-input"
                                         autoFocus
                                     />
-                                    <button type="submit" className="chat-send-btn" disabled={!chatInput.trim()}>
+                                    <button type="submit" className="chat-send-btn" disabled={!chatInput.trim() || isLoading}>
                                         <Send size={16} />
                                     </button>
                                 </form>
                                 <button className="btn-primary conclude-btn" onClick={handleConcludeChat} disabled={isLoading}>
-                                    {isLoading ? 'Synthesizing...' : 'Conclude Dialogue & Save to Idea'}
+                                    {synthesisStep === 'gathering' ? 'Gathering papers...' : synthesisStep === 'writing' ? 'Synthesizing...' : 'Conclude Dialogue & Save to Idea'}
                                 </button>
                             </div>
                         </>

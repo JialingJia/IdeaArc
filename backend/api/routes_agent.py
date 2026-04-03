@@ -1,10 +1,11 @@
 import json
+import re
 from flask import Blueprint, request, jsonify, Response, stream_with_context
 from langchain_core.messages import AIMessageChunk
 
-from config.operations import OPERATION_CONFIG, get_session_history
+from config.operations import OPERATION_CONFIG, get_session_history, clear_session
 from knowledge_graph import canvas_graph
-from services.operation_service import dispatch_operation
+from services.operation_service import dispatch_operation, _parse_paper_block
 from services.graph_service import ingest_paper_unified
 from agents.text_agent import _filter_and_renumber_refs
 from agents.dialogue_agent import react_agent
@@ -168,42 +169,27 @@ def agent_stream():
 
                 # Link papers found during dialogue to the graph
                 for ref_block in references:
-                    for paper in ref_block.split("\n\n---\n\n"):
-                        lines = paper.strip().split("\n")
-                        p_title, p_url, p_abstract = "", "", ""
-                        for line in lines:
-                            if line.startswith("Title: "):
-                                p_title = line[7:]
-                            elif line.startswith("URL: "):
-                                p_url = line[5:]
-                            elif line.startswith("Abstract: "):
-                                p_abstract = line[10:]
-                        if p_title:
-                            paper_id = p_url.split("/")[-1] if p_url else p_title
+                    for paper_block in ref_block.split("\n\n---\n\n"):
+                        p = _parse_paper_block(paper_block)
+                        if p["title"]:
+                            paper_id = p["url"].split("/")[-1] if p["url"] else p["title"]
                             ingest_paper_unified({
                                 "id": paper_id,
-                                "title": p_title,
-                                "abstract": p_abstract,
+                                "title": p["title"],
+                                "abstract": p["abstract"],
                                 "authors": [],
                                 "year": None,
                                 "venue": "OpenAlex",
-                            }, link_to_node=None)
+                            }, link_to_node=session_id)
 
                 reference_appendix = ""
                 if references:
                     reference_appendix = "\n\n**References:**\n"
                     for ref_block in references:
-                        for paper in ref_block.split("\n\n---\n\n"):
-                            lines = paper.strip().split("\n")
-                            title = "Unknown Paper"
-                            url = ""
-                            for line in lines:
-                                if line.startswith("Title: "):
-                                    title = line[7:]
-                                if line.startswith("URL: "):
-                                    url = line[5:]
-                            if url:
-                                reference_appendix += f"- [{title}]({url})\n"
+                        for paper_block in ref_block.split("\n\n---\n\n"):
+                            p = _parse_paper_block(paper_block)
+                            if p["url"]:
+                                reference_appendix += f"- [{p['title'] or 'Unknown Paper'}]({p['url']})\n"
                     yield f"data: {json.dumps({'token': reference_appendix})}\n\n"
 
                     for n_m in reversed(new_messages):
@@ -226,3 +212,14 @@ def agent_stream():
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 
     return Response(stream_with_context(generate()), content_type='text/event-stream')
+
+
+# ===========================================================================
+# SESSION MANAGEMENT
+# ===========================================================================
+
+@agent_bp.route('/session/<session_id>', methods=['DELETE'])
+def delete_session(session_id: str):
+    """Clear a dialogue session so the next dialogue starts fresh."""
+    clear_session(session_id)
+    return jsonify({"ok": True})
