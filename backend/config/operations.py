@@ -1,14 +1,37 @@
+import time
 from langchain_community.chat_message_histories import ChatMessageHistory
 
 # ---------------------------------------------------------------------------
 # Session store (dialogue operations)
 # ---------------------------------------------------------------------------
 session_store: dict[str, ChatMessageHistory] = {}
+_session_last_accessed: dict[str, float] = {}
+
+_SESSION_TTL = 172800  # 48 hours in seconds
+_CLEANUP_THRESHOLD = 50  # only run cleanup when store grows beyond this size
 
 def get_session_history(session_id: str) -> ChatMessageHistory:
     if session_id not in session_store:
         session_store[session_id] = ChatMessageHistory()
+    _session_last_accessed[session_id] = time.time()
+    if len(session_store) > _CLEANUP_THRESHOLD:
+        cleanup_old_sessions()
     return session_store[session_id]
+
+def clear_session(session_id: str) -> None:
+    """Remove a session from the store, e.g. when the user starts a fresh dialogue."""
+    session_store.pop(session_id, None)
+    _session_last_accessed.pop(session_id, None)
+
+def cleanup_old_sessions(max_age_seconds: int = _SESSION_TTL) -> None:
+    """Evict sessions that haven't been accessed within max_age_seconds."""
+    now = time.time()
+    stale = [sid for sid, ts in _session_last_accessed.items() if now - ts > max_age_seconds]
+    for sid in stale:
+        session_store.pop(sid, None)
+        _session_last_accessed.pop(sid, None)
+    if stale:
+        print(f"[session_cleanup] Evicted {len(stale)} stale session(s).")
 
 # ---------------------------------------------------------------------------
 # Operation Configuration Registry

@@ -810,6 +810,36 @@ body {
     margin-top: 1px;
 }
 
+/* Custom sub-dimension explore input row */
+.distill-custom-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #e2e8f0;
+}
+
+/* Append-explanations checkbox label at bottom of distill modal */
+.distill-explain-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #475569;
+    cursor: pointer;
+    user-select: none;
+    flex-shrink: 0;
+}
+
+.distill-explain-checkbox input[type="checkbox"] {
+    accent-color: var(--primary-color);
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+}
+
+
 /* History Tracker Styles */
 .history-tracker {
     position: absolute;
@@ -1451,7 +1481,7 @@ body {
     width: 1px;
     height: 24px;
     background: #e2e8f0;
-    margin: 0 12px;
+    margin: 0 6px;
 }
 
 .styling-group button.is-active {

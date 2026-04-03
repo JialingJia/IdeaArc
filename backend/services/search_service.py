@@ -1,4 +1,5 @@
 import os
+import re
 import requests
 import arxiv
 import math
@@ -25,7 +26,7 @@ def reconstruct_abstract(inv_idx: dict) -> str:
         print(f"Error reconstructing abstract: {e}")
         return ""
 
-def search_openalex(query: str, offset: int = 0, limit: int = 10) -> list:
+def search_openalex(query: str, offset: int = 0, limit: int = 10, sort_by: str = "relevance") -> list:
     """Helper to query OpenAlex API"""
     url = "https://api.openalex.org/works"
     page = math.floor(offset / limit) + 1
@@ -34,6 +35,12 @@ def search_openalex(query: str, offset: int = 0, limit: int = 10) -> list:
         "per-page": limit,
         "page": page,
     }
+
+    # When sort_by is 'citations', override ranking by citation count.
+    # When sort_by is 'relevance' (default), omit sort so OpenAlex uses
+    # its built-in relevance_score for the search query — best for semantic match.
+    if sort_by == "citations":
+        params["sort"] = "cited_by_count:desc"
     
     # Polite pool requires email
     headers = {"mailto": "ideatracker@example.com"}
@@ -74,11 +81,18 @@ def search_arxiv(query: str, limit: int = 10) -> list:
         print(f"ArXiv API error: {e}")
         return []
 
-def hybrid_search(query: str, offset: int = 0, limit: int = 10) -> list:
-    """Unified search: queries OpenAlex, falls back to ArXiv, returns standardized paper dicts."""
+def _normalize_title(title: str) -> str:
+    """Lowercase and strip punctuation for deduplication comparison."""
+    return re.sub(r'[^a-z0-9 ]', '', (title or '').lower()).strip()
+
+
+def hybrid_search(query: str, offset: int = 0, limit: int = 10, sort_by: str = "relevance") -> list:
+    """Unified search: queries OpenAlex, falls back to ArXiv, returns standardized paper dicts.
+    sort_by: 'relevance' (default, best semantic match) or 'citations' (ranked by citation count).
+    """
     results = []
     try:
-        results_data = search_openalex(query, offset=offset, limit=limit)
+        results_data = search_openalex(query, offset=offset, limit=limit, sort_by=sort_by)
         if not results_data:
             print("OpenAlex search returned no results, falling back to ArXiv...")
             results_data = search_arxiv(query, limit=limit)
@@ -117,17 +131,41 @@ def hybrid_search(query: str, offset: int = 0, limit: int = 10) -> list:
                     "authors": authors,
                     "year": r.get('publication_year', 0),
                     "venue": venue,
+                    "cited_by_count": r.get('cited_by_count', 0),  # Issue 2: expose citation count
                 }
             results.append(paper_dict)
     except Exception as e:
         print(f"Hybrid search error: {e}")
-    return results
+
+    # Issue 7: Deduplicate by normalized title to catch same paper from different sources
+    seen_titles = set()
+    deduped = []
+    for p in results:
+        norm = _normalize_title(p.get('title', ''))
+        if norm and norm not in seen_titles:
+            seen_titles.add(norm)
+            deduped.append(p)
+    return deduped
 
 # ---------------------------------------------------------------------------
 # Helper: fetch paper abstract
 # ---------------------------------------------------------------------------
 def fetch_article_abstract(identifier: str) -> str:
     """Fetch abstract from OpenAlex or ArXiv based on identifier."""
+    # Issue 5: Check KG cache first before hitting the API
+    try:
+        from knowledge_graph import canvas_graph
+        if identifier in canvas_graph._nodes:
+            node = canvas_graph._nodes[identifier]
+            cached_abstract = node.get("abstract", "")
+            if cached_abstract:
+                title = node.get("title", identifier)
+                url = node.get("url", "")
+                venue = node.get("venue", "KnowledgeGraph")
+                return f"Source: {venue}\nTitle: {title}\nURL: {url}\nAbstract: {cached_abstract}"
+    except Exception:
+        pass  # Proceed to API if KG lookup fails
+
     # 1. ArXiv fallback checking
     if "arxiv" in identifier.lower() or "arxiv.org" in identifier.lower():
         arxiv_id = identifier.replace("arxiv:", "").split("/")[-1]

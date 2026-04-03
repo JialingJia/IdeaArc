@@ -19,7 +19,7 @@ import os
 
 # Base LLM for background extraction
 llm = ChatOpenAI(
-    model="Qwen3-32B",
+    model="Qwen3-32B-SC",
     api_key=os.environ.get("LITELLM_API_KEY"),
     base_url="https://ai.tejas.tacc.utexas.edu/v1",
     temperature=0.7

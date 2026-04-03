@@ -11,6 +11,21 @@ from agents.text_agent import _run_chain, clean_json_string
 from agents.dialogue_agent import react_agent
 from config.operations import get_session_history
 
+def _parse_paper_block(block: str) -> dict:
+    """Parse a search_papers tool output block into a dict with id/title/url/abstract keys."""
+    result = {"id": "", "title": "", "url": "", "abstract": ""}
+    for line in block.strip().split("\n"):
+        if line.startswith("ID: "):
+            result["id"] = line[4:]
+        elif line.startswith("Title: "):
+            result["title"] = line[7:]
+        elif line.startswith("URL: "):
+            result["url"] = line[5:]
+        elif line.startswith("Abstract: "):
+            result["abstract"] = line[10:]
+    return result
+
+
 def _enrich_with_papers(node_id: str, query: str, max_papers: int = 8):
     """
     Return (abstracts_ctx, refs_text) for a node.
@@ -204,7 +219,8 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             result = _run_chain(cfg["persona"], prompt)
             try:
                 result_map = json.loads(clean_json_string(result))
-            except:
+            except (json.JSONDecodeError, ValueError) as e:
+                print(f"[distill/more_domains] JSON parse failed: {e}")
                 return {"output": {}, "refs": "", "paperIds": []}
             
             all_refs = []
@@ -238,7 +254,8 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             result = _run_chain(cfg["persona"], prompt)
             try:
                 concepts = json.loads(clean_json_string(result))
-            except:
+            except (json.JSONDecodeError, ValueError) as e:
+                print(f"[distill/more_concepts] JSON parse failed: {e}")
                 return {"output": {}, "refs": "", "paperIds": []}
             
             abs_ctx, refs, p_ids = _gap_aware_enrich(
@@ -533,16 +550,11 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             msg_type = getattr(m, "type", "")
             if msg_type == "tool" and getattr(m, "name", "") == "search_papers":
                 for paper_block in m.content.split("\n\n---\n\n"):
-                    lines = paper_block.strip().split("\n")
-                    p_title, p_url, p_abstract, p_id = "", "", "", ""
-                    for line in lines:
-                        if line.startswith("ID: "): p_id = line[4:]
-                        elif line.startswith("Title: "): p_title = line[7:]
-                        elif line.startswith("URL: "): p_url = line[5:]
-                        elif line.startswith("Abstract: "): p_abstract = line[10:]
-                    
+                    p = _parse_paper_block(paper_block)
+                    p_id, p_title, p_url, p_abstract = p["id"], p["title"], p["url"], p["abstract"]
+
                     if p_id and p_id in gap_paper_ids:
-                        continue # Already caught by gap_aware_enrich
+                        continue  # Already caught by gap_aware_enrich
 
                     if p_title:
                         paper_idx += 1
@@ -550,7 +562,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                             f"[{paper_idx}] Title: {p_title}\nAbstract: {p_abstract[:600]}"
                         )
                         chat_refs_parts.append(f"[{paper_idx}] {p_title}. Academic Search. {p_url}" if p_url else f"[{paper_idx}] {p_title}. Academic Search.")
-                        
+
                         # Ensure it's in the graph
                         norm_id = ingest_paper_unified({
                             "id": p_id or p_url or p_title,
@@ -596,7 +608,11 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         # Strip <think>...</think> blocks before JSON extraction, as Qwen3 may embed them
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\{.*\}', result, re.DOTALL)
-        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        try:
+            result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        except (json.JSONDecodeError, ValueError) as e:
+            print(f"[associate-synthesize] JSON parse failed: {e}\nRaw result: {result}")
+            raise ValueError(f"Synthesis produced invalid JSON. Raw output: {result[:300]}")
         print(f"[associate-synthesize] parsed result_json: {result_json}")
         
         # Lineage

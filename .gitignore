@@ -16,6 +16,7 @@ backend/*.pyc
 backend/*.pyo
 **/__pycache__/
 *.py[cod]
+.claude/
 
 # Environment variables (never commit secrets!)
 .env

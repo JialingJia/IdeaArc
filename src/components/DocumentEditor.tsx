@@ -150,14 +150,16 @@ export function DocumentEditor() {
     // Handle incoming events from the Agent Operations
     useEffect(() => {
         const handleAppend = (e: Event) => {
-            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string }>;
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string, title?: string }>;
             if (customEvent.detail.nodeId === activeTabId && editor) {
                 const stateBefore = editor.getHTML();
 
                 editor.commands.insertContentAt(editor.state.doc.content.size - 1, customEvent.detail.content);
                 const stateAfter = editor.getHTML();
 
-                updateTabContent(activeTabId, stateAfter);
+                // Fix Bug 1: Update tab title from elaborate/AI operation if provided
+                const newTitle = customEvent.detail.title;
+                updateTabContent(activeTabId, stateAfter, newTitle || undefined);
 
                 addTrajectoryEvent({
                     id: uuidv4(),
@@ -201,6 +203,35 @@ export function DocumentEditor() {
             }
         };
 
+        const handleInsertAfter = (e: Event) => {
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string }>;
+            if (customEvent.detail.nodeId === activeTabId && editor) {
+                const stateBefore = editor.getHTML();
+                // $to.after() = position after the closing token of the current block,
+                // so content is inserted as a new paragraph, not appended inline.
+                const insertPos = editor.state.selection.$to.after();
+
+                editor.chain()
+                    .focus()
+                    .insertContentAt(insertPos, customEvent.detail.content)
+                    .run();
+
+                const stateAfter = editor.getHTML();
+                updateTabContent(activeTabId, stateAfter);
+
+                addTrajectoryEvent({
+                    id: uuidv4(),
+                    timestamp: Date.now(),
+                    scaffoldType: customEvent.detail.scaffoldType || 'insert-after',
+                    level: 'text',
+                    stateBefore,
+                    stateAfter,
+                    parentId: activeTab!.historyCursor,
+                    tabId: activeTabId
+                });
+            }
+        };
+
         const handleSetContent = (e: Event) => {
             const customEvent = e as CustomEvent<string>;
             if (editor) {
@@ -208,13 +239,51 @@ export function DocumentEditor() {
             }
         };
 
+        const handleUpdateTitle = (e: Event) => {
+            const customEvent = e as CustomEvent<{ nodeId: string, title: string }>;
+            if (customEvent.detail.nodeId === activeTabId && editor) {
+                const { title } = customEvent.detail;
+                const { doc } = editor.state;
+                let headingFrom = -1;
+                let headingTo = -1;
+                // Find the first heading node and compute CONTENT positions only.
+                // node.content.size = number of characters inside the heading.
+                // headingFrom = offset + 1 (enter the node past its opening boundary)
+                // headingTo   = offset + 1 + node.content.size (end of text, before closing boundary)
+                // Using nodeSize - 1 was wrong — it included the closing boundary and caused
+                // deleteRange to merge the heading with the next block, corrupting the document.
+                doc.forEach((node, offset) => {
+                    if (headingFrom === -1 && node.type.name === 'heading') {
+                        headingFrom = offset + 1;
+                        headingTo = offset + 1 + node.content.size;
+                    }
+                });
+                if (headingFrom !== -1) {
+                    // Select the heading text and replace it inline — setTextSelection + insertContent
+                    // correctly inserts as inline text rather than wrapping in a block element.
+                    editor.chain()
+                        .focus()
+                        .setTextSelection({ from: headingFrom, to: headingTo })
+                        .insertContent(title)
+                        .run();
+                } else {
+                    // No heading found — prepend a new h1 before any existing content
+                    editor.commands.insertContentAt(0, `<h1>${title}</h1>`);
+                }
+            }
+        };
+
         window.addEventListener('editor:append', handleAppend);
         window.addEventListener('editor:replace', handleReplace);
+        window.addEventListener('editor:insert-after', handleInsertAfter);
         window.addEventListener('editor:set-content', handleSetContent);
+        window.addEventListener('editor:update-title', handleUpdateTitle);
         return () => {
             window.removeEventListener('editor:append', handleAppend);
             window.removeEventListener('editor:replace', handleReplace);
+            window.removeEventListener('editor:insert-after', handleInsertAfter);
             window.removeEventListener('editor:set-content', handleSetContent);
+            window.removeEventListener('editor:update-title', handleUpdateTitle);
         };
     }, [editor, activeTabId, activeTab, updateTabContent, addTrajectoryEvent]);
 
@@ -309,7 +378,7 @@ export function DocumentEditor() {
 
                 {/* AI Text Formatting */}
                 <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
-                    <span className="toolbar-label">✨ AI Text</span>
+                    <span className="toolbar-label">Text</span>
                     <button disabled={!hasTextSelected} onClick={() => openModal('distill', activeTabId, localSelectedText)} title="Distill selected text"><Wand2 size={16} /> Distill</button>
                     <button disabled={!hasTextSelected} onClick={() => openModal('elevate', activeTabId, localSelectedText)} title="Elevate selected text"><ArrowUpCircle size={16} /> Elevate</button>
                     <button disabled={!hasTextSelected} onClick={() => openModal('revise', activeTabId, localSelectedText)} title="Revise selected text"><Edit3 size={16} /> Revise</button>
@@ -319,7 +388,7 @@ export function DocumentEditor() {
 
                 {/* AI Document Operations */}
                 <div className={`toolbar-group ai-group ${!hasDescription ? 'disabled' : ''}`}>
-                    <span className="toolbar-label">✨ AI Document</span>
+                    <span className="toolbar-label">Idea</span>
                     <button disabled={!hasDescription} onClick={() => openModal('elaborate', activeTabId)} title="Elaborate Document"><PlusCircle size={16} /> Elaborate</button>
                     <button disabled={!hasDescription} onClick={() => openModal('reframe', activeTabId)} title="Reframe Document"><GitMerge size={16} /> Reframe</button>
                     <button disabled={!hasDescription} onClick={() => openModal('critique', activeTabId)} title="Critique Document"><CheckSquare size={16} /> Critique</button>

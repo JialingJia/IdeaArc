@@ -34,13 +34,16 @@ export function IdeaTrajectory() {
             }
         }
 
-        const markers = new Map<string, string[]>();
+        // Store tabId per trajectory node, NOT tab.title — so the badge always reads
+        // the current live title from `tabs` at render time, not the stale title
+        // that existed when addTrajectoryEvent fired (before editor:update-title ran).
+        const markers = new Map<string, string[]>();  // nodeId -> tabId[]
         const colorMap = new Map<string, number>();
         tabs.forEach(tab => {
             colorMap.set(tab.id, tab.colorIndex);
             if (tab.historyCursor) {
                 const current = markers.get(tab.historyCursor) || [];
-                markers.set(tab.historyCursor, [...current, tab.title || 'Untitled']);
+                markers.set(tab.historyCursor, [...current, tab.id]);
             }
         });
 
@@ -200,9 +203,14 @@ export function IdeaTrajectory() {
                                                     
                                                     {markers.length > 0 && (
                                                         <div className="tab-markers">
-                                                            {markers.map(title => (
-                                                                <span key={title} className={`tab-badge trajectory-color-${tabColorMap.get(node.tabId) ?? 0}`} title={title}>{title}</span>
-                                                            ))}
+                                                            {markers.map(tabId => {
+                                                                // Resolve live title at render time — not from memo
+                                                                const tab = tabs.find(t => t.id === tabId);
+                                                                const label = tab?.title || 'Untitled';
+                                                                return (
+                                                                    <span key={tabId} className={`tab-badge trajectory-color-${tabColorMap.get(node.tabId) ?? 0}`} title={label}>{label}</span>
+                                                                );
+                                                            })}
                                                         </div>
                                                     )}
                                                 </div>

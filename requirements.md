@@ -51,7 +51,7 @@ LITELLM_API_KEY=your_api_key_here
 ```
 
 The LLM is served via a LiteLLM-compatible endpoint:
-- **Model:** `Qwen3-32B`
+- **Model:** `Qwen3-32B-SC`
 - **Base URL:** `https://ai.tejas.tacc.utexas.edu/v1`
 - **Auth:** Bearer token via `LITELLM_API_KEY`
 

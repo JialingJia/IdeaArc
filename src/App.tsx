@@ -253,11 +253,11 @@ function EditorWorkspace() {
         <div className="app-container">
             <DocumentEditor />
             <IdeaTrajectory />
-            <div style={{ position: 'absolute', bottom: 20, left: 20, zIndex: 100 }}>
+            {/* <div style={{ position: 'absolute', bottom: 20, left: 20, zIndex: 100 }}>
                 <Link to="/canvas" style={{ background: '#3b82f6', color: 'white', padding: '8px 16px', borderRadius: '8px', textDecoration: 'none', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)' }}>
                     Switch to Legacy Canvas
                 </Link>
-            </div>
+            </div> */}
             {/* We render GlobalModals here so sidebar interaction modals overlay on top of editor */}
             <GlobalModals />
         </div>

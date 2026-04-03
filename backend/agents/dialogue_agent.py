@@ -18,7 +18,7 @@ def search_papers(
     """
     node_id = config.get("configurable", {}).get("node_id")
     try:
-        results = hybrid_search(query, limit=3)
+        results = hybrid_search(query, limit=5)  # Issue 3: raised from 3 for better coverage
             
         if not results:
             return "No results found."
