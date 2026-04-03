@@ -179,38 +179,10 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                 result_map = json.loads(clean_json_string(result))
             except Exception as e:
                 print(f"[OperationService] JSON parse failed for distill: {e}")
-                return {"output": {"General": ["Concept extraction failed. Please try again."]}, "refs": "", "paperIds": []}
+                return {"output": {"Error": ["Concept extraction failed. Please try again."]}, "refs": "", "paperIds": []}
             
-            # Pass 2: Ground each domain with UNIQUE citation indices (run in parallel)
-            domains = list(result_map.items())
-            # Pre-assign start indices assuming up to 8 papers per domain
-            start_indices = [1 + i * 8 for i in range(len(domains))]
-
-            def _enrich_domain(args):
-                domain_name, concepts, start_idx = args
-                _, refs, p_ids = _gap_aware_enrich(
-                    node_id,
-                    idea_title=node_content.get('title', ''),
-                    idea_description=node_content.get('description', ''),
-                    task_context=f"Distilling into domain: {domain_name}. User focus: {user_reflection}. Source text: {selected_text}",
-                    start_index=start_idx
-                )
-                return domain_name, concepts, refs, p_ids
-
-            enrich_args = [(dn, c, si) for (dn, c), si in zip(domains, start_indices)]
-            with concurrent.futures.ThreadPoolExecutor(max_workers=len(domains)) as executor:
-                domain_results = list(executor.map(_enrich_domain, enrich_args))
-
-            all_refs = []
-            all_paper_ids = []
-            final_map = {}
-            for domain_name, concepts, refs, p_ids in domain_results:
-                final_map[domain_name] = concepts
-                if refs:
-                    all_refs.append(f"--- {domain_name} ---\n{refs}")
-                all_paper_ids.extend(p_ids)
-
-            return {"output": final_map, "refs": "\n".join(all_refs), "paperIds": list(set(all_paper_ids))}
+            # Lazy Loading: Return domains immediately without fetching literature
+            return {"output": result_map, "refs": "", "paperIds": []}
 
         elif sub_op == "more_domains":
             existing_domains = user_input.get("existingDomains", [])
@@ -232,28 +204,9 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                 result_map = json.loads(clean_json_string(result))
             except (json.JSONDecodeError, ValueError) as e:
                 print(f"[distill/more_domains] JSON parse failed: {e}")
-                return {"output": {}, "refs": "", "paperIds": []}
+                return {"output": {"Error": ["Failed to extract new domains. Please try again."]}, "refs": "", "paperIds": []}
             
-            all_refs = []
-            all_paper_ids = []
-            final_map = {}
-            # Start index should ideally be passed from FE to keep sequence, but for now we start high or just restart
-            current_ref_idx = 10 
-            
-            for domain_name, concepts in result_map.items():
-                abs_ctx, refs, p_ids = _gap_aware_enrich(
-                    node_id,
-                    idea_title=node_content.get('title', ''),
-                    idea_description=node_content.get('description', ''),
-                    task_context=f"Distilling more domains: {domain_name}. Source text: {selected_text}",
-                    start_index=current_ref_idx
-                )
-                final_map[domain_name] = concepts
-                if refs: all_refs.append(f"--- {domain_name} ---\n{refs}")
-                all_paper_ids.extend(p_ids)
-                current_ref_idx += len(p_ids)
-            
-            return {"output": final_map, "refs": "\n".join(all_refs), "paperIds": list(set(all_paper_ids))}
+            return {"output": result_map, "refs": "", "paperIds": []}
 
         elif sub_op == "more_concepts":
             target_domain = user_input.get("domain", "")
@@ -267,8 +220,44 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                 concepts = json.loads(clean_json_string(result))
             except (json.JSONDecodeError, ValueError) as e:
                 print(f"[distill/more_concepts] JSON parse failed: {e}")
-                return {"output": {}, "refs": "", "paperIds": []}
+                return {"output": {"Error": ["Failed to extract more concepts."]}, "refs": "", "paperIds": []}
             return {"output": {target_domain: concepts}, "refs": "", "paperIds": []}
+
+        elif sub_op == "finalize":
+            selected_concepts = user_input.get("selectedConcepts", [])
+            append_explanations = user_input.get("appendExplanations", False)
+            
+            # Target literature search only for the selected concepts
+            task_context_str = ", ".join(selected_concepts)
+            abs_ctx, refs, p_ids = _gap_aware_enrich(
+                node_id,
+                idea_title=node_content.get('title', ''),
+                idea_description=node_content.get('description', ''),
+                task_context=f"Grounding these specific extracted concepts: {task_context_str}. Source text: {selected_text}"
+            )
+            
+            # Link all selected concepts to the KG safely
+            for concept in selected_concepts[:10]:
+                canvas_graph.add_idea_node(node_id)
+                concept_id = canvas_graph.add_concept(concept[:120])
+                canvas_graph.link(node_id, "has_concept", concept_id)
+            
+            # Fetch explanations if requested
+            explanations = {}
+            if append_explanations:
+                prompt = (
+                    f"Based on the context of '{node_content.get('title')}', "
+                    f"provide a one-sentence academic explanation for each of the following concepts: "
+                    f"{', '.join(selected_concepts)}. "
+                    "Return ONLY a strict JSON object where keys are the concepts and values are the explanations."
+                )
+                result = _run_chain(cfg["persona"], prompt)
+                try:
+                    explanations = json.loads(clean_json_string(result))
+                except:
+                    explanations = {term: "" for term in selected_concepts}
+            
+            return {"output": {"explanations": explanations}, "refs": refs, "paperIds": p_ids}
 
     # ELEVATE / REVISE
     elif operation in ("elevate", "revise"):
@@ -338,10 +327,17 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
     elif operation == "register-concept":
         node_id = user_input.get("nodeId", "")
         concept_label = user_input.get("conceptLabel", "")
-        if node_id and concept_label:
+        concept_labels = user_input.get("conceptLabels", [])
+        
+        if concept_label:
+            concept_labels.append(concept_label)
+            
+        if node_id and concept_labels:
             canvas_graph.add_idea_node(node_id)
-            concept_id = canvas_graph.add_concept(concept_label)
-            canvas_graph.link(node_id, "has_concept", concept_id)
+            for label in concept_labels:
+                if label:
+                    concept_id = canvas_graph.add_concept(label)
+                    canvas_graph.link(node_id, "has_concept", concept_id)
         return {"output": "ok"}
 
     # -----------------------------------------------------------------------

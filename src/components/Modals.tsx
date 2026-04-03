@@ -733,32 +733,56 @@ export function GlobalModals() {
                 }
             }
 
-            if (appendExplanations) {
-                setIsLoading(true);
-                try {
-                    const res = await fetch(`${API}/api/agent`, {
+            setIsLoading(true);
+            try {
+                const res = await fetch(`${API}/api/agent`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        operation: 'distill',
+                        selectedText,
+                        nodeContent: { title: itemTitle, description: itemDesc },
+                        userInput: {
+                            subOperation: 'finalize',
+                            selectedConcepts: selectedList,
+                            appendExplanations,
+                            nodeId: activeModal.nodeId
+                        }
+                    })
+                });
+                const data = await res.json();
+                
+                // If papers were found, link them immediately
+                const paperIds = data.payload?.paperIds || [];
+                if (paperIds.length > 0 && activeModal.nodeId) {
+                    fetch(`${API}/api/graph/link-batch`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            operation: 'distill-explain',
-                            nodeContent: { title: itemTitle, description: itemDesc },
-                            userInput: { concept_terms: selectedList }
+                            sourceId: activeModal.nodeId,
+                            targetIds: paperIds,
+                            edgeType: "cites",
+                            sourceContent: { title: itemTitle, description: itemDesc }
                         })
-                    });
-                    const data = await res.json();
-                    const explanations = data.payload?.output || {};
+                    }).then(r => r.json()).then(d => {
+                        if (d.graphDelta) setGraphDelta(d.graphDelta);
+                    }).catch(console.error);
+                }
+
+                if (appendExplanations) {
+                    const explanations = data.payload?.output?.explanations || {};
                     resultText = selectedList.map(term => {
                         const exp = explanations[term];
                         return exp ? `**${term}**: ${exp}` : term;
                     }).join('\n\n');
-                } catch (e) {
-                    console.error('Explanation fetch failed:', e);
+                } else {
                     resultText = selectedList.join(', ');
-                } finally {
-                    setIsLoading(false);
                 }
-            } else {
+            } catch (e) {
+                console.error('Finalize fetch failed:', e);
                 resultText = selectedList.join(', ');
+            } finally {
+                setIsLoading(false);
             }
         } else {
             resultText = Array.isArray(genResponse)
@@ -767,17 +791,17 @@ export function GlobalModals() {
         }
 
         if (resultText) {
-            // Write selected concept to Knowledge Graph (distill / elevate only)
-            if ((modalType === 'distill' || modalType === 'elevate') && activeModal.nodeId) {
-                const firstTerm = modalType === 'distill' ? Array.from(selectedConcepts)[0] : resultText;
-                if (firstTerm) {
+            // Write selected concept to Knowledge Graph (elevate only) - distill does it natively in finalize
+            if (modalType === 'elevate' && activeModal.nodeId) {
+                const singleTerm = resultText;
+                if (singleTerm) {
                     fetch(`${API}/api/agent`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             operation: 'register-concept',
                             nodeContent: { title: itemTitle, description: itemDesc },
-                            userInput: { nodeId: activeModal.nodeId, conceptLabel: firstTerm.slice(0, 120) }
+                            userInput: { nodeId: activeModal.nodeId, conceptLabel: singleTerm.slice(0, 120) }
                         })
                     }).catch(() => { });
                 }
