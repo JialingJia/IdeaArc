@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Copy, ArrowLeftToLine, Check } from 'lucide-react';
+import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { useEditorStore } from '../store/useEditorStore';
 
@@ -32,6 +32,7 @@ export function BaselineChat() {
     const [isLoading, setIsLoading] = useState(false);
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [appliedId, setAppliedId] = useState<string | null>(null);
+    const [isExpanded, setIsExpanded] = useState(false);
     const chatEndRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -158,15 +159,25 @@ export function BaselineChat() {
     };
 
     return (
-        <div style={{ width: 450, display: 'flex', flexDirection: 'column', height: '100%', background: '#fff', borderLeft: '1px solid #e2e8f0', zIndex: 50 }}>
+        <div style={{ width: isExpanded ? 800 : 450, position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', background: '#fff', borderLeft: '1px solid #e2e8f0', zIndex: 50, flexShrink: 0, transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
             <div style={{ padding: '16px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
                 <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>Chat</h3>
-                <button
-                    onClick={handleClearChat}
-                    style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b' }}
-                >
-                    Clear History
-                </button>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                        onClick={() => setIsExpanded(!isExpanded)}
+                        style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}
+                        title={isExpanded ? "Collapse" : "Expand"}
+                    >
+                        {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                        {isExpanded ? "Collapse" : "Expand"}
+                    </button>
+                    <button
+                        onClick={handleClearChat}
+                        style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}
+                    >
+                        Clear History
+                    </button>
+                </div>
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>

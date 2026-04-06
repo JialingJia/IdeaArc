@@ -1830,8 +1830,8 @@
     },
     "baseline_session": {
       "type": "IdeaNode",
-      "title": "Modeling Misinformation Diffusion as Emergent Collective Intentionality in Social Media Ecosystems",
-      "description": "<h1>Modeling Misinformation Diffusion as Emergent Collective Intentionality in Social Media Ecosystems</h1><p>This study investigates how decentralized, self-organizing patterns of misinformation networks mirror emergent systems in complexity science, such as ant colony optimization and flocking behavior, to scale disinformation through shared intentionality. By mapping the feedback loops, local interaction rules, and environmental cues (e.g., algorithmic amplification) that drive emergent coordination in natural systems to social media dynamics, the research operationalizes collective intentionality as a socio-technical phenomenon. Key mechanisms include algorithmic reinforcement as 'environmental pheromone trails' [2], where platform design shapes the evolution of disinformation strategies via engagement-driven feedback loops [1], and intentional human agency as a hybrid layer of cognitive and normative decision-making absent in purely biological systems [5]. The framework integrates agent-based modeling to simulate how simple user heuristics (e.g., trust in community norms, ideological alignment) generate large-scale coordination patterns, while distinguishing between instinctual emergence in nature and intentional emergence in misinformation ecosystems [3]. Through comparative analysis of networked coordination and complexity theory [4], this study advances understanding of how platform-driven complexity and human cognitive frameworks co-constitute scalable disinformation.</p><p>References</p><ol><li><p>[1] Social Media, Political Polarization, and Political Disinformation: A Review of the Scientific Literature. SSRN Electronic Journal. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.2139/ssrn.3144139\">https://doi.org/10.2139/ssrn.3144139</a></p></li><li><p>[2] Disinformation as Collaborative Work. Proceedings of the ACM on Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3359229\">https://doi.org/10.1145/3359229</a></p></li><li><p>[3] A multi-dimensional approach to disinformation: Report of the independent High level Group on fake news and online disinformation. Cadmus - EUI Research Repository (European University Institute). <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.2759/739290\">https://doi.org/10.2759/739290</a></p></li><li><p>[4] Deception Detection. Proceedings of the Second Workshop on Computational Approaches to. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.18653/v1/w16-0802\">https://doi.org/10.18653/v1/w16-0802</a></p></li><li><p>[5] Collective Intentionality and the Social Sciences. Philosophy of the Social Sciences. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1177/004839310203200102\">https://doi.org/10.1177/004839310203200102</a></p></li></ol><p></p>"
+      "title": "New Idea",
+      "description": "<h1>New Idea</h1><p></p>"
     },
     "ce03b34d-3470-4843-a828-4e64ad9c453e": {
       "type": "IdeaNode",
@@ -1842,6 +1842,11 @@
       "type": "IdeaNode",
       "title": "New Idea",
       "description": "<h1>New Idea</h1><p>What kind of text would you like to add? Could you clarify the topic or purpose of the text so I can assist you better?</p>"
+    },
+    "8293a69e-4c00-4630-b573-bb1409fc92fe": {
+      "type": "IdeaNode",
+      "title": "New Idea",
+      "description": "<h1>New Idea</h1><p>Hello! How can I assist you today? If you have a question, need help with research, or want to brainstorm ideas, feel free to let me know!</p>"
     }
   },
   "edges": [
