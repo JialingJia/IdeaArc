@@ -751,7 +751,7 @@ export function GlobalModals() {
                     })
                 });
                 const data = await res.json();
-                
+
                 // If papers were found, link them immediately
                 const paperIds = data.payload?.paperIds || [];
                 if (paperIds.length > 0 && activeModal.nodeId) {
@@ -1092,7 +1092,7 @@ export function GlobalModals() {
                                 <label className="modal-label" style={{ marginBottom: '12px', display: 'block' }}>
                                     {SEED_QUESTIONS[modalType || '']}
                                 </label>
-                                
+
                                 {isLoading && !genResponse && !seedInput && (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
@@ -1108,7 +1108,7 @@ export function GlobalModals() {
                                     <div style={{ marginBottom: '20px' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                             <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Suggested Seeds</span>
-                                            <button 
+                                            <button
                                                 onClick={() => { setGenResponse(null); handleNextStep(); }}
                                                 className="btn-icon-small"
                                                 title="Refresh suggestions"
@@ -1521,7 +1521,6 @@ export function GlobalModals() {
                                             zIndex: 20,
                                             padding: '24px 0 12px 0',
                                             marginTop: '-24px',
-                                            borderBottom: '1px solid #e2e8f0'
                                         }}>
                                             <label className="modal-label" style={{ marginBottom: 0 }}>Define Critique Criteria:</label>
                                             <button

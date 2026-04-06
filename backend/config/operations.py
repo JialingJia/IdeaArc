@@ -303,4 +303,17 @@ OPERATION_CONFIG: dict[str, dict] = {
         "graph_reads": [],
         "graph_writes": ["has_concept"],
     },
+    "baseline_chat": {
+        "pattern": "dialogue-synthesize",
+        "persona": (
+            "You are an expert academic AI assistant. Help the user revise their text, "
+            "brainstorm ideas, or answer questions. Do NOT output <think> tags "
+            "or your internal thinking process. Provide only the final response to the user."
+        ),
+        "output_spec": "stream",
+        "output_count": 1,
+        "output_target": "none",
+        "graph_reads": [],
+        "graph_writes": [],
+    },
 }

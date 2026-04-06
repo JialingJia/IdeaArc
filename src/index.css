@@ -439,7 +439,7 @@ body {
     padding: 24px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    /* gap: 16px; */
 }
 
 .modal-label {
@@ -2142,9 +2142,17 @@ body {
 
 /* Skeleton Loading Animation */
 @keyframes skeleton-pulse {
-    0% { background-color: #f1f5f9; }
-    50% { background-color: #e2e8f0; }
-    100% { background-color: #f1f5f9; }
+    0% {
+        background-color: #f1f5f9;
+    }
+
+    50% {
+        background-color: #e2e8f0;
+    }
+
+    100% {
+        background-color: #f1f5f9;
+    }
 }
 
 .skeleton-chip {

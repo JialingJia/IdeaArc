@@ -13,7 +13,7 @@ import {
     X as XIcon, FileText, Undo, Redo
 } from 'lucide-react';
 
-export function DocumentEditor() {
+export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
     const activeTabId = useEditorStore(state => state.activeTabId);
     const tabs = useEditorStore(state => state.tabs);
     const updateTabContent = useEditorStore(state => state.updateTabContent);
@@ -375,27 +375,31 @@ export function DocumentEditor() {
                     </button>
                 </div>
 
-                <div className="toolbar-divider" />
+                {!isBaseline && (
+                    <>
+                        <div className="toolbar-divider" />
 
-                {/* AI Text Formatting */}
-                <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
-                    <span className="toolbar-label">Text</span>
-                    <button disabled={!hasTextSelected} onClick={() => openModal('distill', activeTabId, localSelectedText)} title="Distill selected text"><Wand2 size={16} /> Distill</button>
-                    <button disabled={!hasTextSelected} onClick={() => openModal('elevate', activeTabId, localSelectedText)} title="Elevate selected text"><ArrowUpCircle size={16} /> Elevate</button>
-                    <button disabled={!hasTextSelected} onClick={() => openModal('revise', activeTabId, localSelectedText)} title="Revise selected text"><Edit3 size={16} /> Revise</button>
-                </div>
+                        {/* AI Text Formatting */}
+                        <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
+                            <span className="toolbar-label">Text</span>
+                            <button disabled={!hasTextSelected} onClick={() => openModal('distill', activeTabId, localSelectedText)} title="Distill selected text"><Wand2 size={16} /> Distill</button>
+                            <button disabled={!hasTextSelected} onClick={() => openModal('elevate', activeTabId, localSelectedText)} title="Elevate selected text"><ArrowUpCircle size={16} /> Elevate</button>
+                            <button disabled={!hasTextSelected} onClick={() => openModal('revise', activeTabId, localSelectedText)} title="Revise selected text"><Edit3 size={16} /> Revise</button>
+                        </div>
 
-                <div className="toolbar-divider" />
+                        <div className="toolbar-divider" />
 
-                {/* AI Document Operations */}
-                <div className={`toolbar-group ai-group ${!hasDescription ? 'disabled' : ''}`}>
-                    <span className="toolbar-label">Idea</span>
-                    <button disabled={!hasDescription} onClick={() => openModal('elaborate', activeTabId)} title="Elaborate Document"><PlusCircle size={16} /> Elaborate</button>
-                    <button disabled={!hasDescription} onClick={() => openModal('reframe', activeTabId)} title="Reframe Document"><GitMerge size={16} /> Reframe</button>
-                    <button disabled={!hasDescription} onClick={() => openModal('critique', activeTabId)} title="Critique Document"><CheckSquare size={16} /> Critique</button>
-                    <button disabled={!hasDescription} onClick={() => openModal('associate', activeTabId)} title="Associate/Dialogue"><LinkIcon size={16} /> Associate</button>
-                    <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', activeTabId)} title="Think Outside the Box"><Lightbulb size={16} /> Outside Box</button>
-                </div>
+                        {/* AI Document Operations */}
+                        <div className={`toolbar-group ai-group ${!hasDescription ? 'disabled' : ''}`}>
+                            <span className="toolbar-label">Idea</span>
+                            <button disabled={!hasDescription} onClick={() => openModal('elaborate', activeTabId)} title="Elaborate Document"><PlusCircle size={16} /> Elaborate</button>
+                            <button disabled={!hasDescription} onClick={() => openModal('reframe', activeTabId)} title="Reframe Document"><GitMerge size={16} /> Reframe</button>
+                            <button disabled={!hasDescription} onClick={() => openModal('critique', activeTabId)} title="Critique Document"><CheckSquare size={16} /> Critique</button>
+                            <button disabled={!hasDescription} onClick={() => openModal('associate', activeTabId)} title="Associate/Dialogue"><LinkIcon size={16} /> Associate</button>
+                            <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', activeTabId)} title="Think Outside the Box"><Lightbulb size={16} /> Outside Box</button>
+                        </div>
+                    </>
+                )}
             </div>
 
             {/* Editor Canvas */}

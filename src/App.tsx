@@ -246,6 +246,7 @@ function TrackerCanvas() {
 
 import { DocumentEditor } from './components/DocumentEditor';
 import { IdeaTrajectory } from './components/IdeaTrajectory';
+import { BaselineChat } from './components/BaselineChat';
 import { Link } from 'react-router-dom';
 
 function EditorWorkspace() {
@@ -253,13 +254,17 @@ function EditorWorkspace() {
         <div className="app-container">
             <DocumentEditor />
             <IdeaTrajectory />
-            <div style={{ position: 'absolute', bottom: 20, left: 20, zIndex: 100 }}>
-                <Link to="/canvas" style={{ background: '#3b82f6', color: 'white', padding: '8px 16px', borderRadius: '8px', textDecoration: 'none', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)' }}>
-                    Switch to Legacy Canvas
-                </Link>
-            </div>
-            {/* We render GlobalModals here so sidebar interaction modals overlay on top of editor */}
             <GlobalModals />
+        </div>
+    );
+}
+
+function BaselineWorkspace() {
+    return (
+        <div className="app-container">
+            <DocumentEditor isBaseline={true} />
+            <BaselineChat />
+            {/* GlobalModals left out intentionally since baseline has no popups, or you can include it if needed. We'll leave it out to be safe. */}
         </div>
     );
 }
@@ -269,6 +274,7 @@ export default function App() {
         <BrowserRouter>
             <Routes>
                 <Route path="/" element={<EditorWorkspace />} />
+                <Route path="/baseline" element={<BaselineWorkspace />} />
                 <Route path="/canvas" element={
                     <ReactFlowProvider>
                         <TrackerCanvas />
