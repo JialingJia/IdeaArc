@@ -1830,8 +1830,8 @@
     },
     "baseline_session": {
       "type": "IdeaNode",
-      "title": "New Idea",
-      "description": "<h1>New Idea</h1><p></p>"
+      "title": "Dynamic Role-Shifting Mechanism for Intervening Coordinated Misinformation on Social Media",
+      "description": "<h1>Dynamic Role-Shifting Mechanism for Intervening Coordinated Misinformation on Social Media</h1><p>This platform design interventionation proposes modular social media architectures that disrupt intentional coordination in disinformation networks by implementing dynamic role-shifting algorithms. Building on the conceptualization of disinformation as collaborative work [2] and human-centered AI principles [1], the framework introduces algorithmic randomization of user roles in information dissemination to dismantle structured disinformation frameworks. Key features include: (1) Role-dynamic algorithms that periodically randomize user permissions (e.g., content curation, sharing privileges) to disrupt established coordination patterns [2]; (2) Networked accountability systems that decouple content creation from distribution roles to prevent algorithmic amplification of group norms; (3) Adaptive interface modules that contextualize user actions within shifting collaborative parameters to reduce normative commitment to ideological alignment [2]. The interventionation operationalizes collective insights from collective intentionality by: (a) introducing cognitive dissonance through role unpredictability to destabilize shared mental representations of misinformation legitimacy [1]; (b) fragmenting networked influence pathways by randomizing social media user node roles in content diffusion; and (c) introducing modular access controls to prevent role specialization in disinformation campaigns [4]. Evaluation will measure reductions in network density, role specialization metrics, and content virality through controlled experiments of platforms with/without role-shifting enabled, while validating alignment with human-centered AI ethics frameworks [1].</p><p>References</p><ol><li><p>[1] Six Human-Centered Artificial Intelligence Grand Challenges. International Journal of Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1080/10447318.2022.2153320\">https://doi.org/10.1080/10447318.2022.2153320</a></p></li><li><p>[2] Disinformation as Collaborative Work. Proceedings of the ACM on Human-Computer Interaction. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://doi.org/10.1145/3359229\">https://doi.org/10.1145/3359229</a></p></li></ol><p></p>"
     },
     "ce03b34d-3470-4843-a828-4e64ad9c453e": {
       "type": "IdeaNode",
@@ -1847,6 +1847,129 @@
       "type": "IdeaNode",
       "title": "New Idea",
       "description": "<h1>New Idea</h1><p>Hello! How can I assist you today? If you have a question, need help with research, or want to brainstorm ideas, feel free to let me know!</p>"
+    },
+    "openalex:W2625704394": {
+      "type": "Paper",
+      "title": "Mental health awareness: The Indian scenario",
+      "abstract": "Mental health is a major concern worldwide and India is not far behind in sharing this. If we evaluate developments in the field of mental health, the pace appears to be slow. Dr. Brock Chisholm, the first Director-General of the World Health Organization (WHO), in 1954, had presciently declared that \u201cwithout mental health there can be no true physical health.\u201d[1] More than 60 years later, the scenario has not altered substantially. About 14% of the global burden of disease is attributed to neuropsychiatric disorders. The burden of mental disorders is likely to have been underestimated because of inadequate appreciation of the inter-play between mental illness and other health disorders.[2] There remain considerable issues of priority-setting based on the burden of health problems and of addressing inequalities in relation to determinants and solutions for health problems. Progress in mental health service delivery has been slow in most low- and middle-income countries. Barriers include the existing public-health priorities and its influence on funding; challenges to delivery of mental health care in primary-care settings; the low numbers of those trained in mental health care; and the lack of mental health perspective in public-health leadership.[3] There have been numerous calls for invoking political will, for enhancing advocacy and for galvanizing community participation; all with scant improvement in outcomes. Thus, it becomes now opportune to explore the paradigm of mental health awareness as a means of combating stigma, enhancing prevention, ensuring early recognition, and also stimulating simple and practical interventions within the community. Today there are opportunities in terms of growing acknowledgement of mental disorders as key targets of global health action, as well as of leveraging new technologies particularly internet, big data and cell phones in amplifying simple field interventions found successful in primary care and other echelons. MENTAL HEALTH AWARENESS Mental health awareness campaigns have yielded positive outcomes. Some of the strategies undertaken to target awareness and address stigma around mental illness include participation by family members, sensitization to treatment and social inclusion.[45] Lack of knowledge about the mental illnesses poses a challenge to the mental health care delivery system.[6] Research has highlighted the role of community-based systems in low-income countries and has also yielded positive results in creating awareness, thereby impacting participation.[7] Awareness and health literacy are two sides of the same coin. Stigma and discrimination are negative consequences of ignorance and misinformation.[8] There are a few studies which have measured mental health literacy in the Indian context. One study found mental health literacy among adolescents to be very low, i.e. depression was identified by 29.04% and schizophrenia/psychosis was recognized only by 1.31%. Stigma was noted to be present in help-seeking.[9] These findings reinforce the need to increase awareness of mental health. Mental health literacy is a related concept which is increasingly seen as an important measure of the awareness and knowledge of mental health disorders. Health literacy has been described as \u201cability to access, understand, and use the information to promote and maintain good health.\u201d[10] Mental health literacy encompasses recognition, causes, self-help, facilitation of professional intervention, and navigating the information highway [Table 1]. Attitudes which hinder recognition and appropriate help-seeking can be counter-acted by information which is already readily available in the public domain. There are plenty of examples of awareness positively impacting mental health outcomes like the Norwegian campaign to reduce the duration of untreated psychosis.[11]Table 1: Components of mental health literacy: Jorm[12]The impact of stigma has led to the institution of various programs worldwide to challenge the stereotypes and discrimination that generate social disability. Mental health awareness programs have had favorable impact and can produce positive change in people's views of mental illnesses. However, more robust evaluations are needed to assess the long-term impact of approaches to increasing mental health literacy worldwide.[13] INDIAN SCENARIO The WHO has defined sustainable development goals and elaborated the impact of mental illnesses and suicide on them. The suicide rate in India in 2015 at 15.7/100,000 is higher than the regional average of 12.9 and the global average of 10.6.[14] Suicide is the leading cause of death among those aged 15\u201329 in India.[15] There remains a massive unaddressed need within the population. The treatment gap, as measured by the absolute difference between the prevalence of mental illnesses and the treated proportion, has been found to be 76%\u201385% in less-developed countries.[16] One of the major reasons attributed to such a wide treatment gap is the problem of inadequate resources. In India, inadequacy exists in infrastructure as well as in human resources.[17] Despite improvements in various health indicators, India contributes disproportionately to the global burden of disease. Our health indicators compare unfavorably with other middle-income countries and India's regional neighbors. A large proportion of the population ends up impoverished because of high out-of-pocket health-care expenditures and suffers the adverse consequences of the poor quality of care.[18] Task-shifting to nonspecialist community health workers has been recommended as an effective strategy for delivery of efficacious treatments in low-resource settings.[19] Given the dire shortage in numbers of psychiatrists, psychologists, psychiatric nurses, and social workers; piggy-backing on primary care systems and employing innovative force-multipliers are future courses of action. ROADMAP FOR MENTAL HEALTH AWARENESS For the large Indian population to be involved in its own mental health, the only way forward is through enhancing mental health awareness which will generate its own demand. With rising awareness, it can be expected that early recognition and access to treatment will follow, as will the adoption of preventive measures. It can also be expected that with enlarging awareness in a democratic society, advocacy, leveraging of political will, funding, and cross-synergies shall follow. It is envisaged that bulk of the awareness contributions shall flow from the following six platforms [Figure 1].Figure 1: Model for mental health awarenessConventional media Media has been the cornerstone of the previous action in the field of mental health awareness. Celebrity endorsements, like the recent one by actress Deepika Padukone who shared her experience of depression, together with succinct tag-lines of advertisements and content-rich narrations and documentaries; have been the mainstay of media drives so far. Making evidence-based mental health information easily available to journalists and other content providers like internet portals from trusted and reliable sources like Indian Psychiatry Society, research organizations, medical colleges, etc., through their websites is a relatively simple step. Accessibility of simply translated jargon-free content in various regional languages in written and spoken forms will go a long way. It also behoves professionals in the mental health domain to take the lead in engaging and partnering with the media. Encouraging recovered patients to make their success stories accessible to all shall make good the paucity of authentic narratives. Government programs Despite some caviling about the quantum, the government remains the biggest single spender in the mental health sector. While most new interventions remain isolated and confined to urban areas, it is only the public health system through large programs which can reach the rural masses. Apart from the National and District Mental Health Programs, the National Rural Health Mission is on its way to becoming the vehicle for delivering mental health as a part of integrated primary care at the cutting edge of the public healthcare system. Seeing that it partners with existing private and alternative care providers in a nonthreatening manner, shall help such large interventions synergize and succeed. Educational system Most chronic and debilitating mental illnesses have their onset before 24 years of age when most are a part of the educational system. From including mental health narratives in curricula toward, de-stigmatization, removing discrimination and early detection, to empowering stakeholders for early detection and simple interventions; the educational system yields myriad opportunities for enhancing mental health awareness. Industry The organized sector suffers significant loss of effective workforce through mental ill-health. Not only as a part of corporate social responsibility but also to maintain productivity, it becomes important to engage with mental health awareness in a concerted fashion. Internet, social media and cellphones Hand-held devices and the social media can truly be game-changers in the propagation of effective mental health interventions through focussed amplification, and not just in increasing information. With the greater utilization of big data, the understanding of subtle and distributed patterns over large volumes shall inform decision making. Crowd-sourcing The ultimate convergence of information and technology in a free society results in crowd-sourcing which breaks down barriers of geography, historical inequities, and economies of scale. It is the true involvement of communities real and virtual, harnessed to make a change. Thus, dynamic ideas of individuals can synergize with the success stories of nongovernmental organizations to amplify them across geographies and time. Crowd-funding is a successful model in testing radical ideas which flounder outside the mainstream. CONCLUSION Considering that most of the earlier strategies to enhance mental health have not succeeded over the past six decades or more in less-developed countries, the time has come to take on a new approach with renewed vigor. Mental health awareness can become both the means and the way of ending this apathy. Progressive government policies based on evidence-based approaches, an engaged media, a vibrant educational system, a responsive industry, aggressive utilization of newer technologies and creative crowd-sourcing might together help dispel the blight of mental illnesses.",
+      "authors": [
+        "Kalpana Srivastava",
+        "Kaushik Chatterjee",
+        "PookalaShivaram Bhat"
+      ],
+      "year": 2016,
+      "venue": "Industrial Psychiatry Journal",
+      "url": "https://doi.org/10.4103/ipj.ipj_45_17"
+    },
+    "openalex:W2153791616": {
+      "type": "Paper",
+      "title": "Whatever next? Predictive brains, situated agents, and the future of cognitive science",
+      "abstract": "Brains, it has recently been argued, are essentially prediction machines. They are bundles of cells that support perception and action by constantly attempting to match incoming sensory inputs with top-down expectations or predictions. This is achieved using a hierarchical generative model that aims to minimize prediction error within a bidirectional cascade of cortical processing. Such accounts offer a unifying model of perception and action, illuminate the functional role of attention, and may neatly capture the special contribution of cortical processing to adaptive success. This target article critically examines this \"hierarchical prediction machine\" approach, concluding that it offers the best clue yet to the shape of a unified science of mind and action. Sections 1 and 2 lay out the key elements and implications of the approach. Section 3 explores a variety of pitfalls and challenges, spanning the evidential, the methodological, and the more properly conceptual. The paper ends (sections 4 and 5) by asking how such approaches might impact our more general vision of mind, experience, and agency.",
+      "authors": [
+        "Andy Clark"
+      ],
+      "year": 2013,
+      "venue": "Behavioral and Brain Sciences",
+      "url": "https://doi.org/10.1017/s0140525x12000477"
+    },
+    "concept:global mental health burden": {
+      "type": "Concept",
+      "label": "Global mental health burden"
+    },
+    "concept:barriers to mental health care": {
+      "type": "Concept",
+      "label": "Barriers to Mental Health Care"
+    },
+    "concept:stigma reduction strategies": {
+      "type": "Concept",
+      "label": "Stigma Reduction Strategies"
+    },
+    "concept:public health priorities": {
+      "type": "Concept",
+      "label": "Public Health Priorities"
+    },
+    "concept:technology in mental health": {
+      "type": "Concept",
+      "label": "Technology in Mental Health"
+    },
+    "concept:hierarchical predictive coding": {
+      "type": "Concept",
+      "label": "Hierarchical Predictive Coding"
+    },
+    "concept:unified perception-action model": {
+      "type": "Concept",
+      "label": "Unified Perception-Action Model"
+    },
+    "concept:prediction error minimization": {
+      "type": "Concept",
+      "label": "Prediction Error Minimization"
+    },
+    "concept:hierarchical generative model": {
+      "type": "Concept",
+      "label": "Hierarchical Generative Model"
+    },
+    "concept:attentional mechanisms": {
+      "type": "Concept",
+      "label": "Attentional Mechanisms"
+    },
+    "concept:conceptual challenges in neuroscience": {
+      "type": "Concept",
+      "label": "Conceptual Challenges in Neuroscience"
+    },
+    "concept:mind and agency frameworks": {
+      "type": "Concept",
+      "label": "Mind and Agency Frameworks"
+    },
+    "s41562-020-0884-z": {
+      "type": "Paper",
+      "title": "Using social and behavioural science to support COVID-19 pandemic response",
+      "abstract": "",
+      "authors": [],
+      "year": null,
+      "venue": "OpenAlex",
+      "url": ""
+    },
+    "ipj.ipj_45_17": {
+      "type": "Paper",
+      "title": "Mental health awareness: The Indian scenario",
+      "abstract": "Mental health is a major concern worldwide and India is not far behind in sharing this. If we evaluate developments in the field of mental health, the pace appears to be slow. Dr. Brock Chisholm, the first Director-General of the World Health Organization (WHO), in 1954, had presciently declared that \u201cwithout mental health there can be no true physical health.\u201d[1] More than 60 years later, the scenario has not altered substantially. About 14% of the global burden of disease is attributed to neuropsychiatric disorders. The burden of mental disorders is likely to have been underestimated because of inadequate appreciation of the inter-play between mental illness and other health disorders.[2] There remain considerable issues of priority-setting based on the burden of health problems and of addressing inequalities in relation to determinants and solutions for health problems. Progress in mental health service delivery has been slow in most low- and middle-income countries. Barriers include the existing public-health priorities and its influence on funding; challenges to delivery of mental health care in primary-care settings; the low numbers of those trained in mental health care; and the lack of mental health perspective in public-health leadership.[3] There have been numerous calls for invoking political will, for enhancing advocacy and for galvanizing community participation; all with scant improvement in outcomes. Thus, it becomes now opportune to explore the paradigm of mental health awareness as a means of combating stigma, enhancing prevention, ensuring early recognition, and also stimulating simple and practical interventions within the community. Today there are opportunities in terms of growing acknowledgement of mental disorders as key targets of global health action, as well as of leveraging new technologies particularly internet, big data and cell phones in amplifying simple field interventions found successful in primary care and other echelons. MENTAL HEALTH AWARENESS Mental health awareness campaigns have yielded positive outcomes. Some of the strategies undertaken to target awareness and address stigma around mental illness include participation by family members, sensitization to treatment and social inclusion.[45] Lack of knowledge about the mental illnesses poses a challenge to the mental health care delivery system.[6] Research has highlighted the role of community-based systems in low-income countries and has also yielded positive results in creating awareness, thereby impacting participation.[7] Awareness and health literacy are two sides of the same coin. Stigma and discrimination are negative consequences of ignorance and misinformation.[8] There are a few studies which have measured mental health literacy in the Indian context. One study found mental health literacy among adolescents to be very low, i.e. depression was identified by 29.04% and schizophrenia/psychosis was recognized only by 1.31%. Stigma was noted to be present in help-seeking.[9] These findings reinforce the need to increase awareness of mental health. Mental health literacy is a related concept which is increasingly seen as an important measure of the awareness and knowledge of mental health disorders. Health literacy has been described as \u201cability to access, understand, and use the information to promote and maintain good health.\u201d[10] Mental health literacy encompasses recognition, causes, self-help, facilitation of professional intervention, and navigating the information highway [Table 1]. Attitudes which hinder recognition and appropriate help-seeking can be counter-acted by information which is already readily available in the public domain. There are plenty of examples of awareness positively impacting mental health outcomes like the Norwegian campaign to reduce the duration of untreated psychosis.[11]Table 1: Components of mental health literacy: Jorm[12]The impact of stigma has led to the institution of various programs worldwide to challenge the stereotypes and discrimination that generate social disability. Mental health awareness programs have had favorable impact and can produce positive change in people's views of mental illnesses. However, more robust evaluations are needed to assess the long-term impact of approaches to increasing mental health literacy worldwide.[13] INDIAN SCENARIO The WHO has defined sustainable development goals and elaborated the impact of mental illnesses and suicide on them. The suicide rate in India in 2015 at 15.7/100,000 is higher than the regional average of 12.9 and the global average of 10.6.[14] Suicide is the leading cause of death among those aged 15\u201329 in India.[15] There remains a massive unaddressed need within the population. The treatment gap, as measured by the absolute difference between the prevalence of mental illnesses and the treated proportion, has been found to be 76%\u201385% in less-developed countries.[16] One of the major reasons attributed to such a wide treatment gap is the problem of inadequate resources. In India, inadequacy exists in infrastructure as well as in human resources.[17] Despite improvements in various health indicators, India contributes disproportionately to the global burden of disease. Our health indicators compare unfavorably with other middle-income countries and India's regional neighbors. A large proportion of the population ends up impoverished because of high out-of-pocket health-care expenditures and suffers the adverse consequences of the poor quality of care.[18] Task-shifting to nonspecialist community health workers has been recommended as an effective strategy for delivery of efficacious treatments in low-resource settings.[19] Given the dire shortage in numbers of psychiatrists, psychologists, psychiatric nurses, and social workers; piggy-backing on primary care systems and employing innovative force-multipliers are future courses of action. ROADMAP FOR MENTAL HEALTH AWARENESS For the large Indian population to be involved in its own mental health, the only way forward is through enhancing mental health awareness which will generate its own demand. With rising awareness, it can be expected that early recognition and access to treatment will follow, as will the adoption of preventive measures. It can also be expected that with enlarging awareness in a democratic society, advocacy, leveraging of political will, funding, and cross-synergies shall follow. It is envisaged that bulk of the awareness contributions shall flow from the following six platforms [Figure 1].Figure 1: Model for mental health awarenessConventional media Media has been the cornerstone of the previous action in the field of mental health awareness. Celebrity endorsements, like the recent one by actress Deepika Padukone who shared her experience of depression, together with succinct tag-lines of advertisements and content-rich narrations and documentaries; have been the mainstay of media drives so far. Making evidence-based mental health information easily available to journalists and other content providers like internet portals from trusted and reliable sources like Indian Psychiatry Society, research organizations, medical colleges, etc., through their websites is a relatively simple step. Accessibility of simply translated jargon-free content in various regional languages in written and spoken forms will go a long way. It also behoves professionals in the mental health domain to take the lead in engaging and partnering with the media. Encouraging recovered patients to make their success stories accessible to all shall make good the paucity of authentic narratives. Government programs Despite some caviling about the quantum, the government remains the biggest single spender in the mental health sector. While most new interventions remain isolated and confined to urban areas, it is only the public health system through large programs which can reach the rural masses. Apart from the National and District Mental Health Programs, the National Rural Health Mission is on its way to becoming the vehicle for delivering mental health as a part of integrated primary care at the cutting edge of the public healthcare system. Seeing that it partners with existing private and alternative care providers in a nonthreatening manner, shall help such large interventions synergize and succeed. Educational system Most chronic and debilitating mental illnesses have their onset before 24 years of age when most are a part of the educational system. From including mental health narratives in curricula toward, de-stigmatization, removing discrimination and early detection, to empowering stakeholders for early detection and simple interventions; the educational system yields myriad opportunities for enhancing mental health awareness. Industry The organized sector suffers significant loss of effective workforce through mental ill-health. Not only as a part of corporate social responsibility but also to maintain productivity, it becomes important to engage with mental health awareness in a concerted fashion. Internet, social media and cellphones Hand-held devices and the social media can truly be game-changers in the propagation of effective mental health interventions through focussed amplification, and not just in increasing information. With the greater utilization of big data, the understanding of subtle and distributed patterns over large volumes shall inform decision making. Crowd-sourcing The ultimate convergence of information and technology in a free society results in crowd-sourcing which breaks down barriers of geography, historical inequities, and economies of scale. It is the true involvement of communities real and virtual, harnessed to make a change. Thus, dynamic ideas of individuals can synergize with the success stories of nongovernmental organizations to amplify them across geographies and time. Crowd-funding is a successful model in testing radical ideas which flounder outside the mainstream. CONCLUSION Considering that most of the earlier strategies to enhance mental health have not succeeded over the past six decades or more in less-developed countries, the time has come to take on a new approach with renewed vigor. Mental health awareness can become both the means and the way of ending this apathy. Progressive government policies based on evidence-based approaches, an engaged media, a vibrant educational system, a responsive industry, aggressive utilization of newer technologies and creative crowd-sourcing might together help dispel the blight of mental illnesses.",
+      "authors": [],
+      "year": null,
+      "venue": "OpenAlex",
+      "url": ""
+    },
+    "s0140525x12000477": {
+      "type": "Paper",
+      "title": "Whatever next? Predictive brains, situated agents, and the future of cognitive science",
+      "abstract": "Brains, it has recently been argued, are essentially prediction machines. They are bundles of cells that support perception and action by constantly attempting to match incoming sensory inputs with top-down expectations or predictions. This is achieved using a hierarchical generative model that aims to minimize prediction error within a bidirectional cascade of cortical processing. Such accounts offer a unifying model of perception and action, illuminate the functional role of attention, and may neatly capture the special contribution of cortical processing to adaptive success. This target article critically examines this \"hierarchical prediction machine\" approach, concluding that it offers the best clue yet to the shape of a unified science of mind and action. Sections 1 and 2 lay out the key elements and implications of the approach. Section 3 explores a variety of pitfalls and challenges, spanning the evidential, the methodological, and the more properly conceptual. The paper ends (sections 4 and 5) by asking how such approaches might impact our more general vision of mind, experience, and agency.",
+      "authors": [],
+      "year": null,
+      "venue": "OpenAlex",
+      "url": ""
+    },
+    "concept:neuropsychiatric disorder underestimation": {
+      "type": "Concept",
+      "label": "Neuropsychiatric disorder underestimation"
+    },
+    "concept:low- and middle-income country challenges": {
+      "type": "Concept",
+      "label": "Low- and middle-income country challenges"
+    },
+    "concept:primary care mental health integration": {
+      "type": "Concept",
+      "label": "Primary care mental health integration"
+    },
+    "concept:stigma reduction through awareness": {
+      "type": "Concept",
+      "label": "Stigma reduction through awareness"
+    },
+    "concept:digital health interventions": {
+      "type": "Concept",
+      "label": "Digital health interventions"
+    },
+    "concept:public health funding barriers": {
+      "type": "Concept",
+      "label": "Public health funding barriers"
     }
   },
   "edges": [
@@ -5014,6 +5137,296 @@
       "concept:collaborative governance models",
       "concept_in",
       "poi3.268"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "openalex:W3016902371"
+    ],
+    [
+      "openalex:W3016902371",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "openalex:W2625704394"
+    ],
+    [
+      "openalex:W2625704394",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "openalex:W2112957339"
+    ],
+    [
+      "openalex:W2112957339",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "openalex:W2153791616"
+    ],
+    [
+      "openalex:W2153791616",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "openalex:W4360620450"
+    ],
+    [
+      "openalex:W4360620450",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "openalex:W2625704394",
+      "contains_concept",
+      "concept:global mental health burden"
+    ],
+    [
+      "concept:global mental health burden",
+      "concept_in",
+      "openalex:W2625704394"
+    ],
+    [
+      "openalex:W2625704394",
+      "contains_concept",
+      "concept:barriers to mental health care"
+    ],
+    [
+      "concept:barriers to mental health care",
+      "concept_in",
+      "openalex:W2625704394"
+    ],
+    [
+      "openalex:W2625704394",
+      "contains_concept",
+      "concept:stigma reduction strategies"
+    ],
+    [
+      "concept:stigma reduction strategies",
+      "concept_in",
+      "openalex:W2625704394"
+    ],
+    [
+      "openalex:W2625704394",
+      "contains_concept",
+      "concept:public health priorities"
+    ],
+    [
+      "concept:public health priorities",
+      "concept_in",
+      "openalex:W2625704394"
+    ],
+    [
+      "openalex:W2625704394",
+      "contains_concept",
+      "concept:technology in mental health"
+    ],
+    [
+      "concept:technology in mental health",
+      "concept_in",
+      "openalex:W2625704394"
+    ],
+    [
+      "openalex:W2153791616",
+      "contains_concept",
+      "concept:hierarchical predictive coding"
+    ],
+    [
+      "concept:hierarchical predictive coding",
+      "concept_in",
+      "openalex:W2153791616"
+    ],
+    [
+      "openalex:W2153791616",
+      "contains_concept",
+      "concept:unified perception-action model"
+    ],
+    [
+      "concept:unified perception-action model",
+      "concept_in",
+      "openalex:W2153791616"
+    ],
+    [
+      "openalex:W2153791616",
+      "contains_concept",
+      "concept:prediction error minimization"
+    ],
+    [
+      "concept:prediction error minimization",
+      "concept_in",
+      "openalex:W2153791616"
+    ],
+    [
+      "openalex:W2153791616",
+      "contains_concept",
+      "concept:hierarchical generative model"
+    ],
+    [
+      "concept:hierarchical generative model",
+      "concept_in",
+      "openalex:W2153791616"
+    ],
+    [
+      "openalex:W2153791616",
+      "contains_concept",
+      "concept:attentional mechanisms"
+    ],
+    [
+      "concept:attentional mechanisms",
+      "concept_in",
+      "openalex:W2153791616"
+    ],
+    [
+      "openalex:W2153791616",
+      "contains_concept",
+      "concept:conceptual challenges in neuroscience"
+    ],
+    [
+      "concept:conceptual challenges in neuroscience",
+      "concept_in",
+      "openalex:W2153791616"
+    ],
+    [
+      "openalex:W2153791616",
+      "contains_concept",
+      "concept:mind and agency frameworks"
+    ],
+    [
+      "concept:mind and agency frameworks",
+      "concept_in",
+      "openalex:W2153791616"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "s41562-020-0884-z"
+    ],
+    [
+      "s41562-020-0884-z",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "ipj.ipj_45_17"
+    ],
+    [
+      "ipj.ipj_45_17",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "035b2379-8107-48cf-a023-14a25c7f4243"
+    ],
+    [
+      "035b2379-8107-48cf-a023-14a25c7f4243",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "s0140525x12000477"
+    ],
+    [
+      "s0140525x12000477",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "baseline_session",
+      "cites",
+      "j.ijinfomgt.2023.102642"
+    ],
+    [
+      "j.ijinfomgt.2023.102642",
+      "cited_by",
+      "baseline_session"
+    ],
+    [
+      "ipj.ipj_45_17",
+      "contains_concept",
+      "concept:global mental health burden"
+    ],
+    [
+      "concept:global mental health burden",
+      "concept_in",
+      "ipj.ipj_45_17"
+    ],
+    [
+      "ipj.ipj_45_17",
+      "contains_concept",
+      "concept:neuropsychiatric disorder underestimation"
+    ],
+    [
+      "concept:neuropsychiatric disorder underestimation",
+      "concept_in",
+      "ipj.ipj_45_17"
+    ],
+    [
+      "ipj.ipj_45_17",
+      "contains_concept",
+      "concept:low- and middle-income country challenges"
+    ],
+    [
+      "concept:low- and middle-income country challenges",
+      "concept_in",
+      "ipj.ipj_45_17"
+    ],
+    [
+      "ipj.ipj_45_17",
+      "contains_concept",
+      "concept:primary care mental health integration"
+    ],
+    [
+      "concept:primary care mental health integration",
+      "concept_in",
+      "ipj.ipj_45_17"
+    ],
+    [
+      "ipj.ipj_45_17",
+      "contains_concept",
+      "concept:stigma reduction through awareness"
+    ],
+    [
+      "concept:stigma reduction through awareness",
+      "concept_in",
+      "ipj.ipj_45_17"
+    ],
+    [
+      "ipj.ipj_45_17",
+      "contains_concept",
+      "concept:digital health interventions"
+    ],
+    [
+      "concept:digital health interventions",
+      "concept_in",
+      "ipj.ipj_45_17"
+    ],
+    [
+      "ipj.ipj_45_17",
+      "contains_concept",
+      "concept:public health funding barriers"
+    ],
+    [
+      "concept:public health funding barriers",
+      "concept_in",
+      "ipj.ipj_45_17"
     ]
   ]
 }

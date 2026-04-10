@@ -9,7 +9,7 @@ from langchain_core.output_parsers import StrOutputParser
 # Base LLM
 # ---------------------------------------------------------------------------
 llm = ChatOpenAI(
-    model="Qwen3-32B-SC",
+    model="Qwen3-32B",
     api_key=os.environ.get("LITELLM_API_KEY"),
     base_url="https://ai.tejas.tacc.utexas.edu/v1",
     temperature=0.7
