@@ -10,4 +10,7 @@ arxiv
 beautifulsoup4
 langchain-core
 langchain-openai
+langchain-community
+langgraph
 requests
+
