@@ -10,10 +10,11 @@ import {
     Wand2, ArrowUpCircle, Edit3,
     GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb,
     Bold, Italic, Heading1, Heading2, Heading3, Sigma,
-    X as XIcon, FileText, Undo, Redo
+    X as XIcon, FileText, Undo, Redo, Download
 } from 'lucide-react';
 
 import { apiFetch } from '../services/api';
+import { AuthButton } from './AuthGate';
 
 export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
     const activeTabId = useEditorStore(state => state.activeTabId);
@@ -27,10 +28,46 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const openModal = useUiStore(state => state.openModal);
 
     const [localSelectedText, setLocalSelectedText] = useState('');
+    const [showExportMenu, setShowExportMenu] = useState(false);
+    const exportMenuRef = useRef<HTMLDivElement>(null);
     const contentOnFocus = useRef<string>('');
     const lastEmitTime = useRef(0);
 
     const activeTab = tabs.find(t => t.id === activeTabId);
+
+    const downloadTxt = () => {
+        if (!editor || !activeTab) return;
+        const text = editor.getText();
+        const title = activeTab.title || 'document';
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${title}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    };
+
+    const downloadPdf = () => {
+        const originalTitle = document.title;
+        document.title = activeTab?.title || 'document';
+        window.print();
+        setTimeout(() => {
+            document.title = originalTitle;
+        }, 100);
+    };
+
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+                setShowExportMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     // Initial empty tab if none exist
     useEffect(() => {
@@ -334,6 +371,9 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 }}>
                     <PlusCircle size={16} />
                 </button>
+                {/* Spacer to push auth button to the right */}
+                <div style={{ flex: 1 }} />
+                <AuthButton />
             </div>
 
             {/* Toolbar */}
@@ -375,11 +415,23 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                     >
                         <Redo size={16} />
                     </button>
+                    <div className="toolbar-divider" />
+                    <div style={{ position: 'relative' }} ref={exportMenuRef}>
+                        <button onClick={() => setShowExportMenu(!showExportMenu)} title="Export Document" className={showExportMenu ? 'is-active' : ''}>
+                            <Download size={16} /> Export
+                        </button>
+                        {showExportMenu && (
+                            <div className="export-menu">
+                                <button onClick={() => { downloadTxt(); setShowExportMenu(false); }}>Download as TXT</button>
+                                <button onClick={() => { downloadPdf(); setShowExportMenu(false); }}>Download as PDF</button>
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {!isBaseline && (
-                    <>
-                        <div className="toolbar-divider" />
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <div className="toolbar-divider ai-divider-main" />
 
                         {/* AI Text Formatting */}
                         <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
@@ -400,7 +452,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                             <button disabled={!hasDescription} onClick={() => openModal('associate', activeTabId)} title="Associate/Dialogue"><LinkIcon size={16} /> Associate</button>
                             <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', activeTabId)} title="Think Outside the Box"><Lightbulb size={16} /> Outside Box</button>
                         </div>
-                    </>
+                    </div>
                 )}
             </div>
 

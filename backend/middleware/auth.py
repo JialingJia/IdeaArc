@@ -84,6 +84,10 @@ def setup_auth_middleware(app):
     Register a before_request hook on the Flask app.
     This runs require_auth logic on every /api/* request automatically,
     so individual routes don't need the @require_auth decorator.
+
+    Guest mode: If no Authorization header is provided, the request is
+    allowed through with g.uid = DEFAULT_UID (local_user). This enables
+    anonymous usage where data is stored under a shared local_user account.
     """
     @app.before_request
     def _enforce_auth():
@@ -101,9 +105,14 @@ def setup_auth_middleware(app):
             return None
 
         auth_header = request.headers.get('Authorization', '')
-        if not auth_header.startswith('Bearer '):
-            return jsonify({'error': 'Missing or invalid Authorization header'}), 401
 
+        # No token provided → guest mode
+        if not auth_header.startswith('Bearer '):
+            from knowledge_graph import DEFAULT_UID
+            g.uid = DEFAULT_UID
+            return None
+
+        # Token provided → validate it
         token = auth_header[7:]
         try:
             _init_firebase()
@@ -114,3 +123,4 @@ def setup_auth_middleware(app):
             return jsonify({'error': 'Invalid or expired token'}), 401
 
         return None
+

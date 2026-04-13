@@ -7,7 +7,6 @@ import { getFirestore, type Firestore } from 'firebase/firestore';
 import {
   getAuth,
   GoogleAuthProvider,
-  GithubAuthProvider,
   signInWithPopup,
   signOut as firebaseSignOut,
   onAuthStateChanged,
@@ -37,16 +36,10 @@ if (isConfigured) {
 
 // Auth helpers — no-op when Firebase is not configured
 const googleProvider = new GoogleAuthProvider();
-const githubProvider = new GithubAuthProvider();
 
 export const signInWithGoogle = () => {
   if (!auth) return Promise.reject(new Error('Firebase not configured'));
   return signInWithPopup(auth, googleProvider);
-};
-
-export const signInWithGitHub = () => {
-  if (!auth) return Promise.reject(new Error('Firebase not configured'));
-  return signInWithPopup(auth, githubProvider);
 };
 
 export const signOut = () => {

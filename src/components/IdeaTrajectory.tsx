@@ -3,6 +3,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { History, RotateCcw, Trash2, Filter, X, Edit2, Check, ChevronRight, ChevronLeft } from 'lucide-react';
 import { useUiStore } from '../store/useUiStore';
 import HtmlDiff from 'htmldiff-js';
+import { apiFetch } from '../services/api';
 
 export function IdeaTrajectory() {
     const trajectoryNodes = useEditorStore(state => state.trajectoryNodes);
@@ -76,6 +77,15 @@ export function IdeaTrajectory() {
 
     return (
         <div className={`idea-trajectory-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+            {sidebarCollapsed && (
+                <button 
+                    className="floating-collapse-btn"
+                    onClick={() => setSidebarCollapsed(false)}
+                    title="Expand Idea Trajectory"
+                >
+                    <ChevronLeft size={18} />
+                </button>
+            )}
             <div className="sidebar-inner">
                 <div className="trajectory-header">
                     {!sidebarCollapsed && (
@@ -105,8 +115,13 @@ export function IdeaTrajectory() {
                                     className="btn-icon-small" 
                                     title="Clear Session (New Project)" 
                                     style={{ color: '#ef4444' }}
-                                    onClick={() => {
-                                        if (confirm('Are you sure you want to clear all tabs and history? This cannot be undone.')) {
+                                    onClick={async () => {
+                                        if (confirm('Are you sure you want to clear all tabs, history, AND the knowledge graph? This cannot be undone.')) {
+                                            try {
+                                                await apiFetch('/api/graph/clear', { method: 'POST' });
+                                            } catch(err) {
+                                                console.error("Failed to clear knowledge graph", err);
+                                            }
                                             useEditorStore.getState().resetSession();
                                         }
                                     }}

@@ -1412,15 +1412,17 @@ body {
 }
 
 .editor-toolbar {
-    height: 50px;
+    min-height: 50px;
     background: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid #e2e8f0;
     display: flex;
     align-items: center;
-    padding: 0 16px;
+    flex-wrap: wrap;
+    padding: 8px 16px;
+    gap: 8px;
     z-index: 10;
-    overflow-x: auto;
+    overflow: visible;
 }
 
 /* Editor Tabs Bar */
@@ -1586,8 +1588,41 @@ body {
 }
 
 .idea-trajectory-sidebar.collapsed {
-    width: 48px;
-    min-width: 48px;
+    width: 0px;
+    min-width: 0px;
+    border-left: none;
+}
+
+.idea-trajectory-sidebar.collapsed .sidebar-inner {
+    display: none;
+}
+
+.floating-collapse-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: -28px;
+    width: 28px;
+    height: 48px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-right: none;
+    border-radius: 8px 0 0 8px;
+    box-shadow: -2px 0 8px rgba(0,0,0,0.05);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 50;
+    color: #64748b;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.floating-collapse-btn:hover {
+    color: var(--primary-color);
+    background: #f8fafc;
+    width: 32px;
+    left: -32px;
 }
 
 .sidebar-inner {
@@ -2161,4 +2196,61 @@ body {
     border-radius: 8px;
     animation: skeleton-pulse 1.5s ease-in-out infinite;
     border: 1px solid #f1f5f9;
+}
+
+/* Export Menu */
+.export-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    display: flex;
+    flex-direction: column;
+    z-index: 1000;
+    min-width: 140px;
+    padding: 6px;
+    backdrop-filter: blur(12px);
+}
+
+.export-menu button {
+    width: 100%;
+    text-align: left;
+    padding: 8px 12px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: #475569;
+    border-radius: 6px;
+    transition: all 0.2s;
+    font-family: inherit;
+}
+
+.export-menu button:hover {
+    background: var(--primary-color);
+    color: white;
+}
+
+@media print {
+    body * {
+        visibility: hidden;
+    }
+    .editor-canvas, .editor-canvas * {
+        visibility: visible;
+    }
+    .editor-canvas {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        margin: 0;
+        padding: 20px;
+    }
+    .editor-tabs-bar, .editor-toolbar, .btn-icon-small, .scaffold-badge, .add-tab-btn, .tab-close-btn {
+        display: none !important;
+    }
 }

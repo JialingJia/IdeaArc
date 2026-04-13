@@ -60,6 +60,10 @@ class UserKnowledgeGraph:
     def uid(self) -> str:
         return self._uid
 
+    def _is_guest(self) -> bool:
+        """Return True if this graph belongs to a guest (not-logged-in) user."""
+        return self._uid == "local_user"
+
     def _get_db(self):
         """Get Firestore client using firebase-admin."""
         try:
@@ -70,7 +74,9 @@ class UserKnowledgeGraph:
             return firestore.Client()
 
     def _load(self):
-        """Load graph from Firestore."""
+        """Load graph from Firestore. Skipped for guest users."""
+        if self._is_guest():
+            return  # Guest mode — in-memory only, no Firestore
         try:
             db = self._get_db()
             user_ref = db.collection("users").document(self._uid)
@@ -95,7 +101,9 @@ class UserKnowledgeGraph:
             print(f"Failed to load knowledge graph from Firestore for user {self._uid}: {e}")
 
     def flush(self):
-        """Persist in-memory changes to Firestore."""
+        """Persist in-memory changes to Firestore. Skipped for guest users."""
+        if self._is_guest():
+            return  # Guest mode — no persistence
         with self._lock:
             if not self._dirty:
                 return
@@ -213,26 +221,25 @@ class UserKnowledgeGraph:
     def clear(self):
         """Wipe all nodes and edges from memory and Firestore."""
         with self._lock:
-            try:
-                db = self._get_db()
-                user_ref = db.collection("users").document(self._uid)
-                
-                # Delete subcollections
-                # Note: Firestore doesn't provide a single-call "delete collection"
-                # We need to delete documents.
-                batch = db.batch()
-                
-                # Nodes
-                for doc in user_ref.collection("nodes").stream():
-                    batch.delete(doc.reference)
-                
-                # Edges
-                for doc in user_ref.collection("edges").stream():
-                    batch.delete(doc.reference)
-                
-                batch.commit()
-            except Exception as e:
-                print(f"Failed to clear knowledge graph in Firestore for user {self._uid}: {e}")
+            if not self._is_guest():
+                try:
+                    db = self._get_db()
+                    user_ref = db.collection("users").document(self._uid)
+                    
+                    # Delete subcollections
+                    batch = db.batch()
+                    
+                    # Nodes
+                    for doc in user_ref.collection("nodes").stream():
+                        batch.delete(doc.reference)
+                    
+                    # Edges
+                    for doc in user_ref.collection("edges").stream():
+                        batch.delete(doc.reference)
+                    
+                    batch.commit()
+                except Exception as e:
+                    print(f"Failed to clear knowledge graph in Firestore for user {self._uid}: {e}")
 
             self._nodes.clear()
             self._edges.clear()
@@ -414,19 +421,26 @@ class UserKnowledgeGraph:
 
 
 # ---------------------------------------------------------------------------
-# Factory function
+# Factory function — cached per-user graph instances
 # ---------------------------------------------------------------------------
 
-# Default uid for local single-user mode (before Plan A auth is implemented)
+# Default uid for local single-user mode
 DEFAULT_UID = "local_user"
+
+# In-memory cache of graph instances, keyed by UID.
+# For guest users (local_user), this keeps the graph alive across requests
+# so data accumulates during the session. For authenticated users, it avoids
+# redundant Firestore reads on every request.
+_graph_cache: Dict[str, UserKnowledgeGraph] = {}
+_graph_cache_lock = threading.Lock()
 
 
 def get_user_graph(uid: str = DEFAULT_UID) -> UserKnowledgeGraph:
     """
-    Create a UserKnowledgeGraph instance for the given user.
-    Each call creates a fresh instance loaded from disk.
-    In multi-user mode, this is called per-request with g.uid.
+    Return the cached UserKnowledgeGraph for the given user.
+    Creates and caches a new instance on first access.
     """
-    return UserKnowledgeGraph(uid)
-
-
+    with _graph_cache_lock:
+        if uid not in _graph_cache:
+            _graph_cache[uid] = UserKnowledgeGraph(uid)
+        return _graph_cache[uid]
