@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
+import { apiFetch } from './services/api';
 import { ReactFlow, Controls, Background, useReactFlow, ReactFlowProvider } from '@xyflow/react';
 import { v4 as uuidv4 } from 'uuid';
 import '@xyflow/react/dist/style.css';
@@ -154,7 +155,7 @@ function TrackerCanvas() {
                     <button
                         onClick={async () => {
                             if (confirm('Are you sure you want to clear the entire canvas and knowledge graph? This cannot be undone.')) {
-                                await fetch('http://localhost:5001/api/graph/clear', { method: 'POST' });
+                                await apiFetch('/api/graph/clear', { method: 'POST' });
                                 useStore.getState().clearAllData();
                             }
                         }}

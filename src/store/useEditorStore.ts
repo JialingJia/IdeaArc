@@ -1,7 +1,67 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage, StateStorage } from 'zustand/middleware';
 import { EditorState } from '../types';
 import { v4 as uuidv4 } from 'uuid';
+import { db, auth } from '../services/firebase';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+
+// --- CUSTOM FIRESTORE STORAGE ---
+// Stores the full Zustand persist envelope (including {state, version}) as a
+// single string field in Firestore. This guarantees getItem returns exactly
+// what setItem wrote, preserving the roundtrip contract.
+//
+// Firestore writes are debounced (2s) so rapid state changes (e.g. typing)
+// don't spam the API. localStorage is always updated immediately for
+// offline / guest mode.
+
+let _firestoreSaveTimeout: ReturnType<typeof setTimeout> | null = null;
+
+const firestoreStorage: StateStorage = {
+    getItem: async (name: string): Promise<string | null> => {
+        const user = auth?.currentUser;
+        if (user && db) {
+            try {
+                const docRef = doc(db, 'editor_state', user.uid);
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    // Return the raw Zustand envelope string
+                    if (data._zustand) {
+                        return data._zustand as string;
+                    }
+                }
+            } catch (err) {
+                console.error('Firestore load error:', err);
+            }
+        }
+        // Fallback to localStorage (guest mode or first-time cloud user)
+        return localStorage.getItem(name);
+    },
+
+    setItem: async (name: string, value: string): Promise<void> => {
+        // Always update localStorage immediately (instant offline backup)
+        localStorage.setItem(name, value);
+
+        // Debounced Firestore write — at most once every 2 seconds
+        const user = auth?.currentUser;
+        if (user && db) {
+            if (_firestoreSaveTimeout) clearTimeout(_firestoreSaveTimeout);
+            _firestoreSaveTimeout = setTimeout(async () => {
+                try {
+                    const docRef = doc(db, 'editor_state', user.uid);
+                    // Store the full Zustand envelope as a single string field
+                    await setDoc(docRef, { _zustand: value });
+                } catch (err) {
+                    console.error('Firestore save error:', err);
+                }
+            }, 2000);
+        }
+    },
+
+    removeItem: async (name: string): Promise<void> => {
+        localStorage.removeItem(name);
+    },
+};
 
 export const useEditorStore = create<EditorState>()(
     persist(
@@ -40,24 +100,18 @@ export const useEditorStore = create<EditorState>()(
             })),
 
             addTrajectoryEvent: (event) => set((state) => {
-                // ------- VERSION CALCULATION -------
-                // Determine if this is the first event in a new branch (different tabId from parent)
                 const parentNode = event.parentId ? state.trajectoryNodes[event.parentId] : null;
                 let version: string;
 
                 if (!parentNode) {
-                    // Very first event ever, or first event in a tab with no parent → start a new major
                     version = `${state.nextMajorVersion}.0`;
                 } else if (parentNode.tabId !== event.tabId) {
-                    // Branching: new tab, new major version
                     version = `${state.nextMajorVersion}.0`;
                 } else {
-                    // Same tab: increment minor version
                     const [major, minor] = parentNode.version.split('.').map(Number);
                     version = `${major}.${minor + 1}`;
                 }
 
-                // Bump nextMajorVersion only when we used a new major slot
                 const usedNewMajor = !parentNode || parentNode.tabId !== event.tabId;
 
                 return {
@@ -80,7 +134,6 @@ export const useEditorStore = create<EditorState>()(
 
                 const newEventId = uuidv4();
                 
-                // Add the event using the existing method so it advances the cursor automatically
                 get().addTrajectoryEvent({
                     id: newEventId,
                     timestamp: Date.now(),
@@ -92,7 +145,6 @@ export const useEditorStore = create<EditorState>()(
                     tabId: tabId
                 });
 
-                // Update tab content
                 set((state) => ({
                     tabs: state.tabs.map(tab => 
                         tab.id === tabId ? { 
@@ -103,7 +155,6 @@ export const useEditorStore = create<EditorState>()(
                     )
                 }));
 
-                // Dispatch event so Tiptap updates immediately
                 window.dispatchEvent(new CustomEvent('editor:set-content', { detail: nodeToRestore.stateAfter }));
             },
 
@@ -123,7 +174,7 @@ export const useEditorStore = create<EditorState>()(
                 return {
                     trajectoryNodes: {
                         ...state.trajectoryNodes,
-                        [id]: { ...node, stateAfter, timestamp: Date.now() } // bump timestamp on update
+                        [id]: { ...node, stateAfter, timestamp: Date.now() }
                     }
                 };
             }),
@@ -138,6 +189,15 @@ export const useEditorStore = create<EditorState>()(
         }),
         {
             name: 'ideatracker-editor-storage',
+            storage: createJSONStorage(() => firestoreStorage),
         }
     )
 );
+
+/**
+ * Utility to manually trigger a re-sync when auth state changes.
+ * This should be called by the AuthGate or top-level component.
+ */
+export async function syncTrajectoryWithCloud() {
+    await useEditorStore.persist.rehydrate();
+}

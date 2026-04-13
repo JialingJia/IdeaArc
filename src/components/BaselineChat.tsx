@@ -3,7 +3,7 @@ import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2 } from 'lucide
 import ReactMarkdown from 'react-markdown';
 import { useEditorStore } from '../store/useEditorStore';
 
-const API = 'http://localhost:5001';
+import { apiFetch } from '../services/api';
 
 interface ChatMessage {
     id: string;
@@ -95,7 +95,7 @@ export function BaselineChat() {
         let currentAssistantContent = '';
 
         try {
-            const res = await fetch(`${API}/api/agent/stream`, {
+            const res = await apiFetch(`/api/agent/stream`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

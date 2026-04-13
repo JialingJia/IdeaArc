@@ -4,7 +4,6 @@ import threading
 import concurrent.futures
 import arxiv
 
-from knowledge_graph import canvas_graph
 from services.search_service import fetch_article_abstract, hybrid_search
 from services.graph_service import ingest_paper_unified, create_spawned_node
 from agents.text_agent import _run_chain, clean_json_string
@@ -26,20 +25,20 @@ def _parse_paper_block(block: str) -> dict:
     return result
 
 
-def _enrich_with_papers(node_id: str, query: str, max_papers: int = 8):
+def _enrich_with_papers(graph, node_id: str, query: str, max_papers: int = 8):
     """
     Return (abstracts_ctx, refs_text) for a node.
     Reads from the KG first; falls back to ArXiv cold-search if the graph is empty.
     """
-    papers = canvas_graph.get_papers_for_node(node_id) if node_id else []
+    papers = graph.get_papers_for_node(node_id) if node_id else []
 
     if not papers and query:
         try:
             results = hybrid_search(query, limit=max_papers)
             for r in results:
                 # Fix: Use unified ingestion
-                ingest_paper_unified(r, link_to_node=node_id)
-            papers = canvas_graph.get_papers_for_node(node_id)
+                ingest_paper_unified(graph, r, link_to_node=node_id)
+            papers = graph.get_papers_for_node(node_id)
         except Exception as e:
             print(f"_enrich_with_papers OpenAlex/ArXiv search failed: {e}")
 
@@ -58,7 +57,7 @@ def _enrich_with_papers(node_id: str, query: str, max_papers: int = 8):
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts)
 
 
-def _gap_aware_enrich(node_id_or_list, idea_title: str, idea_description: str, task_context: str, max_new: int = 10, start_index: int = 1):
+def _gap_aware_enrich(graph, node_id_or_list, idea_title: str, idea_description: str, task_context: str, max_new: int = 10, start_index: int = 1):
     """
     Intelligent search: Uses a ReAct agent to evaluate existing KG papers,
     decide which ones are relevant, and use tools to find new ones if needed.
@@ -70,7 +69,7 @@ def _gap_aware_enrich(node_id_or_list, idea_title: str, idea_description: str, t
     seen_ids = set()
     for nid in node_ids:
         if nid:
-            papers = canvas_graph.get_papers_for_node(nid)
+            papers = graph.get_papers_for_node(nid)
             for p in papers:
                 if p.get("id") not in seen_ids:
                     all_existing.append(p)
@@ -117,7 +116,7 @@ If no relevant papers can be found, return an empty list: [].
     
     try:
         active_node_id = node_ids[0] if node_ids else None
-        config = {"configurable": {"node_id": active_node_id}}
+        config = {"configurable": {"node_id": active_node_id, "uid": graph.uid}}
         final_state = react_agent.invoke({"messages": messages}, config=config)
         
         final_msg = final_state["messages"][-1]
@@ -140,12 +139,12 @@ If no relevant papers can be found, return an empty list: [].
     # Gather selected papers from the graph
     abstracts_parts, refs_parts, paper_ids = [], [], []
     for i, pid in enumerate(selected_ids[:8], start=start_index):  # Cap at 8 total for context limits
-        if pid in canvas_graph._nodes and canvas_graph._nodes[pid].get("type") == "Paper":
-            p = canvas_graph._nodes[pid]
-            title = p.get("title", "Unknown")
-            abstract = (p.get("abstract", "") or "")[:600]
-            venue = p.get("venue", "")
-            url = p.get("url", "")
+        node = graph.get_node(pid)
+        if node and node.get("type") == "Paper":
+            title = node.get("title", "Unknown")
+            abstract = (node.get("abstract", "") or "")[:600]
+            venue = node.get("venue", "")
+            url = node.get("url", "")
             
             abstracts_parts.append(f"[{i}] Title: {title}\nAbstract: {abstract}")
             refs_parts.append(f"[{i}] {title}. {venue}. {url}" if url else f"[{i}] {title}. {venue}.")
@@ -153,11 +152,21 @@ If no relevant papers can be found, return an empty list: [].
 
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts), paper_ids
 
-def dispatch_operation(operation, cfg, node_content, selected_text, user_input, context, session_id):
+def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_input, context, session_id):
     """
     Main core router for IdeaTracker operations.
     Refactored to integrate proper Knowledge Graph Service methods to prevent
     duplicates, orphaned nodes, and ensure bidirectionality.
+    
+    Args:
+        graph: UserKnowledgeGraph instance for the current user.
+        operation: The operation name string.
+        cfg: The operation config dict from OPERATION_CONFIG.
+        node_content: Dict with 'title' and 'description' of the target node.
+        selected_text: The user's selected text (for text operations).
+        user_input: Varies per operation.
+        context: Additional context dict.
+        session_id: Session/node ID.
     """
     # -----------------------------------------------------------------------
     # TEXT operations — distill, elevate, revise
@@ -230,6 +239,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             # Target literature search only for the selected concepts
             task_context_str = ", ".join(selected_concepts)
             abs_ctx, refs, p_ids = _gap_aware_enrich(
+                graph,
                 node_id,
                 idea_title=node_content.get('title', ''),
                 idea_description=node_content.get('description', ''),
@@ -238,9 +248,9 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             
             # Link all selected concepts to the KG safely
             for concept in selected_concepts[:10]:
-                canvas_graph.add_idea_node(node_id)
-                concept_id = canvas_graph.add_concept(concept[:120])
-                canvas_graph.link(node_id, "has_concept", concept_id)
+                graph.add_idea_node(node_id)
+                concept_id = graph.add_concept(concept[:120])
+                graph.link(node_id, "has_concept", concept_id)
             
             # Fetch explanations if requested
             explanations = {}
@@ -281,6 +291,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                 task_ctx += f" Avoid repeating these existing suggestions: {json.dumps(existing)}"
 
             abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+                graph,
                 node_id,
                 idea_title=node_content.get('title', ''),
                 idea_description=node_content.get('description', ''),
@@ -333,11 +344,11 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             concept_labels.append(concept_label)
             
         if node_id and concept_labels:
-            canvas_graph.add_idea_node(node_id)
+            graph.add_idea_node(node_id)
             for label in concept_labels:
                 if label:
-                    concept_id = canvas_graph.add_concept(label)
-                    canvas_graph.link(node_id, "has_concept", concept_id)
+                    concept_id = graph.add_concept(label)
+                    graph.link(node_id, "has_concept", concept_id)
         return {"output": "ok"}
 
     # -----------------------------------------------------------------------
@@ -371,6 +382,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         selected_direction = context.get("selectedDirection", "")
         parent_id = context.get("nodeId", "") # The front-end passed the original idea ID as nodeId
         abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+            graph,
             parent_id, 
             idea_title=node_content.get('title', ''), 
             idea_description=node_content.get('description', ''),
@@ -397,7 +409,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         
         # Knowledge Graph Fix: Properly implement Idea Node Lineage
         if session_id and parent_id:
-            create_spawned_node(parent_id, session_id, result_json)
+            create_spawned_node(graph, parent_id, session_id, result_json)
 
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids}
 
@@ -421,7 +433,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
 
         def fetch_and_parse(index_aid):
             idx, aid = index_aid
-            return idx, aid, fetch_article_abstract(aid)
+            return idx, aid, fetch_article_abstract(aid, graph=graph)
 
         fetched_results = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
@@ -444,7 +456,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
             reference_list.append(f"[{current_idx}] {title}. {source}. {url}" if url else f"[{current_idx}] {title}. {source}.")
             
             # Fix: Use unified ingestion and correctly link to node
-            ingest_paper_unified({
+            ingest_paper_unified(graph, {
                 "id": aid,
                 "title": title,
                 "url": url,
@@ -460,6 +472,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
 
         # Intelligently cherry-pick existing papers using ReAct
         gap_abstracts, gap_refs, gap_paper_ids = _gap_aware_enrich(
+            graph,
             node_id,
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
@@ -510,6 +523,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         node_id = context.get("nodeId", "")
         
         abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+            graph,
             node_id, 
             idea_title=node_content.get("title", ""),
             idea_description=node_content.get("description", ""),
@@ -539,6 +553,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         # Use ReAct agent to selectively pick papers and fetch new ones if needed.
         # We look at both the original parent idea's papers AND any papers attached to the critique itself.
         abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+            graph,
             [parent_id, critique_node_id],
             idea_title=parent_content.get("title", ""),
             idea_description=parent_content.get("description", ""),
@@ -568,7 +583,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         
         # Knowledge Graph Fix: properly spawned idea node 
         if session_id and parent_id:
-            create_spawned_node(parent_id, session_id, result_json)
+            create_spawned_node(graph, parent_id, session_id, result_json)
 
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids}
 
@@ -581,6 +596,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
 
         # 1. Fetch papers ALREADY in the graph for this node (Total Recall)
         gap_abstracts, gap_refs, gap_paper_ids = _gap_aware_enrich(
+            graph,
             parent_id,
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
@@ -613,7 +629,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
                         chat_refs_parts.append(f"[{paper_idx}] {p_title}. Academic Search. {p_url}" if p_url else f"[{paper_idx}] {p_title}. Academic Search.")
 
                         # Ensure it's in the graph
-                        norm_id = ingest_paper_unified({
+                        norm_id = ingest_paper_unified(graph, {
                             "id": p_id or p_url or p_title,
                             "title": p_title,
                             "url": p_url,
@@ -666,7 +682,7 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         
         # Lineage
         if session_id and parent_id:
-            create_spawned_node(parent_id, session_id, result_json)
+            create_spawned_node(graph, parent_id, session_id, result_json)
         
         return {"output": result_json, "refs": full_refs_text, "paperIds": all_paper_ids}
     # -----------------------------------------------------------------------
@@ -704,4 +720,3 @@ def dispatch_operation(operation, cfg, node_content, selected_text, user_input, 
         return {"output": seeds}
     else:
         raise ValueError(f"No dispatch handler for operation: {operation}")
-        

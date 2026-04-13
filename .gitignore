@@ -21,7 +21,14 @@ backend/*.pyo
 # Environment variables (never commit secrets!)
 .env
 backend/.env
+.env.local
+.env.*
 *.env
+
+# Firebase credentials and specific backend folders
+backend/firebase-service-account.json
+backend/user_graphs/
+backend/scratch/
 
 # macOS
 .DS_Store

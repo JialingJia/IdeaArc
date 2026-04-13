@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Share2, BookOpen, X, ExternalLink, Zap } from 'lucide-react';
+import { apiFetch } from '../../services/api';
 
 interface GraphNode extends d3.SimulationNodeDatum {
     id: string;
@@ -41,7 +42,7 @@ export function KnowledgeGraphExplorer() {
 
     const fetchGraph = async () => {
         try {
-            const response = await fetch('http://localhost:5001/api/graph/detail');
+            const response = await apiFetch('/api/graph/detail');
             const data = await response.json();
 
             const nodesArray = Object.entries(data.nodes).map(([id, attrs]: [string, any]) => ({
@@ -86,33 +87,12 @@ export function KnowledgeGraphExplorer() {
     useEffect(() => {
         fetchGraph(); // Initial load
 
-        const eventSource = new EventSource('http://localhost:5001/api/graph/events');
-
-        eventSource.onmessage = (event) => {
-            try {
-                const data = JSON.parse(event.data);
-                // Trigger refresh on actual data changes (node/edge added)
-                if (data.event === 'node_added' || data.event === 'edge_added') {
-                    console.log('Graph update received:', data.event);
-                    fetchGraph();
-                }
-            } catch (err) {
-                // Ignore heartbeats or malformed JSON
-            }
-        };
-
-        eventSource.onerror = (err) => {
-            console.error('SSE connection error:', err);
-            // DO NOT close the EventSource here! The browser will automatically attempt to reconnect.
-        };
-
-        // Polling interval for live updates (e.g. node edits from canvas)
+        // Polling interval for live updates
         const fetchInterval = setInterval(() => {
             fetchGraph();
         }, 5000);
 
         return () => {
-            eventSource.close();
             clearInterval(fetchInterval);
         };
     }, []);

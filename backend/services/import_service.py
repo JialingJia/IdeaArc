@@ -1,7 +1,6 @@
 import json
 import re
 import uuid
-from knowledge_graph import canvas_graph
 from services.graph_service import create_spawned_node, ingest_paper_unified
 from agents.text_agent import llm
 from langchain_core.prompts import ChatPromptTemplate
@@ -123,7 +122,7 @@ def extract_transcript_from_html(html: str) -> str:
         
     return ""
 
-def import_chatgpt_trajectory(transcript: str) -> dict:
+def import_chatgpt_trajectory(graph, transcript: str) -> dict:
     """
     Takes a raw ChatGPT transcript, runs it through an LLM to extract a sequence of nodes,
     autolabels them with valid scaffoldTypes, and ingests them into the knowledge graph.
@@ -159,7 +158,7 @@ def import_chatgpt_trajectory(transcript: str) -> dict:
     if not isinstance(extracted_nodes, list) or len(extracted_nodes) == 0:
         raise ValueError("LLM did not return a valid list of nodes.")
         
-    snap = canvas_graph.checkpoint()
+    snap = graph.checkpoint()
     
     created_node_ids = []
     parent_id = None
@@ -185,10 +184,10 @@ def import_chatgpt_trajectory(transcript: str) -> dict:
         # while adding basic versions to backend graph.
         
         # Actually, `add_idea_node` in graph sets attrs... let's just let it be a standard node in graph.
-        canvas_graph.add_idea_node(node_id, title=title, description=f"<p>{description}</p>")
+        graph.add_idea_node(node_id, title=title, description=f"<p>{description}</p>")
         
         if parent_id:
-            canvas_graph.link(node_id, "spawned_from", parent_id)
+            graph.link(node_id, "spawned_from", parent_id)
             
         # Handle References
         refs = node_data.get("references", [])
@@ -199,11 +198,11 @@ def import_chatgpt_trajectory(transcript: str) -> dict:
                 # Do a quick hybrid search if it looks like a real paper title
                 search_res = hybrid_search(ref, limit=1)
                 if search_res:
-                    p_id = ingest_paper_unified(search_res[0], link_to_node=node_id)
+                    p_id = ingest_paper_unified(graph, search_res[0], link_to_node=node_id)
                     paper_ids.append(p_id)
                 else:
                     # Fallback ingest
-                    p_id = ingest_paper_unified({
+                    p_id = ingest_paper_unified(graph, {
                         "id": f"imported_{uuid.uuid4().hex[:8]}",
                         "title": ref,
                         "venue": "Imported Reference"
@@ -222,7 +221,8 @@ def import_chatgpt_trajectory(transcript: str) -> dict:
         
         parent_id = node_id
         
-    delta = canvas_graph.delta_since(snap)
+    graph.flush()
+    delta = graph.delta_since(snap)
     return {
         "status": "ok",
         "graphDelta": delta,

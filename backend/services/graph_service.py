@@ -9,7 +9,7 @@ import time
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
-from knowledge_graph import canvas_graph
+from knowledge_graph import get_user_graph, DEFAULT_UID
 
 # We need the LLM and json parser for concept extraction.
 # We will import them lazily or pass them to avoid circular deps if needed,
@@ -45,8 +45,12 @@ def clean_json_string(s: any) -> str:
 # ---------------------------------------------------------------------------
 # Background: concept extraction from a paper abstract
 # ---------------------------------------------------------------------------
-def _background_extract_concepts(paper_id: str, abstract: str):
-    """Fire-and-forget: ask LLM to extract concepts then write to graph."""
+def _background_extract_concepts(uid: str, paper_id: str, abstract: str):
+    """Fire-and-forget: ask LLM to extract concepts then write to graph.
+    
+    This runs in a background thread outside Flask's request scope, so it
+    receives `uid` explicitly and creates its own graph instance.
+    """
     try:
         prompt = ChatPromptTemplate.from_messages([
             ("system",
@@ -60,27 +64,48 @@ def _background_extract_concepts(paper_id: str, abstract: str):
         result_str = str(result.content) if hasattr(result, "content") else str(result)
         concepts = json.loads(clean_json_string(result_str))
         
-        # In lockstep, add concepts and link.
-        with canvas_graph._lock:
-            for label in concepts:
-                concept_id = canvas_graph.add_concept(label)
-                # Link both ways for completeness although UI mainly uses contains_concept
-                canvas_graph.link(paper_id, "contains_concept", concept_id)
-                canvas_graph.link(concept_id, "concept_in", paper_id)
+        # Create a fresh graph instance for this background thread
+        graph = get_user_graph(uid)
+        for label in concepts:
+            concept_id = graph.add_concept(label)
+            # Link both ways for completeness although UI mainly uses contains_concept
+            graph.link(paper_id, "contains_concept", concept_id)
+            graph.link(concept_id, "concept_in", paper_id)
+        graph.flush()
                 
     except Exception as e:
         print(f"Background concept extraction failed for {paper_id}: {e}")
         
     finally:
-        # Signal that this specific paper's concepts are done extracting
-        event = canvas_graph._concept_events.get(paper_id)
+        # Signal that this specific paper's concepts are done extracting.
+        # We use a shared event registry keyed by paper_id. 
+        # Since events are ephemeral (per-request), we use a module-level dict.
+        event = _concept_events.get(paper_id)
         if event:
             event.set()
-            
-        # Clean up memory map to prevent leak
-        with canvas_graph._lock:
-            if paper_id in canvas_graph._concept_events:
-                del canvas_graph._concept_events[paper_id]
+        _concept_events.pop(paper_id, None)
+
+
+# Module-level concept event registry (ephemeral, not persisted).
+# This is separate from the graph because events are threading primitives
+# that don't serialize to JSON/Firestore.
+_concept_events: Dict[str, threading.Event] = {}
+_concept_events_lock = threading.Lock()
+
+
+def register_concept_event(paper_id: str) -> threading.Event:
+    """Register a threading.Event for a paper's concept extraction."""
+    with _concept_events_lock:
+        event = threading.Event()
+        _concept_events[paper_id] = event
+        return event
+
+
+def get_concept_event(paper_id: str) -> Optional[threading.Event]:
+    """Get the threading.Event for a paper's concept extraction."""
+    with _concept_events_lock:
+        return _concept_events.get(paper_id)
+
 
 # ---------------------------------------------------------------------------
 # Unified Paper Ingestion & Normalization
@@ -114,12 +139,18 @@ def normalize_paper_id(paper: dict) -> str:
         
     return f"unknown_{uuid.uuid4().hex[:8]}"
 
-def ingest_paper_unified(paper_dict: dict, link_to_node: Optional[str] = None, wait_for_concepts: bool = False) -> str:
+def ingest_paper_unified(graph, paper_dict: dict, link_to_node: Optional[str] = None, wait_for_concepts: bool = False) -> str:
     """
     Single entry point for all paper ingestion.
     - Prevents duplicates via normalize_paper_id.
     - Creates bidirectional edges.
     - Triggers internal threaded concept extraction (and optionally blocks).
+    
+    Args:
+        graph: UserKnowledgeGraph instance for the current user.
+        paper_dict: Paper data dict.
+        link_to_node: Optional node ID to link the paper to.
+        wait_for_concepts: Whether to block until concept extraction finishes.
     """
     normalized_id = normalize_paper_id(paper_dict)
     
@@ -127,29 +158,26 @@ def ingest_paper_unified(paper_dict: dict, link_to_node: Optional[str] = None, w
     paper_dict["id"] = normalized_id
     
     # Check if paper already exists
-    with canvas_graph._lock:
-        if normalized_id not in canvas_graph._nodes:
-            # Concept event handled inside add_paper now, just need to clear it if it existed
-            if normalized_id in canvas_graph._concept_events:
-                canvas_graph._concept_events[normalized_id].clear()
-            paper_id = canvas_graph.add_paper(paper_dict)
-            
-            # Start background extraction ONLY if it's new
-            abstract = paper_dict.get("abstract", "")
-            if abstract:
-                CONCEPT_EXTRACTION_POOL.submit(_background_extract_concepts, paper_id, abstract)
-            else:
-                # No abstract, set immediately
-                canvas_graph._concept_events[normalized_id].set()
+    if not graph.has_node(normalized_id):
+        paper_id = graph.add_paper(paper_dict)
+        
+        # Start background extraction ONLY if it's new
+        abstract = paper_dict.get("abstract", "")
+        if abstract:
+            event = register_concept_event(paper_id)
+            CONCEPT_EXTRACTION_POOL.submit(_background_extract_concepts, graph.uid, paper_id, abstract)
         else:
-            paper_id = normalized_id
+            # No abstract, set immediately
+            event = register_concept_event(paper_id)
+            event.set()
+    else:
+        paper_id = normalized_id
             
     # Always establish the links if a target node is provided
     if link_to_node:
-        with canvas_graph._lock:
-            canvas_graph.add_idea_node(link_to_node) # ensure node exists
-            canvas_graph.link(link_to_node, "cites", paper_id)
-            canvas_graph.link(paper_id, "cited_by", link_to_node)
+        graph.add_idea_node(link_to_node) # ensure node exists
+        graph.link(link_to_node, "cites", paper_id)
+        graph.link(paper_id, "cited_by", link_to_node)
             
     if wait_for_concepts:
         ensure_concepts_ready(paper_id)
@@ -158,7 +186,7 @@ def ingest_paper_unified(paper_dict: dict, link_to_node: Optional[str] = None, w
 
 def ensure_concepts_ready(paper_id: str, timeout: float = 2.0) -> bool:
     """Wait up to `timeout` seconds for background concept extraction to complete."""
-    event = canvas_graph._concept_events.get(paper_id)
+    event = get_concept_event(paper_id)
     if event:
         return event.wait(timeout=timeout)
     return True # If no event exists, it's either done or failed, so proceed.
@@ -166,25 +194,30 @@ def ensure_concepts_ready(paper_id: str, timeout: float = 2.0) -> bool:
 # ---------------------------------------------------------------------------
 # Idea Node Lineage
 # ---------------------------------------------------------------------------
-def create_spawned_node(parent_id: str, new_node_id: str, new_content: dict) -> str:
+def create_spawned_node(graph, parent_id: str, new_node_id: str, new_content: dict) -> str:
     """
     Creates a new idea node using session_id or a new UUID.
     - Links new node back to parent via 'spawned_from' edge.
     - Carries over citations from parent.
+    
+    Args:
+        graph: UserKnowledgeGraph instance for the current user.
+        parent_id: The parent node ID.
+        new_node_id: The new node ID.
+        new_content: Dict with 'title' and 'description' keys.
     """
-    with canvas_graph._lock:
-        # 1. Create the new node fully
-        title = new_content.get("title", "Untitled Idea")
-        description = new_content.get("description", "")
-        canvas_graph.add_idea_node(new_node_id, title=title, description=description)
-        
-        # 2. Create lineage edge backward
-        canvas_graph.link(new_node_id, "spawned_from", parent_id)
-        
-        # 3. Carry over all 'cites' edges from the parent
-        parent_cites = [tgt for (src, etype, tgt) in canvas_graph._edges.keys() if src == parent_id and etype == "cites"]
-        for paper_target_id in parent_cites:
-            canvas_graph.link(new_node_id, "cites", paper_target_id)
-            canvas_graph.link(paper_target_id, "cited_by", new_node_id)
+    # 1. Create the new node fully
+    title = new_content.get("title", "Untitled Idea")
+    description = new_content.get("description", "")
+    graph.add_idea_node(new_node_id, title=title, description=description)
+    
+    # 2. Create lineage edge backward
+    graph.link(new_node_id, "spawned_from", parent_id)
+    
+    # 3. Carry over all 'cites' edges from the parent
+    parent_cites = graph.get_edges_from(parent_id, edge_type="cites")
+    for paper_target_id in parent_cites:
+        graph.link(new_node_id, "cites", paper_target_id)
+        graph.link(paper_target_id, "cited_by", new_node_id)
             
     return new_node_id

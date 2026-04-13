@@ -3,14 +3,21 @@ import re
 from flask import Blueprint, request, jsonify, Response, stream_with_context
 from langchain_core.messages import AIMessageChunk
 
-from config.operations import OPERATION_CONFIG, get_session_history, clear_session
-from knowledge_graph import canvas_graph
-from services.operation_service import dispatch_operation, _parse_paper_block
+from config.operations import OPERATION_CONFIG, get_session_history
+from knowledge_graph import get_user_graph, DEFAULT_UID
+from services.operation_service import dispatch_operation
 from services.graph_service import ingest_paper_unified
 from agents.text_agent import _filter_and_renumber_refs
 from agents.dialogue_agent import react_agent
 
 agent_bp = Blueprint('agent_bp', __name__)
+
+
+def _get_uid():
+    """Get the current user's UID from Flask's g context, or fall back to default."""
+    from flask import g
+    return getattr(g, 'uid', DEFAULT_UID)
+
 
 def _output_type(cfg: dict) -> str:
     spec = cfg.get("output_spec", "string")
@@ -32,6 +39,9 @@ def unified_agent():
     Single entry point for all non-streaming idea operations.
     Streaming dialogue operations use /stream.
     """
+    uid = _get_uid()
+    graph = get_user_graph(uid)
+    
     data = request.json
     operation = data.get('operation', '')
     node_content = data.get('nodeContent', {})         # { title, description }
@@ -47,19 +57,22 @@ def unified_agent():
     n_ctx = context.get("nodeId", "") if isinstance(context, dict) else ""
     node_id = session_id or n_user or n_ctx
     if node_id and node_content:
-        canvas_graph.add_idea_node(
+        graph.add_idea_node(
             node_id, 
             title=node_content.get("title", ""), 
             description=node_content.get("description", "")
         )
 
     cfg = OPERATION_CONFIG[operation]
-    snap = canvas_graph.checkpoint()
+    snap = graph.checkpoint()
 
     try:
-        result_payload = dispatch_operation(operation, cfg, node_content, selected_text, user_input, context, session_id)
+        result_payload = dispatch_operation(graph, operation, cfg, node_content, selected_text, user_input, context, session_id)
         
-        # Normalize and filter citations if refs are present (skip for distill to keep grounding papers)
+        # Normalize and filter citations if refs are present.
+        # Skip only for 'distill' (keeps all grounding papers).
+        # 'elaborate' is NOT skipped: gap-ref deduplication now happens upstream in
+        # operation_service.py, so the filter can safely trim any uncited papers.
         if isinstance(result_payload, dict) and result_payload.get("refs") and operation != 'distill':
             new_out, new_refs = _filter_and_renumber_refs(result_payload.get("output"), result_payload["refs"])
             result_payload["output"] = new_out
@@ -69,7 +82,8 @@ def unified_agent():
         print(f"Error in /api/agent ({operation}): {e}")
         return jsonify({"error": str(e)}), 500
 
-    graph_delta = canvas_graph.delta_since(snap)
+    graph_delta = graph.delta_since(snap)
+    graph.flush()
     return jsonify({
         "outputType": _output_type(cfg),
         "payload": result_payload,
@@ -88,6 +102,8 @@ def agent_stream():
     SSE streaming endpoint for associate and think-outside-the-box dialogue turns.
     Also handles the dialogue synthesize conclusion.
     """
+    uid = _get_uid()
+    
     data = request.json
     operation = data.get('operation', '')
     session_id = data.get('sessionId', '')
@@ -98,12 +114,14 @@ def agent_stream():
         return jsonify({"error": f"Unknown streaming operation: {operation}"}), 400
 
     # Register node to keep it fresh
+    graph = get_user_graph(uid)
     if session_id and node_content:
-        canvas_graph.add_idea_node(
+        graph.add_idea_node(
             session_id,
             title=node_content.get("title", ""),
             description=node_content.get("description", "")
         )
+        graph.flush()
 
     cfg = OPERATION_CONFIG[operation]
     history = get_session_history(session_id)
@@ -119,15 +137,15 @@ def agent_stream():
     messages = [("system", f"{cfg['persona']}\n\n{context_text}")]
     messages.extend(history.messages)
 
-    snap = canvas_graph.checkpoint()
+    snap = graph.checkpoint()
 
     def generate():
         current_messages = messages.copy()
         final_state = None
         is_thinking = False
         try:
-            # Pass session_id in config so tools (like search_papers) can use it for linking
-            config = {"configurable": {"node_id": session_id}}
+            # Pass session_id and uid in config so tools can use them
+            config = {"configurable": {"node_id": session_id, "uid": uid}}
             for event in react_agent.stream(
                 {"messages": current_messages},
                 config=config,
@@ -168,28 +186,44 @@ def agent_stream():
                         references.append(n_m.content)
 
                 # Link papers found during dialogue to the graph
+                stream_graph = get_user_graph(uid)
                 for ref_block in references:
-                    for paper_block in ref_block.split("\n\n---\n\n"):
-                        p = _parse_paper_block(paper_block)
-                        if p["title"]:
-                            paper_id = p["url"].split("/")[-1] if p["url"] else p["title"]
-                            ingest_paper_unified({
+                    for paper in ref_block.split("\n\n---\n\n"):
+                        lines = paper.strip().split("\n")
+                        p_title, p_url, p_abstract = "", "", ""
+                        for line in lines:
+                            if line.startswith("Title: "):
+                                p_title = line[7:]
+                            elif line.startswith("URL: "):
+                                p_url = line[5:]
+                            elif line.startswith("Abstract: "):
+                                p_abstract = line[10:]
+                        if p_title:
+                            paper_id = p_url.split("/")[-1] if p_url else p_title
+                            ingest_paper_unified(stream_graph, {
                                 "id": paper_id,
-                                "title": p["title"],
-                                "abstract": p["abstract"],
+                                "title": p_title,
+                                "abstract": p_abstract,
                                 "authors": [],
                                 "year": None,
                                 "venue": "OpenAlex",
-                            }, link_to_node=session_id)
+                            }, link_to_node=None)
 
                 reference_appendix = ""
                 if references:
                     reference_appendix = "\n\n**References:**\n"
                     for ref_block in references:
-                        for paper_block in ref_block.split("\n\n---\n\n"):
-                            p = _parse_paper_block(paper_block)
-                            if p["url"]:
-                                reference_appendix += f"- [{p['title'] or 'Unknown Paper'}]({p['url']})\n"
+                        for paper in ref_block.split("\n\n---\n\n"):
+                            lines = paper.strip().split("\n")
+                            title = "Unknown Paper"
+                            url = ""
+                            for line in lines:
+                                if line.startswith("Title: "):
+                                    title = line[7:]
+                                if line.startswith("URL: "):
+                                    url = line[5:]
+                            if url:
+                                reference_appendix += f"- [{title}]({url})\n"
                     yield f"data: {json.dumps({'token': reference_appendix})}\n\n"
 
                     for n_m in reversed(new_messages):
@@ -205,21 +239,13 @@ def agent_stream():
                         n_m.content = re.sub(r'\n\n\*\*References:\*\*.*', '', n_m.content, flags=re.DOTALL).strip()
                     history.add_message(n_m)
 
-            graph_delta = canvas_graph.delta_since(snap)
+                stream_graph.flush()
+
+            end_graph = get_user_graph(uid)
+            graph_delta = end_graph.delta_since(snap)
             yield f"data: {json.dumps({'done': True, 'graphDelta': graph_delta})}\n\n"
         except Exception as e:
             print(f"Streaming error: {e}")
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 
     return Response(stream_with_context(generate()), content_type='text/event-stream')
-
-
-# ===========================================================================
-# SESSION MANAGEMENT
-# ===========================================================================
-
-@agent_bp.route('/session/<session_id>', methods=['DELETE'])
-def delete_session(session_id: str):
-    """Clear a dialogue session so the next dialogue starts fresh."""
-    clear_session(session_id)
-    return jsonify({"ok": True})

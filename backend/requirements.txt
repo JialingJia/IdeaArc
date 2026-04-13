@@ -1,0 +1,8 @@
+flask
+flask-cors
+python-dotenv
+google-cloud-firestore
+firebase-admin
+litellm
+httpx
+gunicorn

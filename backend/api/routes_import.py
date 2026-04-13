@@ -3,6 +3,7 @@ import requests
 from bs4 import BeautifulSoup
 import json
 from services.import_service import import_chatgpt_trajectory
+from knowledge_graph import get_user_graph, DEFAULT_UID
 
 import_bp = Blueprint('import_bp', __name__)
 
@@ -68,7 +69,10 @@ def import_chatgpt():
             return jsonify({"error": "Could not find conversation data in the page HTML. ChatGPT may have changed their layout."}), 400
             
         # Pass to LLM extractor
-        result_payload = import_chatgpt_trajectory(transcript)
+        from flask import g
+        uid = getattr(g, 'uid', DEFAULT_UID)
+        graph = get_user_graph(uid)
+        result_payload = import_chatgpt_trajectory(graph, transcript)
         
         return jsonify(result_payload), 200
             

@@ -11,8 +11,12 @@ app = Flask(__name__)
 # Enable CORS for all API endpoints
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
-# Import core dependencies needed for health check
-from knowledge_graph import canvas_graph
+# Register auth middleware (sets g.uid on every /api/* request)
+from middleware.auth import setup_auth_middleware
+setup_auth_middleware(app)
+
+# Import core dependencies
+from knowledge_graph import get_user_graph
 from services.graph_service import * # Initialize threaded graph hooks
 
 # Import and register Blueprints
@@ -31,7 +35,8 @@ app.register_blueprint(import_bp, url_prefix='/api/import')
 # ---------------------------------------------------------------------------
 @app.route('/api/health', methods=['GET'])
 def health_check():
-    return jsonify({"status": "ok", "graph": canvas_graph.stats()}), 200
+    graph = get_user_graph()  # Uses DEFAULT_UID for local dev
+    return jsonify({"status": "ok", "graph": graph.stats()}), 200
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5001))

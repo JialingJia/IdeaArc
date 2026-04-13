@@ -13,6 +13,8 @@ import {
     X as XIcon, FileText, Undo, Redo
 } from 'lucide-react';
 
+import { apiFetch } from '../services/api';
+
 export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
     const activeTabId = useEditorStore(state => state.activeTabId);
     const tabs = useEditorStore(state => state.tabs);
@@ -130,7 +132,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             if (!activeTab.content) return;
             try {
                 // For backend, we pass the raw HTML as description and the title
-                await fetch('http://localhost:5001/api/graph/node/upsert', {
+                await apiFetch('/api/graph/node/upsert', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

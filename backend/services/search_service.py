@@ -150,21 +150,26 @@ def hybrid_search(query: str, offset: int = 0, limit: int = 10, sort_by: str = "
 # ---------------------------------------------------------------------------
 # Helper: fetch paper abstract
 # ---------------------------------------------------------------------------
-def fetch_article_abstract(identifier: str) -> str:
-    """Fetch abstract from OpenAlex or ArXiv based on identifier."""
+def fetch_article_abstract(identifier: str, graph=None) -> str:
+    """Fetch abstract from OpenAlex or ArXiv based on identifier.
+    
+    Args:
+        identifier: Paper ID (arxiv:..., openalex:..., etc.)
+        graph: Optional UserKnowledgeGraph instance for cache lookup.
+    """
     # Issue 5: Check KG cache first before hitting the API
-    try:
-        from knowledge_graph import canvas_graph
-        if identifier in canvas_graph._nodes:
-            node = canvas_graph._nodes[identifier]
-            cached_abstract = node.get("abstract", "")
-            if cached_abstract:
-                title = node.get("title", identifier)
-                url = node.get("url", "")
-                venue = node.get("venue", "KnowledgeGraph")
-                return f"Source: {venue}\nTitle: {title}\nURL: {url}\nAbstract: {cached_abstract}"
-    except Exception:
-        pass  # Proceed to API if KG lookup fails
+    if graph:
+        try:
+            node = graph.get_node(identifier)
+            if node:
+                cached_abstract = node.get("abstract", "")
+                if cached_abstract:
+                    title = node.get("title", identifier)
+                    url = node.get("url", "")
+                    venue = node.get("venue", "KnowledgeGraph")
+                    return f"Source: {venue}\nTitle: {title}\nURL: {url}\nAbstract: {cached_abstract}"
+        except Exception:
+            pass  # Proceed to API if KG lookup fails
 
     # 1. ArXiv fallback checking
     if "arxiv" in identifier.lower() or "arxiv.org" in identifier.lower():

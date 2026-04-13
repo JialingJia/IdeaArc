@@ -9,7 +9,7 @@ import { useStore } from '../store/useStore';
 import { buildRefsHtml } from '../utils';
 import { IdeaNodeType } from '../types';
 
-const API = 'http://localhost:5001';
+import { apiFetch } from '../services/api';
 
 
 // Small helper: show a short-lived graphDelta notification
@@ -151,7 +151,7 @@ export function GlobalModals() {
         if (!importUrl) return;
         setIsLoading(true);
         try {
-            const res = await fetch(`${API}/api/import/chatgpt`, {
+            const res = await apiFetch(`/api/import/chatgpt`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url: importUrl })
@@ -218,7 +218,7 @@ export function GlobalModals() {
         }
         const currentOffset = isLoadMore ? searchOffset + 10 : 0;
         try {
-            const res = await fetch(`${API}/api/academic-search`, {
+            const res = await apiFetch(`/api/academic-search`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ query: userInput, offset: currentOffset, sort_by: sortBy })
@@ -303,7 +303,7 @@ export function GlobalModals() {
             });
 
             // Link parent idea to new idea in backend Knowledge Graph
-            fetch(`${API}/api/graph/link-batch`, {
+            apiFetch(`/api/graph/link-batch`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -329,7 +329,7 @@ export function GlobalModals() {
         } else {
             const newNodeId = applyContent(outHtml, extraData);
             if (newNodeId && paperIds.length > 0) {
-                fetch(`${API}/api/graph/link-batch`, {
+                apiFetch(`/api/graph/link-batch`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -379,7 +379,7 @@ export function GlobalModals() {
 
             // 1. Link parent idea to the new tab in the backend Knowledge Graph
             if (activeModal.nodeId) {
-                fetch(`${API}/api/graph/link-batch`, {
+                apiFetch(`/api/graph/link-batch`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -393,7 +393,7 @@ export function GlobalModals() {
 
             // 2. Link citations to the NEW tab node (NOT the parent)
             if (paperIds && paperIds.length > 0) {
-                fetch(`${API}/api/graph/link-batch`, {
+                apiFetch(`/api/graph/link-batch`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -414,7 +414,7 @@ export function GlobalModals() {
             }));
 
             if (paperIds && paperIds.length > 0 && activeModal.nodeId) {
-                fetch(`${API}/api/graph/link-batch`, {
+                apiFetch(`/api/graph/link-batch`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -439,7 +439,7 @@ export function GlobalModals() {
         try {
             // --- DISTILL / ELEVATE / REVISE ---
             if (isTextMode) {
-                const res = await fetch(`${API}/api/agent`, {
+                const res = await apiFetch(`/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -456,7 +456,7 @@ export function GlobalModals() {
                 // Immediately link newly discovered papers to the current node
                 const extraPaperIds = data.payload?.paperIds || [];
                 if (extraPaperIds.length > 0) {
-                    fetch(`${API}/api/graph/link-batch`, {
+                    apiFetch(`/api/graph/link-batch`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -498,7 +498,7 @@ export function GlobalModals() {
 
                 // --- REFRAME (stage 1) ---
             } else if (modalType === 'reframe') {
-                const res = await fetch(`${API}/api/agent`, {
+                const res = await apiFetch(`/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -514,7 +514,7 @@ export function GlobalModals() {
 
                 // --- ELABORATE ---
             } else if (modalType === 'elaborate') {
-                const res = await fetch(`${API}/api/agent`, {
+                const res = await apiFetch(`/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -557,7 +557,7 @@ export function GlobalModals() {
 
                 // --- CRITIQUE ---
             } else if (modalType === 'critique') {
-                const res = await fetch(`${API}/api/agent`, {
+                const res = await apiFetch(`/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -593,7 +593,7 @@ export function GlobalModals() {
             if (['distill', 'elevate', 'revise', 'reframe'].includes(modalType as string)) {
                 setStep(2);
             } else if (modalType === 'associate' || modalType === 'think-outside-the-box') {
-                const res = await fetch(`${API}/api/agent`, {
+                const res = await apiFetch(`/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -626,7 +626,7 @@ export function GlobalModals() {
     const handleDistillSubOp = async (subOp: string, extra: any = {}) => {
         setIsLoading(true);
         try {
-            const res = await fetch(`${API}/api/agent`, {
+            const res = await apiFetch(`/api/agent`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -663,7 +663,7 @@ export function GlobalModals() {
     const handleElevateSubOp = async (extra: any = {}) => {
         setIsLoading(true);
         try {
-            const res = await fetch(`${API}/api/agent`, {
+            const res = await apiFetch(`/api/agent`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -696,7 +696,7 @@ export function GlobalModals() {
     const handleReframeSubOp = async (extra: any = {}) => {
         setIsLoading(true);
         try {
-            const res = await fetch(`${API}/api/agent`, {
+            const res = await apiFetch(`/api/agent`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -735,7 +735,7 @@ export function GlobalModals() {
 
             setIsLoading(true);
             try {
-                const res = await fetch(`${API}/api/agent`, {
+                const res = await apiFetch(`/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -755,7 +755,7 @@ export function GlobalModals() {
                 // If papers were found, link them immediately
                 const paperIds = data.payload?.paperIds || [];
                 if (paperIds.length > 0 && activeModal.nodeId) {
-                    fetch(`${API}/api/graph/link-batch`, {
+                    apiFetch(`/api/graph/link-batch`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -795,7 +795,7 @@ export function GlobalModals() {
             if (modalType === 'elevate' && activeModal.nodeId) {
                 const singleTerm = resultText;
                 if (singleTerm) {
-                    fetch(`${API}/api/agent`, {
+                    apiFetch(`/api/agent`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -836,7 +836,7 @@ export function GlobalModals() {
                         ? genResponse[selectedOptionIndex]
                         : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
 
-                const res = await fetch(`${API}/api/agent`, {
+                const res = await apiFetch(`/api/agent`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -881,7 +881,7 @@ export function GlobalModals() {
     const handleStartChat = () => {
         // Clear any stale backend session for this node before starting fresh
         if (activeModal.nodeId) {
-            fetch(`${API}/api/agent/session/${activeModal.nodeId}`, { method: 'DELETE' }).catch(() => { });
+            apiFetch(`/api/agent/session/${activeModal.nodeId}`, { method: 'DELETE' }).catch(() => { });
         }
         setChatStarted(true);
         if (seedInput.trim()) {
@@ -897,7 +897,7 @@ export function GlobalModals() {
         setIsLoading(true);
         addChatMessage('assistant', '', aiMessageId);
         try {
-            const response = await fetch(`${API}/api/agent/stream`, {
+            const response = await apiFetch(`/api/agent/stream`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -961,7 +961,7 @@ export function GlobalModals() {
         try {
             // synthesize uses the same /api/agent endpoint (no streaming)
             const synthesizeOp = modalType === 'associate' ? 'associate-synthesize' : 'think-outside-the-box-synthesize';
-            const res = await fetch(`${API}/api/agent`, {
+            const res = await apiFetch(`/api/agent`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

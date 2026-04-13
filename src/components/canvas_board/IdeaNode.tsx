@@ -13,6 +13,7 @@ import {
     GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb, RefreshCw
 } from 'lucide-react';
 import { buildRefsHtml } from '../../utils';
+import { apiFetch } from '../../services/api';
 
 export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeType['data'], selected?: boolean }) {
     const nodes = useStore(state => state.nodes);
@@ -39,7 +40,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
 
         setIsRefreshing(true);
         try {
-            const res = await fetch('http://localhost:5001/api/agent', {
+            const res = await apiFetch('/api/agent', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -167,7 +168,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             if (data.title === undefined && data.description === undefined) return;
 
             try {
-                await fetch('http://localhost:5001/api/graph/node/upsert', {
+                await apiFetch('/api/graph/node/upsert', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -245,7 +246,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
 
         setIsRefreshing(true);
         try {
-            const res = await fetch('http://localhost:5001/api/agent', {
+            const res = await apiFetch('/api/agent', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -304,7 +305,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
 
             // --- LINKING TO BACKEND GRAPH ---
             // 1. Link parent idea (source of critique) to new idea
-            fetch('http://localhost:5001/api/graph/link-batch', {
+            apiFetch('/api/graph/link-batch', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -318,7 +319,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             // 2. Link ReAct-selected papers to new idea
             const extraPaperIds = resData.payload?.paperIds || [];
             if (extraPaperIds.length > 0) {
-                fetch('http://localhost:5001/api/graph/link-batch', {
+                apiFetch('/api/graph/link-batch', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

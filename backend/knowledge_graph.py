@@ -1,23 +1,27 @@
 """
-knowledge_graph.py — Per-canvas Knowledge Graph for IdeaTracker.
+knowledge_graph.py — Per-user Knowledge Graph for IdeaTracker.
 
 Stores:
     Node types : IdeaNode | Paper | Concept
     Edge types : cites | has_concept | spawned_from | contains_concept | cited_by
 
 Usage:
-    from knowledge_graph import canvas_graph
-    canvas_graph.add_paper({...})
-    canvas_graph.link("idea-1", "cites", "arxiv:2405.0001")
-    subgraph = canvas_graph.query("idea-1", ["cites"], depth=2)
-    delta = canvas_graph.delta_since(checkpoint)
+    from knowledge_graph import get_user_graph
+    graph = get_user_graph("user123")
+    graph.add_paper({...})
+    graph.link("idea-1", "cites", "arxiv:2405.0001")
+    subgraph = graph.query("idea-1", ["cites"], depth=2)
+    delta = graph.delta_since(checkpoint)
+    graph.flush()  # Batched write at end of request
 """
 
-import json
 import os
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from google.cloud import firestore
+import firebase_admin
+from firebase_admin import firestore as fb_firestore
 
 VALID_EDGE_TYPES = {
     "cites",           # IdeaNode → Paper
@@ -28,95 +32,214 @@ VALID_EDGE_TYPES = {
     "concept_in",      # Concept → Paper (inverse of contains_concept)
 }
 
-class KnowledgeGraph:
+
+class UserKnowledgeGraph:
     """
-    Lightweight knowledge graph backed by dicts and persisted to JSON.
+    Per-user knowledge graph backed by dicts and persisted to Firestore.
     Thread-safe via a single lock.
     """
 
-    def __init__(self, db_path="knowledge_graph.json"):
+    def __init__(self, uid: str):
+        self._uid = uid
         self._lock = threading.RLock()
-        self._db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), db_path)
-        
+        self._dirty = False
+
         # { node_id: { "type": "Paper"|"Concept"|"IdeaNode", **attrs } }
         self._nodes: Dict[str, Dict[str, Any]] = {}
-        # { (src_id, edge_type, tgt_id) } — ordered set via dict keys
+        # { (src_id, edge_type, tgt_id) }
         self._edges: Dict[Tuple, None] = {}
-        # counters used for delta tracking
+        # counters
         self._paper_count = 0
         self._concept_count = 0
         self._edge_count = 0
-        self._observers = []
-        # { paper_id: threading.Event() } for async feature extraction synchronization
         self._concept_events: Dict[str, threading.Event] = {}
-        
-        self._load_from_disk()
 
-    def _load_from_disk(self):
-        if not os.path.exists(self._db_path):
-            return
+        self._load()
+
+    @property
+    def uid(self) -> str:
+        return self._uid
+
+    def _get_db(self):
+        """Get Firestore client using firebase-admin."""
         try:
-            with open(self._db_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                self._nodes = data.get("nodes", {})
-                edges_list = data.get("edges", [])
-                self._edges = {tuple(e): None for e in edges_list}
+            # Assumes firebase_admin.initialize_app() was called in middleware/auth.py
+            return fb_firestore.client()
+        except Exception:
+            # Fallback for local testing if firebase_admin isn't initialized
+            return firestore.Client()
+
+    def _load(self):
+        """Load graph from Firestore."""
+        try:
+            db = self._get_db()
+            user_ref = db.collection("users").document(self._uid)
+            
+            # Load Nodes
+            nodes_ref = user_ref.collection("nodes")
+            for doc in nodes_ref.stream():
+                self._nodes[doc.id] = doc.to_dict()
+
+            # Load Edges
+            edges_ref = user_ref.collection("edges")
+            for doc in edges_ref.stream():
+                d = doc.to_dict()
+                edge_tuple = (d["source"], d["type"], d["target"])
+                self._edges[edge_tuple] = None
+
+            # Recalculate counters
+            self._paper_count = sum(1 for n in self._nodes.values() if n.get("type") == "Paper")
+            self._concept_count = sum(1 for n in self._nodes.values() if n.get("type") == "Concept")
+            self._edge_count = len(self._edges)
+        except Exception as e:
+            print(f"Failed to load knowledge graph from Firestore for user {self._uid}: {e}")
+
+    def flush(self):
+        """Persist in-memory changes to Firestore."""
+        with self._lock:
+            if not self._dirty:
+                return
+            try:
+                db = self._get_db()
+                user_ref = db.collection("users").document(self._uid)
                 
-                # Recalculate counters
-                self._paper_count = sum(1 for n in self._nodes.values() if n.get("type") == "Paper")
-                self._concept_count = sum(1 for n in self._nodes.values() if n.get("type") == "Concept")
-                self._edge_count = len(self._edges)
-        except Exception as e:
-            print(f"Failed to load knowledge graph from disk: {e}")
+                # Firestore batches are capped at 500 operations.
+                # For small graphs (<500 entities), we use one batch.
+                batch = db.batch()
+                op_count = 0
 
-    def _save_to_disk(self):
-        try:
-            with open(self._db_path, "w", encoding="utf-8") as f:
-                json.dump({
-                    "nodes": self._nodes,
-                    "edges": list(self._edges.keys())
-                }, f, indent=2)
-        except Exception as e:
-            print(f"Failed to save knowledge graph to disk: {e}")
+                # Upsert all nodes
+                for node_id, attrs in self._nodes.items():
+                    node_ref = user_ref.collection("nodes").document(node_id)
+                    batch.set(node_ref, attrs)
+                    op_count += 1
+                    if op_count >= 500:
+                        batch.commit()
+                        batch = db.batch()
+                        op_count = 0
+
+                # Upsert all edges
+                for (src, etype, tgt) in self._edges.keys():
+                    # Generate a stable ID for the edge to avoid duplicates
+                    edge_id = f"{src}_{etype}_{tgt}".replace("/", "_")
+                    edge_ref = user_ref.collection("edges").document(edge_id)
+                    batch.set(edge_ref, {
+                        "source": src,
+                        "type": etype,
+                        "target": tgt
+                    })
+                    op_count += 1
+                    if op_count >= 500:
+                        batch.commit()
+                        batch = db.batch()
+                        op_count = 0
+
+                if op_count > 0:
+                    batch.commit()
+
+                self._dirty = False
+            except Exception as e:
+                print(f"Failed to save knowledge graph to Firestore for user {self._uid}: {e}")
+
+    def _mark_dirty(self):
+        """Mark the graph as having unsaved changes."""
+        self._dirty = True
+
+    # ------------------------------------------------------------------
+    # Public read API (replaces external access to _nodes, _edges, _lock)
+    # ------------------------------------------------------------------
+
+    def has_node(self, node_id: str) -> bool:
+        """Check if a node exists in the graph."""
+        with self._lock:
+            return node_id in self._nodes
+
+    def get_node(self, node_id: str) -> Optional[Dict[str, Any]]:
+        """Get a copy of a node's attributes, or None if not found."""
+        with self._lock:
+            node = self._nodes.get(node_id)
+            return dict(node) if node else None
+
+    def get_all_nodes(self) -> Dict[str, Dict[str, Any]]:
+        """Get a copy of all nodes."""
+        with self._lock:
+            return {nid: dict(attrs) for nid, attrs in self._nodes.items()}
+
+    def get_all_edges(self) -> List[Tuple]:
+        """Get a copy of all edges as a list of (src, type, tgt) tuples."""
+        with self._lock:
+            return list(self._edges.keys())
+
+    def get_edges_from(self, src_id: str, edge_type: Optional[str] = None) -> List[str]:
+        """Get target node IDs for all edges from src_id, optionally filtered by edge_type."""
+        with self._lock:
+            targets = []
+            for (src, etype, tgt) in self._edges.keys():
+                if src == src_id:
+                    if edge_type is None or etype == edge_type:
+                        targets.append(tgt)
+            return targets
+
+    # ------------------------------------------------------------------
+    # Concept event management (replaces external access to _concept_events)
+    # ------------------------------------------------------------------
+
+    def set_concept_event(self, paper_id: str, event: threading.Event):
+        """Register a threading.Event for concept extraction synchronization."""
+        with self._lock:
+            self._concept_events[paper_id] = event
+
+    def get_concept_event(self, paper_id: str) -> Optional[threading.Event]:
+        """Get the threading.Event for a paper's concept extraction, or None."""
+        with self._lock:
+            return self._concept_events.get(paper_id)
+
+    def remove_concept_event(self, paper_id: str):
+        """Remove a concept extraction event after it's completed."""
+        with self._lock:
+            self._concept_events.pop(paper_id, None)
+
+    def clear_concept_event(self, paper_id: str):
+        """Reset (clear) a concept extraction event."""
+        with self._lock:
+            event = self._concept_events.get(paper_id)
+            if event:
+                event.clear()
+
+    # ------------------------------------------------------------------
+    # Graph clear
+    # ------------------------------------------------------------------
 
     def clear(self):
-        """Wipe all nodes and edges from memory and disk."""
+        """Wipe all nodes and edges from memory and Firestore."""
         with self._lock:
+            try:
+                db = self._get_db()
+                user_ref = db.collection("users").document(self._uid)
+                
+                # Delete subcollections
+                # Note: Firestore doesn't provide a single-call "delete collection"
+                # We need to delete documents.
+                batch = db.batch()
+                
+                # Nodes
+                for doc in user_ref.collection("nodes").stream():
+                    batch.delete(doc.reference)
+                
+                # Edges
+                for doc in user_ref.collection("edges").stream():
+                    batch.delete(doc.reference)
+                
+                batch.commit()
+            except Exception as e:
+                print(f"Failed to clear knowledge graph in Firestore for user {self._uid}: {e}")
+
             self._nodes.clear()
             self._edges.clear()
             self._paper_count = 0
             self._concept_count = 0
             self._edge_count = 0
-            # Delete file if exists
-            if os.path.exists(self._db_path):
-                try:
-                    os.remove(self._db_path)
-                except Exception as e:
-                    print(f"Failed to delete DB file: {e}")
-            self._notify_observers("graph_cleared", {})
-
-    def subscribe(self, callback):
-        """Register a callback for graph updates."""
-        with self._lock:
-            self._observers.append(callback)
-
-    def unsubscribe(self, callback):
-        """Remove a callback."""
-        with self._lock:
-            if callback in self._observers:
-                self._observers.remove(callback)
-
-    def _notify_observers(self, event_type: str, data: dict):
-        """Internal: broadcast change to all subscribers."""
-        # Use a copy of observers to avoid deadlocks or iterator issues if subscriber unsubscribes
-        with self._lock:
-            current_observers = list(self._observers)
-        
-        for observer in current_observers:
-            try:
-                observer(event_type, data)
-            except Exception as e:
-                print(f"Error notifying observer: {e}")
+            self._dirty = False
 
     # ------------------------------------------------------------------
     # Node upsert helpers
@@ -133,10 +256,11 @@ class KnowledgeGraph:
                 }
             else:
                 # Keep attrs fresh
-                self._nodes[node_id]["title"] = title
-                self._nodes[node_id]["description"] = description
-            self._notify_observers("node_added", {"id": node_id, "type": "IdeaNode"})
-            self._save_to_disk()
+                if title:
+                    self._nodes[node_id]["title"] = title
+                if description:
+                    self._nodes[node_id]["description"] = description
+            self._mark_dirty()
         return node_id
 
     def add_paper(self, paper: dict) -> str:
@@ -161,8 +285,7 @@ class KnowledgeGraph:
             if is_new:
                 self._paper_count += 1
                 self._concept_events[node_id] = threading.Event()
-            self._notify_observers("node_added", {"id": node_id, "type": "Paper"})
-            self._save_to_disk()
+            self._mark_dirty()
         return node_id
 
     def add_concept(self, label: str) -> str:
@@ -173,8 +296,7 @@ class KnowledgeGraph:
             self._nodes[node_id] = {"type": "Concept", "label": label.strip()}
             if is_new:
                 self._concept_count += 1
-            self._notify_observers("node_added", {"id": node_id, "type": "Concept"})
-            self._save_to_disk()
+            self._mark_dirty()
         return node_id
 
     # ------------------------------------------------------------------
@@ -185,19 +307,16 @@ class KnowledgeGraph:
         """Add a directed edge. Idempotent. Both endpoints must be known."""
         if edge_type not in VALID_EDGE_TYPES:
             raise ValueError(f"Unknown edge type: {edge_type}")
-        
+
         with self._lock:
-            # Defensive: if either node is unknown, link could cause UI crashes
             if src_id not in self._nodes or tgt_id not in self._nodes:
                 print(f"WARNING: Attempted to link unknown node(s): {src_id} -> {tgt_id} (Type: {edge_type})")
-                # We still allow it for now but we'll filter it in graph_detail output!
-            
+
             key = (src_id, edge_type, tgt_id)
             if key not in self._edges:
                 self._edges[key] = None
                 self._edge_count += 1
-                self._notify_observers("edge_added", {"source": src_id, "type": edge_type, "target": tgt_id})
-                self._save_to_disk()
+                self._mark_dirty()
 
     # ------------------------------------------------------------------
     # Query
@@ -294,5 +413,20 @@ class KnowledgeGraph:
             }
 
 
-# Singleton used by app.py
-canvas_graph = KnowledgeGraph()
+# ---------------------------------------------------------------------------
+# Factory function
+# ---------------------------------------------------------------------------
+
+# Default uid for local single-user mode (before Plan A auth is implemented)
+DEFAULT_UID = "local_user"
+
+
+def get_user_graph(uid: str = DEFAULT_UID) -> UserKnowledgeGraph:
+    """
+    Create a UserKnowledgeGraph instance for the given user.
+    Each call creates a fresh instance loaded from disk.
+    In multi-user mode, this is called per-request with g.uid.
+    """
+    return UserKnowledgeGraph(uid)
+
+
