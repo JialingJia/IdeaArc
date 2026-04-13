@@ -16,7 +16,7 @@ import { apiFetch } from '../services/api';
 // ---------------------------------------------------------------------------
 
 export function GlobalModals() {
-    const { activeModal, closeModal, chatHistory, addChatMessage, removeChatMessage } = useUiStore();
+    const { activeModal, closeModal, chatHistory, addChatMessage } = useUiStore();
     const { nodes, addNode, addEdge, addHistoryLog, updateNodeData } = useStore();
     const location = useLocation();
     const isEditorMode = location.pathname !== '/canvas';

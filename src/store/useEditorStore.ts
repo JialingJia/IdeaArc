@@ -21,7 +21,7 @@ const firestoreStorage: StateStorage = {
         const user = auth?.currentUser;
         if (user && db) {
             try {
-                const docRef = doc(db, 'editor_state', user.uid);
+                const docRef = doc(db!, 'editor_state', user.uid);
                 const docSnap = await getDoc(docRef);
                 if (docSnap.exists()) {
                     const data = docSnap.data();
@@ -48,7 +48,7 @@ const firestoreStorage: StateStorage = {
             if (_firestoreSaveTimeout) clearTimeout(_firestoreSaveTimeout);
             _firestoreSaveTimeout = setTimeout(async () => {
                 try {
-                    const docRef = doc(db, 'editor_state', user.uid);
+                    const docRef = doc(db!, 'editor_state', user.uid);
                     // Store the full Zustand envelope as a single string field
                     await setDoc(docRef, { _zustand: value });
                 } catch (err) {
