@@ -7,6 +7,31 @@ import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import { useStore } from '../store/useStore';
 import { buildRefsHtml } from '../utils';
+
+// ---------------------------------------------------------------------------
+// Converts a small subset of markdown used by AI text operations into HTML
+// so Tiptap (which only accepts HTML) renders it correctly.
+// Handles: **bold**, *italic*, ## headings, and newlines → <br>.
+// ---------------------------------------------------------------------------
+function markdownToHtml(md: string): string {
+    return md
+        .split('\n\n')
+        .map(block => {
+            // Headings
+            if (/^#{1,6}\s/.test(block)) {
+                const level = block.match(/^(#{1,6})/)![1].length;
+                const text = block.replace(/^#{1,6}\s+/, '').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>');
+                return `<h${level}>${text}</h${level}>`;
+            }
+            // Normal paragraph — inline bold/italic
+            const html = block
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/\n/g, '<br>');
+            return `<p>${html}</p>`;
+        })
+        .join('');
+}
 import { IdeaNodeType } from '../types';
 
 import { apiFetch } from '../services/api';
@@ -572,7 +597,9 @@ export function GlobalModals() {
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
                 const references: string = data.payload?.refs || '';
-                let outHtml = `<h1>Critique Summary</h1>`;
+                // Note: no <h1> here — handleApplyEditor('new-tab') prepends the title as h1.
+                // Including one here caused a double-heading ("Generated Document" + "Critique Summary").
+                let outHtml = '';
                 if (Array.isArray(output)) {
                     outHtml += output.map((c: any, index: number) => {
                         const critDef = criteriaList.find(cl => cl.name === c.criterion) || criteriaList[index];
@@ -583,7 +610,7 @@ export function GlobalModals() {
                     outHtml += `<p>${output?.description || JSON.stringify(output)}</p>`;
                 }
                 outHtml += buildRefsHtml(references);
-                const extraData = { critiquePayload: { sourceNodeId: activeModal.nodeId, criteria: criteriaList } };
+                const extraData = { title: 'Critique Summary', critiquePayload: { sourceNodeId: activeModal.nodeId, criteria: criteriaList } };
                 promptIdeaApplication(outHtml, extraData, data.payload?.paperIds || []);
 
                 setIsLoading(false);
@@ -807,13 +834,16 @@ export function GlobalModals() {
                 }
             }
 
+            // Tiptap only accepts HTML — convert markdown output before inserting
+            const resultHtml = markdownToHtml(resultText);
+
             if (mode === 'replace') {
-                applyContent(resultText);
+                applyContent(resultHtml);
             } else {
                 window.dispatchEvent(new CustomEvent('editor:insert-after', {
                     detail: {
                         nodeId: activeModal.nodeId,
-                        content: resultText,
+                        content: resultHtml,
                         scaffoldType: modalType
                     }
                 }));
