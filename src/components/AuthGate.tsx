@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { signInWithGoogle, signOut, isConfigured } from '../services/firebase';
-import { syncTrajectoryWithCloud } from '../store/useEditorStore';
+import { syncTrajectoryWithCloud, clearLocalData } from '../store/useEditorStore';
 
 interface AuthGateProps {
   children: React.ReactNode;
@@ -150,7 +150,7 @@ export function AuthButton() {
             </div>
             <div style={styles.dropdownDivider} />
             <button
-              onClick={() => { signOut(); setShowMenu(false); }}
+              onClick={() => { clearLocalData(); signOut(); setShowMenu(false); }}
               style={styles.dropdownItem}
               onMouseEnter={(e) => { e.currentTarget.style.background = '#fef2f2'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = 'none'; }}

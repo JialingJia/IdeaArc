@@ -201,3 +201,17 @@ export const useEditorStore = create<EditorState>()(
 export async function syncTrajectoryWithCloud() {
     await useEditorStore.persist.rehydrate();
 }
+
+/**
+ * Clears all app-owned localStorage keys and resets the in-memory Zustand
+ * store to a blank state. Call this on explicit sign-out so that the next
+ * session (guest or a different user) starts fresh.
+ */
+export function clearLocalData() {
+    // Remove all persisted app keys
+    localStorage.removeItem('ideatracker-editor-storage');
+    localStorage.removeItem('baselineChatHistory');
+
+    // Reset in-memory store so the UI empties immediately
+    useEditorStore.getState().resetSession();
+}
