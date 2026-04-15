@@ -206,6 +206,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             
             prompt += (
                 "Suggest 2-3 total NEW distinct research domains (prioritizing the requested ones) and 3 concepts for each. "
+                "CRITICAL: Do NOT include any of the existing domains listed above as keys. Only output NEW domain keys. "
                 "Output ONLY a strict JSON object with domain keys and concept array values."
             )
             result = _run_chain(cfg["persona"], prompt)
@@ -219,9 +220,11 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
         elif sub_op == "more_concepts":
             target_domain = user_input.get("domain", "")
+            existing_concepts = user_input.get("existingConcepts", [])
             prompt = (
                 f"Based on the text: {selected_text}\n"
-                f"Suggest 3 MORE concise concepts specifically for the domain: {target_domain}. "
+                f"The domain '{target_domain}' already has these concepts: {json.dumps(existing_concepts)}.\n"
+                f"Suggest 3 MORE concise concepts for this domain that are DIFFERENT from the existing ones. "
                 "Output ONLY a flat JSON array of 3 strings."
             )
             result = _run_chain(cfg["persona"], prompt)

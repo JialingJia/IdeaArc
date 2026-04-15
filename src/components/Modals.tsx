@@ -677,7 +677,15 @@ export function GlobalModals() {
             const data = await res.json();
             const output = data.payload?.output;
             if (subOp === 'more_domains') {
-                setGenResponse((prev: any) => ({ ...prev, ...output }));
+                setGenResponse((prev: any) => {
+                    const next = { ...prev };
+                    for (const [domain, concepts] of Object.entries(output)) {
+                        if (!next[domain]) {
+                            next[domain] = concepts;
+                        }
+                    }
+                    return next;
+                });
                 setGenRefs(prev => (prev + '\n' + (data.payload?.refs || '')).trim());
             } else if (subOp === 'more_concepts') {
                 const domain = extra.domain;
@@ -1777,7 +1785,7 @@ export function GlobalModals() {
                                                             </div>
                                                             <button
                                                                 className="btn-icon-small"
-                                                                onClick={() => handleDistillSubOp('more_concepts', { domain })}
+                                                                onClick={() => handleDistillSubOp('more_concepts', { domain, existingConcepts: genResponse[domain] || [] })}
                                                                 disabled={isLoading}
                                                                 title="Add more concepts"
                                                                 style={{ padding: '2px 6px', background: 'transparent', fontSize: '11px', color: '#94a3b8', borderRadius: '4px', border: '1px solid #e2e8f0' }}
