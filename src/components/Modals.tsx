@@ -816,6 +816,10 @@ export function GlobalModals() {
                         const exp = explanations[term];
                         return exp ? `**${term}**: ${exp}` : term;
                     }).join('\n\n');
+                    const refs = data.payload?.refs || '';
+                    if (refs) {
+                        resultText += '\n\n**Sources:**\n' + refs;
+                    }
                 } else {
                     resultText = selectedList.join(', ');
                 }
