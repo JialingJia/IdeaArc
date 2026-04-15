@@ -13,7 +13,6 @@ interface ChatMessage {
 
 export function BaselineChat() {
     const activeTabId = useEditorStore((state) => state.activeTabId);
-    const tabs = useEditorStore((state) => state.tabs);
 
     const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => {
         const saved = localStorage.getItem('baselineChatHistory');
