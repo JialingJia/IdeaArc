@@ -19,6 +19,25 @@ def _get_uid():
     return getattr(g, 'uid', DEFAULT_UID)
 
 
+def _get_content_text(content: any) -> str:
+    """Safely extract text from message content, handling both strings and block lists."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        text_blocks = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                text_blocks.append(block.get("text", ""))
+        text = "".join(text_blocks)
+    else:
+        text = str(content) if content is not None else ""
+    
+    # Strip DeepSeek/Bedrock internal control tags (e.g. <｜DSML｜function_calls)
+    text = re.sub(r'<[^>]*DSML[^>]*>', '', text)
+    text = re.sub(r'<[^>]*DSML[^>\s]*', '', text) # Handle unclosed tags
+    return text
+
+
 def _output_type(cfg: dict) -> str:
     spec = cfg.get("output_spec", "string")
     if spec == "string[]":
@@ -156,7 +175,7 @@ def agent_stream():
                     msg, metadata = payload
                     if hasattr(msg, "content"):
                         if metadata.get("langgraph_node") == "agent":
-                            content = msg.content
+                            content = _get_content_text(msg.content)
                             if not content:
                                 continue
                             
@@ -188,8 +207,10 @@ def agent_stream():
                 # Link papers found during dialogue to the graph
                 stream_graph = get_user_graph(uid)
                 for ref_block in references:
-                    for paper in ref_block.split("\n\n---\n\n"):
-                        lines = paper.strip().split("\n")
+                    ref_text = _get_content_text(ref_block)
+                    for paper in ref_text.split("\n\n---\n\n"):
+                        p_str = _get_content_text(paper).strip()
+                        lines = p_str.split("\n")
                         p_title, p_url, p_abstract = "", "", ""
                         for line in lines:
                             if line.startswith("Title: "):
@@ -213,8 +234,10 @@ def agent_stream():
                 if references:
                     reference_appendix = "\n\n**References:**\n"
                     for ref_block in references:
-                        for paper in ref_block.split("\n\n---\n\n"):
-                            lines = paper.strip().split("\n")
+                        ref_text = _get_content_text(ref_block)
+                        for paper in ref_text.split("\n\n---\n\n"):
+                            p_str = _get_content_text(paper).strip()
+                            lines = p_str.split("\n")
                             title = "Unknown Paper"
                             url = ""
                             for line in lines:
@@ -233,9 +256,10 @@ def agent_stream():
                             break
 
                 for n_m in new_messages:
-                    if hasattr(n_m, "content") and isinstance(n_m.content, str):
+                    content_str = _get_content_text(n_m.content)
+                    if content_str:
                         # Use regex to strip the entire think block from saved history
-                        n_m.content = re.sub(r'<think>.*?</think>', '', n_m.content, flags=re.DOTALL).strip()
+                        n_m.content = re.sub(r'<think>.*?</think>', '', content_str, flags=re.DOTALL).strip()
                         n_m.content = re.sub(r'\n\n\*\*References:\*\*.*', '', n_m.content, flags=re.DOTALL).strip()
                     history.add_message(n_m)
 

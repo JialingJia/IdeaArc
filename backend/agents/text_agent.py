@@ -1,18 +1,32 @@
 import re
 import json
 import os
-from langchain_openai import ChatOpenAI
+# from langchain_openai import ChatOpenAI
+from langchain_aws import ChatBedrock
 from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_core.output_parsers import StrOutputParser
 
 # ---------------------------------------------------------------------------
 # Base LLM
 # ---------------------------------------------------------------------------
-llm = ChatOpenAI(
-    model="Qwen3-32B",
-    api_key=os.environ.get("LITELLM_API_KEY"),
-    base_url="https://ai.tejas.tacc.utexas.edu/v1",
-    temperature=0.7
+# OpenAI configuration (commented out)
+# llm = ChatOpenAI(
+#     model="Qwen3-32B",
+#     api_key=os.environ.get("LITELLM_API_KEY"),
+#     base_url="https://ai.tejas.tacc.utexas.edu/v1",
+#     temperature=0.7
+# )
+
+# Testing models from Bedrock (us-east-2):
+# 1. deepseek.v3.2 (DeepSeek)
+# 2. openai.gpt-oss-120b-1:0 (OpenAI)
+# 3. qwen.qwen3-next-80b-a3b (Qwen)
+# 4. minimax.minimax-m2 (MiniMax)
+llm = ChatBedrock(
+    model_id="deepseek.v3.2",
+    region_name=os.environ.get("AWS_DEFAULT_REGION", "us-east-2"),
+    beta_use_converse_api=True,
+    model_kwargs={"temperature": 0.7}
 )
 
 # ---------------------------------------------------------------------------
@@ -24,7 +38,9 @@ def _run_chain(system_prompt: str, human_prompt: str, **kwargs) -> str:
     # contains JSON with curly braces like {"name": ...}).
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
     result = llm.invoke(messages)
-    return StrOutputParser().invoke(result)
+    raw_content = StrOutputParser().invoke(result)
+    print(f"[_run_chain] Raw result: {raw_content[:500]}...") # Log first 500 chars
+    return raw_content
 
 # ---------------------------------------------------------------------------
 # Utility: json cleanup
@@ -35,14 +51,33 @@ def clean_json_string(s: any) -> str:
             return json.dumps(s)
         except:
             return str(s)
-    s = s.strip()
-    if s.startswith("```json"):
-        s = s[7:]
-    elif s.startswith("```"):
-        s = s[3:]
-    if s.endswith("```"):
-        s = s[:-3]
-    return s.strip()
+    
+    # 1. Strip common reasoning blocks & internal control tags
+    s = re.sub(r'<think>.*?</think>', '', s, flags=re.DOTALL)
+    s = re.sub(r'<reasoning>.*?</reasoning>', '', s, flags=re.DOTALL)
+    s = re.sub(r'<thought>.*?</thought>', '', s, flags=re.DOTALL)
+    s = re.sub(r'<[^>]*DSML[^>]*>', '', s)
+    s = re.sub(r'<[^>]*DSML[^>\s]*', '', s)
+    
+    # 2. Try to find the JSON block (matching greedily from the first { or [)
+    match = re.search(r'(\{.*\}|\[.*\])', s, re.DOTALL)
+    if match:
+        cleaned = match.group(0).strip()
+        print(f"[clean_json_string] Cleaned result (first 100 chars): {cleaned[:100]}...")
+        return cleaned
+        
+    # 3. Fallback
+    cleaned = s.strip()
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    elif cleaned.startswith("```"):
+        cleaned = cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    
+    cleaned = cleaned.strip()
+    print(f"[clean_json_string] Fallback cleaned result (first 100 chars): {cleaned[:100]}...")
+    return cleaned
 
 # ---------------------------------------------------------------------------
 # Citation Extraction & Alignment

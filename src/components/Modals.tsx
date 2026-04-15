@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useUiStore } from '../store/useUiStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { X, Send, Plus, ChevronDown, ChevronRight, Trash2, RefreshCw } from 'lucide-react';
+import { X, Send, Plus, ChevronDown, ChevronRight, Trash2, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import { useStore } from '../store/useStore';
@@ -80,7 +80,12 @@ export function GlobalModals() {
     const [importUrl, setImportUrl] = useState('');
     const [newDomainInput, setNewDomainInput] = useState('');
     const [genRefs, setGenRefs] = useState('');
+    const [isExpanded, setIsExpanded] = useState(false);
+    const [isBackendWaiting, setIsBackendWaiting] = useState(false);
     const chatEndRef = useRef<HTMLDivElement>(null);
+    const tokenQueueRef = useRef<string[]>([]);
+    const streamIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const isStreamActiveRef = useRef(false);
 
     const modalType = activeModal.type;
     const node = nodes.find(n => n.id === activeModal.nodeId);
@@ -167,6 +172,7 @@ export function GlobalModals() {
         setCustomDirection('');
         setUseStructuredFormat(false);
         setFinalPayload(null);
+        setIsExpanded(false);
         closeModal();
         setIsLoading(false);
     };
@@ -926,6 +932,27 @@ export function GlobalModals() {
         const aiMessageId = uuidv4();
         setIsLoading(true);
         addChatMessage('assistant', '', aiMessageId);
+
+        // Reset and start word-by-word animation interval
+        tokenQueueRef.current = [];
+        isStreamActiveRef.current = true;
+        setIsBackendWaiting(false);
+        let displayedText = "";
+        if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
+        streamIntervalRef.current = setInterval(() => {
+            const queue = tokenQueueRef.current;
+            if (queue.length === 0) {
+                // Queue is empty — show waiting dots if stream is still open
+                if (isStreamActiveRef.current) setIsBackendWaiting(true);
+                return;
+            }
+            setIsBackendWaiting(false);
+            // Drain up to 3 words per tick for smooth appearance
+            const batch = queue.splice(0, 3).join('');
+            displayedText += batch;
+            useUiStore.getState().updateChatMessage(aiMessageId, displayedText);
+        }, 30);
+
         try {
             const response = await apiFetch(`/api/agent/stream`, {
                 method: 'POST',
@@ -951,11 +978,19 @@ export function GlobalModals() {
                             const data = JSON.parse(line.slice(6));
                             if (data.token) {
                                 setIsLoading(false);
+                                setIsBackendWaiting(false); // new block arrived
                                 fullText += data.token;
-                                useUiStore.getState().updateChatMessage(aiMessageId, fullText);
+                                // Split incoming block into words and enqueue for smooth animation
+                                const words = data.token.split(/(?<=\s)|(?=\s)/);
+                                tokenQueueRef.current.push(...words);
                             }
                             if (data.done && data.graphDelta) {
                                 setGraphDelta(data.graphDelta);
+                                // Stream finished — stop waiting indicator and flush remaining queue
+                                isStreamActiveRef.current = false;
+                                setIsBackendWaiting(false);
+                                if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
+                                useUiStore.getState().updateChatMessage(aiMessageId, fullText);
                             }
                             if (data.error) {
                                 throw new Error(data.error);
@@ -966,12 +1001,22 @@ export function GlobalModals() {
             }
         } catch (error) {
             console.error('Chat error:', error);
+            isStreamActiveRef.current = false;
+            setIsBackendWaiting(false);
+            if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
             // If no tokens were received, remove the empty placeholder instead of leaving a broken bubble
             if (!useUiStore.getState().chatHistory.find(m => m.id === aiMessageId)?.content.trim()) {
                 useUiStore.getState().removeChatMessage(aiMessageId);
             }
             setChatError('Failed to get a response. Please try again.');
         } finally {
+            // Give the queue 500ms to drain fully before stopping the interval
+            isStreamActiveRef.current = false;
+            setTimeout(() => {
+                setIsBackendWaiting(false);
+                if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
+                streamIntervalRef.current = null;
+            }, 600);
             setIsLoading(false);
         }
     };
@@ -1109,9 +1154,38 @@ export function GlobalModals() {
                     </div>
                 </div>
             ) : isChatMode ? (
-                <div className="modal-content chat-interface">
+                <div
+                    className="modal-content chat-interface"
+                    style={{
+                        width: isExpanded ? 800 : 450,
+                        transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
+                    }}
+                >
                     <div className="modal-header">
                         <h3>{title}</h3>
+                        <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto', marginRight: '8px' }}>
+                            <button
+                                onClick={() => setIsExpanded(!isExpanded)}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    background: 'none',
+                                    border: '1px solid #e2e8f0',
+                                    borderRadius: '6px',
+                                    padding: '5px 10px',
+                                    fontSize: '12px',
+                                    cursor: 'pointer',
+                                    color: '#64748b',
+                                    transition: 'all 0.2s',
+                                    fontWeight: 500
+                                }}
+                                title={isExpanded ? "Collapse" : "Expand"}
+                            >
+                                {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                                {isExpanded ? "Collapse" : "Expand"}
+                            </button>
+                        </div>
                         <button className="close-btn" onClick={handleClose}><X size={20} /></button>
                     </div>
 
@@ -1223,6 +1297,16 @@ export function GlobalModals() {
                                             </div>
                                         </div>
                                     ))
+                                )}
+                                {/* Inter-block loading: stream open but queue drained */}
+                                {isBackendWaiting && (
+                                    <div className="chat-message-row assistant" style={{ marginBottom: 0 }}>
+                                        <div className="chat-bubble assistant typing-indicator">
+                                            <div className="typing-dot" />
+                                            <div className="typing-dot" />
+                                            <div className="typing-dot" />
+                                        </div>
+                                    </div>
                                 )}
                                 <div ref={chatEndRef} />
                             </div>

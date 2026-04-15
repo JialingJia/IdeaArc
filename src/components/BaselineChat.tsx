@@ -32,9 +32,13 @@ export function BaselineChat() {
     const [isLoading, setIsLoading] = useState(false);
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [appliedId, setAppliedId] = useState<string | null>(null);
+    const [isBackendWaiting, setIsBackendWaiting] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
     const chatEndRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const tokenQueueRef = useRef<string[]>([]);
+    const streamIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const isStreamActiveRef = useRef(false);
 
     useEffect(() => {
         localStorage.setItem('baselineChatHistory', JSON.stringify(chatHistory));
@@ -94,29 +98,47 @@ export function BaselineChat() {
 
         let currentAssistantContent = '';
 
+        // Reset and start word-by-word animation interval
+        tokenQueueRef.current = [];
+        isStreamActiveRef.current = true;
+        setIsBackendWaiting(false);
+        let displayedText = "";
+        if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
+        streamIntervalRef.current = setInterval(() => {
+            const queue = tokenQueueRef.current;
+            if (queue.length === 0) {
+                // Queue is empty — show waiting dots if stream is still open
+                if (isStreamActiveRef.current) setIsBackendWaiting(true);
+                return;
+            }
+            setIsBackendWaiting(false);
+            // Drain words for smooth appearance
+            const batch = queue.splice(0, 3).join('');
+            displayedText += batch;
+            setChatHistory((prev) =>
+                prev.map((msg) =>
+                    msg.id === aiId ? { ...msg, content: displayedText } : msg
+                )
+            );
+        }, 30);
+
         try {
             const res = await apiFetch(`/api/agent/stream`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     operation: 'baseline_chat',
-                    sessionId: 'baseline_session', // Use a standard session ID for baseline chat or active tab ID
                     message: userText,
-                    nodeContent: {
-                        title: activeTab?.title || 'Unknown',
-                        description: activeTab?.content || 'No content yet.',
-                    },
-                }),
+                    sessionId: activeTabId
+                })
             });
-
-            if (!res.body) throw new Error('No body in response');
+            if (!res.body) throw new Error("No readable stream");
             const reader = res.body.getReader();
-            const decoder = new TextDecoder('utf-8');
-            let done = false;
+            const decoder = new TextDecoder();
 
-            while (!done) {
-                const { value, done: readerDone } = await reader.read();
-                done = readerDone;
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
                 if (value) {
                     const chunk = decoder.decode(value, { stream: true });
                     const lines = chunk.split('\n');
@@ -127,7 +149,16 @@ export function BaselineChat() {
                             try {
                                 const parsed = JSON.parse(dataStr);
                                 if (parsed.token) {
+                                    setIsBackendWaiting(false);
                                     currentAssistantContent += parsed.token;
+                                    // Split incoming block into words and enqueue
+                                    const words = parsed.token.split(/(?<=\s)|(?=\s)/);
+                                    tokenQueueRef.current.push(...words);
+                                }
+                                if (parsed.done) {
+                                    isStreamActiveRef.current = false;
+                                    setIsBackendWaiting(false);
+                                    if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
                                     setChatHistory((prev) =>
                                         prev.map((msg) =>
                                             msg.id === aiId ? { ...msg, content: currentAssistantContent } : msg
@@ -146,6 +177,9 @@ export function BaselineChat() {
             }
         } catch (error) {
             console.error('Chat failed:', error);
+            isStreamActiveRef.current = false;
+            setIsBackendWaiting(false);
+            if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
             setChatHistory((prev) =>
                 prev.map((msg) =>
                     msg.id === aiId
@@ -154,6 +188,12 @@ export function BaselineChat() {
                 )
             );
         } finally {
+            isStreamActiveRef.current = false;
+            setTimeout(() => {
+                setIsBackendWaiting(false);
+                if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
+                streamIntervalRef.current = null;
+            }, 600);
             setIsLoading(false);
         }
     };
@@ -249,6 +289,24 @@ export function BaselineChat() {
                             )}
                         </div>
                     ))
+                )}
+                {/* Inter-block loading: stream open but queue drained */}
+                {isBackendWaiting && (
+                    <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '16px', padding: '0 24px' }}>
+                        <div style={{
+                            maxWidth: '70%',
+                            padding: '12px 16px',
+                            borderRadius: '12px',
+                            background: '#f1f5f9',
+                            color: '#1e293b'
+                        }}>
+                            <div className="typing-indicator" style={{ display: 'flex', gap: '4px', alignItems: 'center', height: '14px' }}>
+                                <div className="typing-dot" style={{ width: '6px', height: '6px', background: '#94a3b8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out' }} />
+                                <div className="typing-dot" style={{ width: '6px', height: '6px', background: '#94a3b8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out', animationDelay: '0.2s' }} />
+                                <div className="typing-dot" style={{ width: '6px', height: '6px', background: '#94a3b8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out', animationDelay: '0.4s' }} />
+                            </div>
+                        </div>
+                    </div>
                 )}
                 <div ref={chatEndRef} />
             </div>

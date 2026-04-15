@@ -9,8 +9,10 @@ gunicorn
 arxiv
 beautifulsoup4
 langchain-core
-langchain-openai
+# langchain-openai
 langchain-community
+langchain-aws
+boto3
 langgraph
 requests
 
