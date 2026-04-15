@@ -164,7 +164,7 @@ def agent_stream():
         is_thinking = False
         try:
             # Pass session_id and uid in config so tools can use them
-            config = {"configurable": {"node_id": session_id, "uid": uid}}
+            config = {"configurable": {"node_id": session_id, "uid": uid}, "recursion_limit": 7}
             for event in react_agent.stream(
                 {"messages": current_messages},
                 config=config,

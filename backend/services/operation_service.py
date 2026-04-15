@@ -57,7 +57,7 @@ def _enrich_with_papers(graph, node_id: str, query: str, max_papers: int = 8):
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts)
 
 
-def _gap_aware_enrich(graph, node_id_or_list, idea_title: str, idea_description: str, task_context: str, max_new: int = 10, start_index: int = 1):
+def _gap_aware_enrich(graph, node_id_or_list, idea_title: str, idea_description: str, task_context: str, max_new: int = 10, start_index: int = 1, recursion_limit: int = 7):
     """
     Intelligent search: Uses a ReAct agent to evaluate existing KG papers,
     decide which ones are relevant, and use tools to find new ones if needed.
@@ -116,7 +116,7 @@ If no relevant papers can be found, return an empty list: [].
     
     try:
         active_node_id = node_ids[0] if node_ids else None
-        config = {"configurable": {"node_id": active_node_id, "uid": graph.uid}}
+        config = {"configurable": {"node_id": active_node_id, "uid": graph.uid}, "recursion_limit": recursion_limit}
         final_state = react_agent.invoke({"messages": messages}, config=config)
         
         final_msg = final_state["messages"][-1]
@@ -243,7 +243,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 node_id,
                 idea_title=node_content.get('title', ''),
                 idea_description=node_content.get('description', ''),
-                task_context=f"Grounding these specific extracted concepts: {task_context_str}. Source text: {selected_text}"
+                task_context=f"Grounding these specific extracted concepts: {task_context_str}. Source text: {selected_text}",
+                recursion_limit=3
             )
             
             # Link all selected concepts to the KG safely
@@ -261,7 +262,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                     f"{', '.join(selected_concepts)}. "
                     "Return ONLY a strict JSON object where keys are the concepts and values are the explanations."
                 )
-                result = _run_chain(cfg["persona"], prompt)
+                from config.operations import OPERATION_CONFIG as _OP_CFG
+                result = _run_chain(_OP_CFG["distill-explain"]["persona"], prompt)
                 try:
                     explanations = json.loads(clean_json_string(result))
                 except:
@@ -296,7 +298,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 idea_title=node_content.get('title', ''),
                 idea_description=node_content.get('description', ''),
                 task_context=task_ctx,
-                start_index=len(existing) + 1 if sub_op == "more" else 1
+                start_index=len(existing) + 1 if sub_op == "more" else 1,
+                recursion_limit=5
             )
 
             paper_section = f"\n\nRelevant Literature (use these to inform your response if helpful):\n{abstracts_ctx}" if abstracts_ctx else ""
@@ -383,10 +386,11 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         parent_id = context.get("nodeId", "") # The front-end passed the original idea ID as nodeId
         abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
             graph,
-            parent_id, 
-            idea_title=node_content.get('title', ''), 
+            parent_id,
+            idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
-            task_context=f"Reframing direction: {selected_direction}"
+            task_context=f"Reframing direction: {selected_direction}",
+            recursion_limit=7
         )
         
         paper_section = f"\n\nRelevant Literature (cite with numbered brackets like [1], [2] where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
@@ -477,7 +481,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
             task_context=f"Elaborate based on user motivation: {motivation}. We have also manually selected {len(article_ids)} new articles.",
-            start_index=start_idx + len(article_ids) + 1
+            start_index=start_idx + len(article_ids) + 1,
+            recursion_limit=9
         )
 
         extra_ctx = f"\n\nPreviously cited relevant papers:\n{gap_abstracts}" if gap_abstracts else ""
@@ -524,10 +529,11 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         
         abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
             graph,
-            node_id, 
+            node_id,
             idea_title=node_content.get("title", ""),
             idea_description=node_content.get("description", ""),
-            task_context=f"Critique criteria: {json.dumps(criteria)}"
+            task_context=f"Critique criteria: {json.dumps(criteria)}",
+            recursion_limit=7
         )
         
         paper_section = f"\n\nRelevant Literature (cite with numbered brackets like [1], [2] to support specific critiques):\n{abstracts_ctx}" if abstracts_ctx else ""
@@ -561,7 +567,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 f"We are revising the idea based on this critique:\n{critique_text}\n"
                 f"Your goal is to evaluate existing literature from BOTH the original idea node and the critique node, "
                 f"and find any missing literature to resolve these specific critique points."
-            )
+            ),
+            recursion_limit=5
         )
 
         paper_section = f"\n\nRelevant Literature (maintain numbered citations like [1], [2] where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
@@ -600,7 +607,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             parent_id,
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
-            task_context="Synthesizing dialogue results into a revised idea. We want to maintain grounding in existing literature."
+            task_context="Synthesizing dialogue results into a revised idea. We want to maintain grounding in existing literature.",
+            recursion_limit=5
         )
 
         # 2. Extract papers discussed ONLY in the chat that aren't already grouped
