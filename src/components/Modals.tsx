@@ -1013,35 +1013,55 @@ export function GlobalModals() {
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             let fullText = "";
+            // SSE events are delimited by a blank line (\n\n per RFC). Production
+            // servers (gunicorn/Cloud Run) can split a single event across multiple
+            // reader.read() chunks, so we must buffer partial data across reads.
+            let sseBuffer = "";
+            const processEvent = (event: string) => {
+                // An SSE event may span multiple lines; concatenate all `data:` fields.
+                let dataStr = "";
+                for (const line of event.split('\n')) {
+                    if (line.startsWith('data: ')) dataStr += line.slice(6);
+                    else if (line.startsWith('data:')) dataStr += line.slice(5);
+                }
+                if (!dataStr) return;
+                let data: any;
+                try { data = JSON.parse(dataStr); } catch { return; }
+                if (data.token) {
+                    setIsLoading(false);
+                    setIsBackendWaiting(false); // new block arrived
+                    fullText += data.token;
+                    // Split incoming block into words and enqueue for smooth animation
+                    const words = data.token.split(/(?<=\s)|(?=\s)/);
+                    tokenQueueRef.current.push(...words);
+                }
+                if (data.done) {
+                    if (data.graphDelta) setGraphDelta(data.graphDelta);
+                    // Stream finished — stop waiting indicator and flush full text
+                    isStreamActiveRef.current = false;
+                    setIsBackendWaiting(false);
+                    if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
+                    useUiStore.getState().updateChatMessage(aiMessageId, fullText);
+                }
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+            };
             while (true) {
                 const { done, value } = await reader.read();
-                if (done) break;
-                const chunk = decoder.decode(value, { stream: true });
-                for (const line of chunk.split('\n')) {
-                    if (line.startsWith('data: ')) {
-                        try {
-                            const data = JSON.parse(line.slice(6));
-                            if (data.token) {
-                                setIsLoading(false);
-                                setIsBackendWaiting(false); // new block arrived
-                                fullText += data.token;
-                                // Split incoming block into words and enqueue for smooth animation
-                                const words = data.token.split(/(?<=\s)|(?=\s)/);
-                                tokenQueueRef.current.push(...words);
-                            }
-                            if (data.done) {
-                                if (data.graphDelta) setGraphDelta(data.graphDelta);
-                                // Stream finished — stop waiting indicator and flush full text
-                                isStreamActiveRef.current = false;
-                                setIsBackendWaiting(false);
-                                if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
-                                useUiStore.getState().updateChatMessage(aiMessageId, fullText);
-                            }
-                            if (data.error) {
-                                throw new Error(data.error);
-                            }
-                        } catch { /* ignore partial parse */ }
-                    }
+                if (done) {
+                    // Flush any remaining buffered event on stream close
+                    if (sseBuffer.trim()) processEvent(sseBuffer);
+                    break;
+                }
+                sseBuffer += decoder.decode(value, { stream: true });
+                // Process every complete event in the buffer; retain the trailing
+                // partial event (if any) for the next read.
+                let delimIdx: number;
+                while ((delimIdx = sseBuffer.indexOf('\n\n')) !== -1) {
+                    const event = sseBuffer.slice(0, delimIdx);
+                    sseBuffer = sseBuffer.slice(delimIdx + 2);
+                    processEvent(event);
                 }
             }
         } catch (error) {
