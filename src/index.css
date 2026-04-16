@@ -811,8 +811,8 @@ body {
 }
 
 .distill-domain-group {
-    padding: 16px 0;
-    border-top: 1px solid #f1f5f9;
+    padding: 8px 0;
+    /* border-top: 1px solid #f1f5f9; */
 }
 
 .distill-domain-group:first-child {
@@ -1612,7 +1612,7 @@ body {
     border: 1px solid #e2e8f0;
     border-right: none;
     border-radius: 8px 0 0 8px;
-    box-shadow: -2px 0 8px rgba(0,0,0,0.05);
+    box-shadow: -2px 0 8px rgba(0, 0, 0, 0.05);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2243,9 +2243,12 @@ body {
     body * {
         visibility: hidden;
     }
-    .editor-canvas, .editor-canvas * {
+
+    .editor-canvas,
+    .editor-canvas * {
         visibility: visible;
     }
+
     .editor-canvas {
         position: absolute;
         left: 0;
@@ -2254,10 +2257,17 @@ body {
         margin: 0;
         padding: 20px;
     }
-    .editor-tabs-bar, .editor-toolbar, .btn-icon-small, .scaffold-badge, .add-tab-btn, .tab-close-btn {
+
+    .editor-tabs-bar,
+    .editor-toolbar,
+    .btn-icon-small,
+    .scaffold-badge,
+    .add-tab-btn,
+    .tab-close-btn {
         display: none !important;
     }
 }
+
 /* --- Floating References Panel --- */
 .refs-floating {
     position: fixed;
@@ -2267,6 +2277,7 @@ body {
     font-family: inherit;
     color: #0f172a;
 }
+
 .refs-floating-pill {
     display: inline-flex;
     align-items: center;
@@ -2283,10 +2294,12 @@ body {
     cursor: pointer;
     transition: background-color 0.15s ease, transform 0.15s ease;
 }
+
 .refs-floating-pill:hover {
     background: #f1f5f9;
     transform: translateY(-1px);
 }
+
 .refs-floating.expanded {
     width: 360px;
     max-height: 420px;
@@ -2298,6 +2311,7 @@ body {
     flex-direction: column;
     overflow: hidden;
 }
+
 .refs-floating-header {
     display: flex;
     align-items: center;
@@ -2306,6 +2320,7 @@ body {
     border-bottom: 1px solid #e2e8f0;
     background: #f8fafc;
 }
+
 .refs-floating-title {
     display: inline-flex;
     align-items: center;
@@ -2314,6 +2329,7 @@ body {
     font-weight: 700;
     color: #0f172a;
 }
+
 .refs-floating-close {
     background: none;
     border: none;
@@ -2322,7 +2338,12 @@ body {
     color: #64748b;
     cursor: pointer;
 }
-.refs-floating-close:hover { background: #e2e8f0; color: #0f172a; }
+
+.refs-floating-close:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
 .refs-floating-list {
     margin: 0;
     padding: 10px 18px 12px 30px;
@@ -2330,6 +2351,7 @@ body {
     font-size: 12.5px;
     line-height: 1.45;
 }
+
 .refs-floating-list li {
     margin-bottom: 8px;
     padding: 4px 6px;
@@ -2337,15 +2359,29 @@ body {
     transition: background-color 1.2s ease;
     word-break: break-word;
 }
+
 .refs-floating-list li.is-highlighted {
     animation: refs-flash 1.8s ease;
 }
+
 @keyframes refs-flash {
-    0%   { background-color: #fef08a; }
-    100% { background-color: transparent; }
+    0% {
+        background-color: #fef08a;
+    }
+
+    100% {
+        background-color: transparent;
+    }
 }
-.refs-floating-list a { color: #2563eb; text-decoration: underline; }
-.refs-floating-text { color: #0f172a; }
+
+.refs-floating-list a {
+    color: #2563eb;
+    text-decoration: underline;
+}
+
+.refs-floating-text {
+    color: #0f172a;
+}
 
 /* Inline citation mark rendered in Tiptap editors */
 cite.inline-citation {
@@ -2355,5 +2391,12 @@ cite.inline-citation {
     font-style: normal;
     border-radius: 2px;
 }
-cite.inline-citation:hover { background: #dbeafe; }
-cite.inline-citation:focus { outline: 2px solid #60a5fa; outline-offset: 1px; }
+
+cite.inline-citation:hover {
+    background: #dbeafe;
+}
+
+cite.inline-citation:focus {
+    outline: 2px solid #60a5fa;
+    outline-offset: 1px;
+}

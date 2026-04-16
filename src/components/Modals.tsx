@@ -1777,7 +1777,7 @@ export function GlobalModals() {
                                 <div className="modal-body" style={{ flex: 1, overflowY: 'auto', paddingBottom: 0 }}>
                                     {modalType === 'distill' && genResponse && typeof genResponse === 'object' && !Array.isArray(genResponse) ? (
                                         <div className="distill-grouped-results">
-                                            <div style={{ display: 'flex', gap: '8px', alignSelf: 'stretch' }}>
+                                            <div style={{ display: 'flex', gap: '8px', alignSelf: 'stretch', paddingBottom: '12px' }}>
                                                 <input
                                                     type="text"
                                                     className="modal-textarea"
