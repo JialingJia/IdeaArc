@@ -172,6 +172,7 @@ def agent_stream():
         current_messages = messages.copy()
         final_state = None
         is_thinking = False
+        content_yielded = False  # Track whether any visible content was streamed
         try:
             # Pass session_id and uid in config so tools can use them
             config = {"configurable": {"node_id": session_id, "uid": uid}, "recursion_limit": 20}
@@ -184,28 +185,51 @@ def agent_stream():
                 if mode == "messages":
                     msg, metadata = payload
                     if hasattr(msg, "content"):
-                        if metadata.get("langgraph_node") == "agent":
+                        # Accept the "agent" node name. Some LangGraph versions use a
+                        # different key or omit it entirely; fall back to checking the
+                        # message type so content is never silently dropped.
+                        node = metadata.get("langgraph_node") or metadata.get("node", "")
+                        is_agent_msg = (node == "agent") or (
+                            not node and type(msg).__name__ in ("AIMessage", "AIMessageChunk")
+                        )
+                        if is_agent_msg:
                             content = _get_content_text(msg.content)
                             if not content:
                                 continue
-                            
+
                             # Handle <think> tags statefully
                             if "<think>" in content:
                                 is_thinking = True
                                 content = content.split("<think>")[-1]
-                            
+
                             if "</think>" in content:
                                 is_thinking = False
                                 content = content.split("</think>")[-1]
-                                
+
                             if not is_thinking and content.strip():
                                 yield f"data: {json.dumps({'token': content})}\n\n"
-                                
+                                content_yielded = True
+
                         elif hasattr(msg, "tool_calls") and msg.tool_calls:
                             search_indicator = "\n\n*(Searching OpenAlex for literature...)*\n\n"
                             yield f"data: {json.dumps({'token': search_indicator})}\n\n"
                 elif mode == "values":
                     final_state = payload
+
+            # Fallback: if the streaming loop produced no visible text (e.g. the model
+            # wrapped its entire response in <think> tags, or the langgraph_node metadata
+            # key is absent in the deployed version), extract the final AI message from
+            # final_state so the user always sees a response.
+            if not content_yielded and final_state and "messages" in final_state:
+                new_msgs = final_state["messages"][len(current_messages):]
+                for n_m in reversed(new_msgs):
+                    if getattr(n_m, "type", None) == "ai" and not getattr(n_m, "tool_calls", []):
+                        fallback = _get_content_text(n_m.content)
+                        fallback = re.sub(r'<think>.*?</think>', '', fallback, flags=re.DOTALL).strip()
+                        if fallback:
+                            yield f"data: {json.dumps({'token': fallback})}\n\n"
+                            content_yielded = True
+                            break
 
             if final_state and "messages" in final_state:
                 new_messages = final_state["messages"][len(current_messages):]
@@ -282,4 +306,8 @@ def agent_stream():
             print(f"Streaming error: {e}")
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 
-    return Response(stream_with_context(generate()), content_type='text/event-stream')
+    headers = {
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",  # Disable nginx buffering for SSE
+    }
+    return Response(stream_with_context(generate()), content_type='text/event-stream', headers=headers)

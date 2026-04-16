@@ -1029,9 +1029,9 @@ export function GlobalModals() {
                                 const words = data.token.split(/(?<=\s)|(?=\s)/);
                                 tokenQueueRef.current.push(...words);
                             }
-                            if (data.done && data.graphDelta) {
-                                setGraphDelta(data.graphDelta);
-                                // Stream finished — stop waiting indicator and flush remaining queue
+                            if (data.done) {
+                                if (data.graphDelta) setGraphDelta(data.graphDelta);
+                                // Stream finished — stop waiting indicator and flush full text
                                 isStreamActiveRef.current = false;
                                 setIsBackendWaiting(false);
                                 if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
