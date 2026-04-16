@@ -3,7 +3,7 @@ import re
 from flask import Blueprint, request, jsonify, Response, stream_with_context
 from langchain_core.messages import AIMessageChunk
 
-from config.operations import OPERATION_CONFIG, get_session_history
+from config.operations import OPERATION_CONFIG, get_session_history, clear_session
 from knowledge_graph import get_user_graph, DEFAULT_UID
 from services.operation_service import dispatch_operation
 from services.graph_service import ingest_paper_unified
@@ -47,6 +47,17 @@ def _output_type(cfg: dict) -> str:
     if spec == "stream":
         return "stream"
     return "text"
+
+# ===========================================================================
+# SESSION MANAGEMENT
+# ===========================================================================
+
+@agent_bp.route('/session/<session_id>', methods=['DELETE'])
+def delete_session(session_id):
+    """Clear the in-memory chat history for a dialogue session."""
+    clear_session(session_id)
+    return jsonify({"status": "ok"}), 200
+
 
 # ===========================================================================
 # UNIFIED AGENT ENDPOINT
@@ -163,7 +174,7 @@ def agent_stream():
         is_thinking = False
         try:
             # Pass session_id and uid in config so tools can use them
-            config = {"configurable": {"node_id": session_id, "uid": uid}, "recursion_limit": 7}
+            config = {"configurable": {"node_id": session_id, "uid": uid}, "recursion_limit": 20}
             for event in react_agent.stream(
                 {"messages": current_messages},
                 config=config,
