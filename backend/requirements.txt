@@ -8,11 +8,16 @@ httpx
 gunicorn
 arxiv
 beautifulsoup4
-langchain-core
-# langchain-openai
-langchain-community
-langchain-aws
-boto3
-langgraph
+# Pin langchain + langgraph + boto3 to the versions tested locally.
+# Without pins, `pip install` pulls the latest on build day and has caused
+# the DeepSeek ReAct agent to loop / drop streaming content in production.
+langchain==0.3.27
+langchain-core==0.3.83
+langchain-community==0.3.31
+langchain-aws==0.2.35
+langgraph==0.6.11
+langgraph-checkpoint==2.1.2
+langgraph-prebuilt==0.6.5
+boto3==1.42.89
 requests
 
