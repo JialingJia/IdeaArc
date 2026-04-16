@@ -137,6 +137,16 @@ def hybrid_search(query: str, offset: int = 0, limit: int = 10, sort_by: str = "
     except Exception as e:
         print(f"Hybrid search error: {e}")
 
+    # Skip title-only papers — without an abstract the LLM has nothing to
+    # ground a citation against, and ingesting them just clutters the graph.
+    # We require at least a minimal abstract (>= 30 chars after stripping) so
+    # we don't accept garbage like "." or "N/A".
+    def _has_usable_abstract(p: dict) -> bool:
+        abs_text = (p.get("abstract") or "").strip()
+        return len(abs_text) >= 30
+
+    results = [p for p in results if _has_usable_abstract(p)]
+
     # Issue 7: Deduplicate by normalized title to catch same paper from different sources
     seen_titles = set()
     deduped = []

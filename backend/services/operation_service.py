@@ -51,9 +51,17 @@ def _enrich_with_papers(graph, node_id: str, query: str, max_papers: int = 8):
         abstract = (p.get("abstract", "") or "")[:600]
         venue = p.get("venue", "")
         url = p.get("url", "")
-        abstracts_parts.append(f"[{i}] Title: {title}\nAbstract: {abstract}")
+        pid = p.get("id", "")
+        authors = p.get("authors") or []
+        year = p.get("year")
+        first_author = (authors[0] if authors else "").split(",")[0].strip() or "Unknown"
+        author_date = f"({first_author} et al., {year})" if year else f"({first_author} et al.)"
+        abstracts_parts.append(
+            f"[{i}] PaperId: {pid} | Cite as: {author_date}[PAPER:{pid}]\n"
+            f"Title: {title}\nAbstract: {abstract}"
+        )
         refs_parts.append(f"[{i}] {title}. {venue}. {url}" if url else f"[{i}] {title}. {venue}.")
-        
+
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts)
 
 
@@ -71,10 +79,15 @@ def _gap_aware_enrich(graph, node_id_or_list, idea_title: str, idea_description:
         if nid:
             papers = graph.get_papers_for_node(nid)
             for p in papers:
-                if p.get("id") not in seen_ids:
-                    all_existing.append(p)
-                    seen_ids.add(p.get("id"))
-    
+                if p.get("id") in seen_ids:
+                    continue
+                # Skip title-only papers: without an abstract the LLM has
+                # nothing to cite against, and they pollute the prompt context.
+                if len((p.get("abstract") or "").strip()) < 30:
+                    continue
+                all_existing.append(p)
+                seen_ids.add(p.get("id"))
+
     existing_papers = all_existing
     
     formatted_existing = []
@@ -136,21 +149,94 @@ If no relevant papers can be found, return an empty list: [].
         # Fallback to just including all existing papers if parsing/agent fails to not break the flow
         selected_ids = [p.get("id") for p in existing_papers]
 
+    # Guard against the LangGraph "Sorry, need more steps..." graceful abort.
+    # When the agent emits that text instead of a JSON list, parsing succeeds
+    # but `selected_ids` ends up as a bogus scalar or a non-list, so normalize.
+    if not isinstance(selected_ids, list):
+        selected_ids = [p.get("id") for p in existing_papers]
+
+    # ROBUST FALLBACK: if the agent couldn't pick any papers AND the graph had
+    # no existing papers for this node, do a single direct hybrid_search so we
+    # always return *some* grounded literature for the LLM to cite.
+    # This keeps reframe / elaborate / critique / etc. from silently rendering
+    # zero citations on cold-start nodes whenever the ReAct agent stalls.
+    if not selected_ids and not existing_papers:
+        try:
+            query = (idea_title or "").strip()
+            if task_context:
+                # Trim task_context to keep the search query focused.
+                query = f"{query} {task_context}".strip()[:300]
+            if query:
+                print(f"[_gap_aware_enrich] Direct-search fallback. Query: {query[:150]}")
+                direct_results = hybrid_search(query, limit=5)
+                for p in direct_results[:5]:
+                    norm_id = ingest_paper_unified(graph, p, link_to_node=node_ids[0] if node_ids else None)
+                    selected_ids.append(norm_id)
+        except Exception as search_err:
+            print(f"[_gap_aware_enrich] Direct-search fallback failed: {search_err}")
+
     # Gather selected papers from the graph
-    abstracts_parts, refs_parts, paper_ids = [], [], []
+    abstracts_parts, refs_parts, paper_ids, refs_structured = [], [], [], []
     for i, pid in enumerate(selected_ids[:8], start=start_index):  # Cap at 8 total for context limits
         node = graph.get_node(pid)
         if node and node.get("type") == "Paper":
+            abstract_full = (node.get("abstract", "") or "").strip()
+            # Skip title-only paper nodes — nothing citable for the LLM.
+            if len(abstract_full) < 30:
+                continue
             title = node.get("title", "Unknown")
-            abstract = (node.get("abstract", "") or "")[:600]
+            abstract = abstract_full[:600]
             venue = node.get("venue", "")
             url = node.get("url", "")
-            
-            abstracts_parts.append(f"[{i}] Title: {title}\nAbstract: {abstract}")
+            authors = node.get("authors") or []
+            year = node.get("year")
+            first_author = (authors[0] if authors else "").split(",")[0].strip() or "Unknown"
+            author_date = f"({first_author} et al., {year})" if year else f"({first_author} et al.)"
+
+            abstracts_parts.append(
+                f"[{i}] PaperId: {pid} | Cite as: {author_date}[PAPER:{pid}]\n"
+                f"Title: {title}\nAbstract: {abstract}"
+            )
             refs_parts.append(f"[{i}] {title}. {venue}. {url}" if url else f"[{i}] {title}. {venue}.")
             paper_ids.append(pid)
+            refs_structured.append({
+                "paperId": pid,
+                "authors": authors if isinstance(authors, list) else [],
+                "year": year if isinstance(year, int) else (int(year) if year and str(year).isdigit() else None),
+                "title": title,
+                "venue": venue or "",
+                "url": url or "",
+            })
 
-    return "\n\n".join(abstracts_parts), "\n".join(refs_parts), paper_ids
+    return "\n\n".join(abstracts_parts), "\n".join(refs_parts), paper_ids, refs_structured
+
+
+def _build_paper_section(abs_ctx: str) -> str:
+    """
+    Build the literature instruction block for LLM prompts.
+
+    When `abs_ctx` is non-empty, returns strict rules requiring the LLM to cite
+    inline as `(FirstAuthor et al., Year)[PAPER:<paperId>]` using ONLY paperIds
+    from the listing. When `abs_ctx` is empty, returns an explicit "do not
+    fabricate" instruction so the LLM doesn't hallucinate plausible-looking
+    citations with invented paperIds.
+    """
+    if abs_ctx:
+        return (
+            "\n\nRelevant Literature — cite inline using EXACTLY "
+            "`(FirstAuthor et al., Year)[PAPER:<paperId>]` with the exact "
+            "paperId from the 'Cite as' hint. NEVER invent paperIds, author "
+            "names, or years. If no listed paper supports a claim, include no "
+            "citation for it. Do NOT use numeric [N] citations. Do NOT append "
+            "a references/bibliography list.\n"
+            f"{abs_ctx}"
+        )
+    return (
+        "\n\nNo literature was retrieved. Do NOT fabricate any citations, "
+        "author names, years, paperIds, or bibliography — write with no "
+        "inline citations."
+    )
+
 
 def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_input, context, session_id):
     """
@@ -241,13 +327,13 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             
             # Target literature search only for the selected concepts
             task_context_str = ", ".join(selected_concepts)
-            abs_ctx, refs, p_ids = _gap_aware_enrich(
+            abs_ctx, refs, p_ids, refs_structured = _gap_aware_enrich(
                 graph,
                 node_id,
                 idea_title=node_content.get('title', ''),
                 idea_description=node_content.get('description', ''),
                 task_context=f"Grounding these specific extracted concepts: {task_context_str}. Source text: {selected_text}",
-                recursion_limit=3
+                recursion_limit=7
             )
             
             # Link all selected concepts to the KG safely
@@ -259,11 +345,19 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             # Fetch explanations if requested
             explanations = {}
             if append_explanations:
+                paper_section = _build_paper_section(abs_ctx)
+                extra_format_rules = (
+                    "\n\nADDITIONAL RULES for explanations:\n"
+                    "  - Use ONLY the first author's surname followed by 'et al.' in citations — do NOT list every author.\n"
+                    "  - Do NOT wrap citations in bold/italic/markdown (no `**`, no `_`, no `<b>`).\n"
+                    "  - Each explanation must be ONE sentence only."
+                )
                 prompt = (
                     f"Based on the context of '{node_content.get('title')}', "
                     f"provide a one-sentence academic explanation for each of the following concepts: "
-                    f"{', '.join(selected_concepts)}. "
-                    "Return ONLY a strict JSON object where keys are the concepts and values are the explanations."
+                    f"{', '.join(selected_concepts)}."
+                    f"{paper_section}{extra_format_rules}\n\n"
+                    "Return ONLY a strict JSON object where keys are the concepts and values are the explanation strings."
                 )
                 from config.operations import OPERATION_CONFIG as _OP_CFG
                 result = _run_chain(_OP_CFG["distill-explain"]["persona"], prompt)
@@ -272,7 +366,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 except:
                     explanations = {term: "" for term in selected_concepts}
             
-            return {"output": {"explanations": explanations}, "refs": refs, "paperIds": p_ids}
+            return {"output": {"explanations": explanations}, "refs": refs, "paperIds": p_ids, "refsStructured": refs_structured}
 
     # ELEVATE / REVISE
     elif operation in ("elevate", "revise"):
@@ -295,17 +389,17 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             if sub_op == "more" and existing:
                 task_ctx += f" Avoid repeating these existing suggestions: {json.dumps(existing)}"
 
-            abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+            abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
                 graph,
                 node_id,
                 idea_title=node_content.get('title', ''),
                 idea_description=node_content.get('description', ''),
                 task_context=task_ctx,
                 start_index=len(existing) + 1 if sub_op == "more" else 1,
-                recursion_limit=5
+                recursion_limit=10
             )
 
-            paper_section = f"\n\nRelevant Literature (use these to inform your response if helpful):\n{abstracts_ctx}" if abstracts_ctx else ""
+            paper_section = _build_paper_section(abstracts_ctx)
             
             prompt_content = f"User reflections/goals: {json.dumps(user_reflections)}\n"
             if custom_direction:
@@ -321,7 +415,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 parsed = json.loads(result)
             except json.JSONDecodeError:
                 parsed = [result]
-            return {"output": parsed, "refs": refs_text, "paperIds": paper_ids}
+            return {"output": parsed, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
         else:
             # REVISE: No literature enrichment, faster response
             # Include surrounding document content for cohesion-aware revision
@@ -387,16 +481,16 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
     elif operation in ("reframe-finalize", "reframe-structured-finalize"):
         selected_direction = context.get("selectedDirection", "")
         parent_id = context.get("nodeId", "") # The front-end passed the original idea ID as nodeId
-        abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+        abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
             graph,
             parent_id,
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
             task_context=f"Reframing direction: {selected_direction}",
-            recursion_limit=7
+            recursion_limit=10
         )
-        
-        paper_section = f"\n\nRelevant Literature (cite with numbered brackets like [1], [2] where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
+
+        paper_section = _build_paper_section(abstracts_ctx)
         result = _run_chain(
             cfg["persona"].format(count=1),
             f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n"
@@ -418,7 +512,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         if session_id and parent_id:
             create_spawned_node(graph, parent_id, session_id, result_json)
 
-        return {"output": result_json, "refs": refs_text, "paperIds": paper_ids}
+        return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
     # ELABORATE
@@ -448,9 +542,9 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
         fetched_results.sort(key=lambda x: x[0])
 
+        manual_refs_structured = []
         for index, aid, abs_text in fetched_results:
             current_idx = start_idx + index + 1
-            abstracts.append(f"[{current_idx}] {abs_text}")
             lines = abs_text.split("\n")
             source = lines[0].replace("Source: ", "") if lines else aid
             title = lines[1].replace("Title: ", "") if len(lines) > 1 else "Unknown Title"
@@ -460,8 +554,11 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                     url = line[5:]
                     break
             abstract_body = "\n".join(lines[2:]).replace("Abstract: ", "")
+            abstracts.append(
+                f"[{current_idx}] PaperId: {aid} | Cite as: (Unknown et al.)[PAPER:{aid}]\n{abs_text}"
+            )
             reference_list.append(f"[{current_idx}] {title}. {source}. {url}" if url else f"[{current_idx}] {title}. {source}.")
-            
+
             # Fix: Use unified ingestion and correctly link to node
             ingest_paper_unified(graph, {
                 "id": aid,
@@ -472,20 +569,28 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 "year": None,
                 "venue": source,
             }, link_to_node=node_id if node_id else None)
+            manual_refs_structured.append({
+                "paperId": aid,
+                "authors": [],
+                "year": None,
+                "title": title,
+                "venue": source or "",
+                "url": url or "",
+            })
 
         abstracts_context = "\n\n".join(abstracts)
         references_text = "\n".join(reference_list)
         references_final = "\n\n**References:**\n" + references_text
 
         # Intelligently cherry-pick existing papers using ReAct
-        gap_abstracts, gap_refs, gap_paper_ids = _gap_aware_enrich(
+        gap_abstracts, gap_refs, gap_paper_ids, gap_refs_structured = _gap_aware_enrich(
             graph,
             node_id,
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
             task_context=f"Elaborate based on user motivation: {motivation}. We have also manually selected {len(article_ids)} new articles.",
             start_index=start_idx + len(article_ids) + 1,
-            recursion_limit=9
+            recursion_limit=10
         )
 
         extra_ctx = f"\n\nPreviously cited relevant papers:\n{gap_abstracts}" if gap_abstracts else ""
@@ -493,11 +598,18 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         if gap_refs:
             combined_refs += "\n" + gap_refs
 
+        # Elaborate always has user-selected abstracts; combined with any gap
+        # findings, this is the full citable literature. We still emit the
+        # helper's instructions so the LLM knows to cite with paperIds from the
+        # Cite as hints and not to invent IDs.
+        full_literature_ctx = (abstracts_context + extra_ctx).strip()
+        paper_section = _build_paper_section(full_literature_ctx)
+
         human_prompt = (
             f"Idea Title: {node_content.get('title')}\n"
             f"Idea Description: {node_content.get('description')}\n"
-            f"User Motivation: {motivation}\n"
-            f"New Literature Abstracts:\n{abstracts_context}{extra_ctx}"
+            f"User Motivation: {motivation}"
+            f"{paper_section}"
         )
         result = _run_chain(cfg["persona"].format(count=1), human_prompt)
         match = re.search(r'\{.*\}', result, re.DOTALL)
@@ -521,7 +633,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             }
 
         all_paper_ids = article_ids + gap_paper_ids
-        return {"output": result_json, "refs": combined_refs, "paperIds": all_paper_ids}
+        combined_refs_structured = manual_refs_structured + gap_refs_structured
+        return {"output": result_json, "refs": combined_refs, "paperIds": all_paper_ids, "refsStructured": combined_refs_structured}
 
     # -----------------------------------------------------------------------
     # CRITIQUE
@@ -530,16 +643,16 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         criteria = user_input  # list of {name, description}
         node_id = context.get("nodeId", "")
         
-        abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+        abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
             graph,
             node_id,
             idea_title=node_content.get("title", ""),
             idea_description=node_content.get("description", ""),
             task_context=f"Critique criteria: {json.dumps(criteria)}",
-            recursion_limit=7
+            recursion_limit=10
         )
-        
-        paper_section = f"\n\nRelevant Literature (cite with numbered brackets like [1], [2] to support specific critiques):\n{abstracts_ctx}" if abstracts_ctx else ""
+
+        paper_section = _build_paper_section(abstracts_ctx)
         result = _run_chain(
             cfg["persona"].format(count=1),
             f"Idea Title: {node_content.get('title')}\n"
@@ -548,7 +661,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         )
         match = re.search(r'\[.*\]', result, re.DOTALL)
         result_json = json.loads(match.group(0) if match else clean_json_string(result))
-        return {"output": result_json, "refs": refs_text, "paperIds": paper_ids}
+        return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
     # CRITIQUE REVISE (iterate on idea using critique suggestions)
@@ -561,7 +674,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         
         # Use ReAct agent to selectively pick papers and fetch new ones if needed.
         # We look at both the original parent idea's papers AND any papers attached to the critique itself.
-        abstracts_ctx, refs_text, paper_ids = _gap_aware_enrich(
+        abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
             graph,
             [parent_id, critique_node_id],
             idea_title=parent_content.get("title", ""),
@@ -571,17 +684,16 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 f"Your goal is to evaluate existing literature from BOTH the original idea node and the critique node, "
                 f"and find any missing literature to resolve these specific critique points."
             ),
-            recursion_limit=5
+            recursion_limit=10
         )
 
-        paper_section = f"\n\nRelevant Literature (maintain numbered citations like [1], [2] where appropriate):\n{abstracts_ctx}" if abstracts_ctx else ""
+        paper_section = _build_paper_section(abstracts_ctx)
 
         prompt = (
             f"Original Idea: {parent_content.get('title')} - {parent_content.get('description')}\n\n"
             f"Critique Output to Address:\n{critique_text}\n\n"
             f"Generate an extensively updated, revised version of the Original Idea that directly addresses and resolves the critique output."
-            f"{paper_section}\n\n"
-            f"Always include inline numbered citations (e.g., [1], [2]) for any literature you use from the provided relevant literature."
+            f"{paper_section}"
         )
 
         result = _run_chain(cfg["persona"], prompt)
@@ -595,7 +707,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         if session_id and parent_id:
             create_spawned_node(graph, parent_id, session_id, result_json)
 
-        return {"output": result_json, "refs": refs_text, "paperIds": paper_ids}
+        return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
     # DIALOGUE SYNTHESIZE (shared conclusion for associate + totb)
@@ -605,19 +717,20 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         parent_id = session_id # Original idea node
 
         # 1. Fetch papers ALREADY in the graph for this node (Total Recall)
-        gap_abstracts, gap_refs, gap_paper_ids = _gap_aware_enrich(
+        gap_abstracts, gap_refs, gap_paper_ids, gap_refs_structured = _gap_aware_enrich(
             graph,
             parent_id,
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
             task_context="Synthesizing dialogue results into a revised idea. We want to maintain grounding in existing literature.",
-            recursion_limit=5
+            recursion_limit=10
         )
 
         # 2. Extract papers discussed ONLY in the chat that aren't already grouped
         chat_abstracts_parts = []
         chat_refs_parts = []
         chat_paper_ids = []
+        chat_refs_structured = []
         
         # Start indexing after gap papers
         paper_idx = len(gap_paper_ids)
@@ -634,12 +747,6 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
                     if p_title:
                         paper_idx += 1
-                        chat_abstracts_parts.append(
-                            f"[{paper_idx}] Title: {p_title}\nAbstract: {p_abstract[:600]}"
-                        )
-                        chat_refs_parts.append(f"[{paper_idx}] {p_title}. Academic Search. {p_url}" if p_url else f"[{paper_idx}] {p_title}. Academic Search.")
-
-                        # Ensure it's in the graph
                         norm_id = ingest_paper_unified(graph, {
                             "id": p_id or p_url or p_title,
                             "title": p_title,
@@ -647,6 +754,18 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                             "abstract": p_abstract,
                             "authors": [],
                             "venue": "Academic Search"
+                        })
+                        chat_abstracts_parts.append(
+                            f"[{paper_idx}] PaperId: {norm_id} | Cite as: (Unknown et al.)[PAPER:{norm_id}]\nTitle: {p_title}\nAbstract: {p_abstract[:600]}"
+                        )
+                        chat_refs_parts.append(f"[{paper_idx}] {p_title}. Academic Search. {p_url}" if p_url else f"[{paper_idx}] {p_title}. Academic Search.")
+                        chat_refs_structured.append({
+                            "paperId": norm_id,
+                            "authors": [],
+                            "year": None,
+                            "title": p_title,
+                            "venue": "Academic Search",
+                            "url": p_url or "",
                         })
                         if norm_id not in chat_paper_ids:
                             chat_paper_ids.append(norm_id)
@@ -665,7 +784,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                     formatted_messages.append(f"{m.type}: {content}")
 
         formatted_chat = "\n".join(formatted_messages)
-        paper_section = f"\n\nRelevant Literature (maintain numbered citations like [1], [2] where appropriate):\n{full_abstracts_ctx}" if full_abstracts_ctx else ""
+        paper_section = _build_paper_section(full_abstracts_ctx)
 
         result = _run_chain(
             "You are an expert academic writer tasked with producing a HEAVILY REVISED version of an original idea "
@@ -674,7 +793,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             "1. The dialogue is the PRIMARY source of transformation. Mine it for new angles, cross-disciplinary connections, and concrete directions.\n"
             "2. Do NOT simply paraphrase the original idea. The final description must substantively reflect what was explored in the conversation.\n"
             "3. The description should be detailed and well-written (3-5 sentences minimum), written in the voice of a research proposal.\n"
-            "4. If literature was provided, you MUST include inline citations like [1], [2], etc.\n"
+            "4. Follow the literature/citation instructions that appear in the prompt below (they differ depending on whether any papers were retrieved).\n"
             "5. Return a strict JSON object with 'title' and 'description' keys ONLY. Do NOT include markdown fences.",
             f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
             f"Dialogue History (use these insights heavily to revise the idea):\n{formatted_chat}{paper_section}"
@@ -695,7 +814,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         if session_id and parent_id:
             create_spawned_node(graph, parent_id, session_id, result_json)
         
-        return {"output": result_json, "refs": full_refs_text, "paperIds": all_paper_ids}
+        combined_refs_structured = list(gap_refs_structured) + chat_refs_structured
+        return {"output": result_json, "refs": full_refs_text, "paperIds": all_paper_ids, "refsStructured": combined_refs_structured}
     # -----------------------------------------------------------------------
     # DISTILL-EXPLAIN — generate concise definitions for selected concepts
     # -----------------------------------------------------------------------

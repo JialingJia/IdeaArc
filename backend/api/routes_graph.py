@@ -47,12 +47,13 @@ def graph_node_upsert():
     node_id = data.get("nodeId")
     title = data.get("title", "")
     description = data.get("description", "")
-    
+    references = data.get("references", None)
+
     if not node_id:
         return jsonify({"error": "Missing nodeId"}), 400
-        
+
     snap = graph.checkpoint()
-    graph.add_idea_node(node_id, title=title, description=description)
+    graph.add_idea_node(node_id, title=title, description=description, references=references)
     
     graph_delta = graph.delta_since(snap)
     graph.flush()

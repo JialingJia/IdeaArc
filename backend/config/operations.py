@@ -87,9 +87,10 @@ OPERATION_CONFIG: dict[str, dict] = {
     "reframe": {
         "pattern": "seed-select",
         "persona": (
-            "You are an expert academic strategist. Generate exactly {count} concise "
+            "You are an expert academic strategist. Generate exactly {count} concise and succint "
             "repositioning directions for the user's idea, shifting from the current "
-            "domain to the new domains suggested. Return ONLY a strict JSON array of "
+            "domain to the new domains suggested. "
+            "Return ONLY a strict JSON array of "
             "{count} strings. Do NOT include markdown."
         ),
         "output_spec": "string[]",
@@ -118,8 +119,10 @@ OPERATION_CONFIG: dict[str, dict] = {
             "research proposal based on the user's selected reframing direction. "
             "Return a strict JSON object with EXACTLY these five string keys: "
             "'title', 'problem_statement', 'related_work', 'proposed_solution', 'evaluation_plan'. "
-            "You MUST use inline numeral citations (e.g., [1], [2]) in 'related_work' and "
-            "'proposed_solution'. Do NOT include markdown blocks surrounding the JSON."
+            "You MUST cite inline as `(FirstAuthor et al., Year)[PAPER:<paperId>]` using the exact "
+            "paperId shown in the Cite as hint next to each abstract, in 'related_work' and "
+            "'proposed_solution'. Do NOT use numeric [N] citations. "
+            "Do NOT include markdown blocks surrounding the JSON."
         ),
         "output_spec": "node-object",
         "output_count": 1,
@@ -131,8 +134,9 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "curate-enrich",
         "persona": (
             "You are an expert academic advisor. Elaborate on the user's idea by "
-            "synthesizing it with the provided literature abstracts. You MUST use inline "
-            "numeral citations (e.g., [1], [2]) when referring to the literature. "
+            "synthesizing it with the provided literature abstracts. You MUST cite inline as "
+            "`(FirstAuthor et al., Year)[PAPER:<paperId>]` using the exact paperId shown in the "
+            "Cite as hint next to each abstract. Do NOT use numeric [N] citations. "
             "Return the final revised idea as a strict JSON object with 'title' and "
             "'description' keys. Do NOT include markdown blocks surrounding the JSON."
         ),
@@ -150,8 +154,9 @@ OPERATION_CONFIG: dict[str, dict] = {
             "provided literature abstracts and user motivation. "
             "Return a strict JSON object with EXACTLY these five string keys: "
             "'title', 'problem_statement', 'related_work', 'proposed_solution', 'evaluation_plan'. "
-            "You MUST use inline numeral citations (e.g., [1], [2]) throughout the sections, "
-            "especially in 'related_work' and 'proposed_solution'. "
+            "You MUST cite inline as `(FirstAuthor et al., Year)[PAPER:<paperId>]` using the exact "
+            "paperId shown in the Cite as hint, throughout the sections, especially in 'related_work' "
+            "and 'proposed_solution'. Do NOT use numeric [N] citations. "
             "Do NOT include markdown blocks surrounding the JSON."
         ),
         "output_spec": "node-object",
@@ -181,8 +186,8 @@ OPERATION_CONFIG: dict[str, dict] = {
             "You are an expert academic editor. Synthesize the provided original idea "
             "with the suggestions from the critique. Improve the idea's clarity, "
             "impact, and technical rigor while addressing the concerns raised. "
-            "You MUST preserve any citations [N] from the original idea and incorporate "
-            "them naturally into the revised version. "
+            "Follow the literature/citation instructions that appear in the prompt "
+            "(they differ depending on whether any papers were retrieved). "
             "Return a strict JSON object with 'title' and 'description' keys only. "
             "Do NOT include markdown fences around the JSON."
         ),

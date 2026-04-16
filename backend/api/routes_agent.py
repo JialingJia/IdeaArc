@@ -7,7 +7,7 @@ from config.operations import OPERATION_CONFIG, get_session_history
 from knowledge_graph import get_user_graph, DEFAULT_UID
 from services.operation_service import dispatch_operation
 from services.graph_service import ingest_paper_unified
-from agents.text_agent import _filter_and_renumber_refs
+from agents.text_agent import _filter_and_renumber_refs, _filter_cited_refs
 from agents.dialogue_agent import react_agent
 
 agent_bp = Blueprint('agent_bp', __name__)
@@ -89,13 +89,12 @@ def unified_agent():
         result_payload = dispatch_operation(graph, operation, cfg, node_content, selected_text, user_input, context, session_id)
         
         # Normalize and filter citations if refs are present.
-        # Skip only for 'distill' (keeps all grounding papers).
-        # 'elaborate' is NOT skipped: gap-ref deduplication now happens upstream in
-        # operation_service.py, so the filter can safely trim any uncited papers.
-        if isinstance(result_payload, dict) and result_payload.get("refs") and operation != 'distill':
-            new_out, new_refs = _filter_and_renumber_refs(result_payload.get("output"), result_payload["refs"])
+        # For distill-finalize with explanations, the LLM now cites papers inline so
+        # the filter correctly strips any papers that were not actually cited.
+        if isinstance(result_payload, dict) and result_payload.get("refsStructured"):
+            new_out, new_structured = _filter_cited_refs(result_payload.get("output"), result_payload["refsStructured"])
             result_payload["output"] = new_out
-            result_payload["refs"] = new_refs
+            result_payload["refsStructured"] = new_structured
 
     except Exception as e:
         print(f"Error in /api/agent ({operation}): {e}")

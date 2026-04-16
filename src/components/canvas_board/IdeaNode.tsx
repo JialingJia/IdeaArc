@@ -12,7 +12,9 @@ import {
     Wand2, ArrowUpCircle, Edit3,
     GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb, RefreshCw
 } from 'lucide-react';
-import { buildRefsHtml } from '../../utils';
+import { transformCitations, mergeReferences, stripLegacyRefsBlocks } from '../../utils';
+import { CitationMark } from '../../tiptap/CitationMark';
+import type { RefEntry } from '../../types';
 import { apiFetch } from '../../services/api';
 
 export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeType['data'], selected?: boolean }) {
@@ -52,7 +54,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             });
             const resData = await res.json();
             const output = resData.payload?.output;
-            const references: string = resData.payload?.refs || '';
+            const refsStructured: RefEntry[] = resData.payload?.refsStructured || [];
 
             if (Array.isArray(output)) {
                 let outHtml = `<h1>Critique Summary</h1>` + output.map((c: any, idx: number) => {
@@ -60,7 +62,10 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                     const descHtml = critDef?.description ? `<p><em>${critDef.description}</em></p>` : '';
                     return `<h3>${c.criterion || 'Criterion'}</h3>${descHtml}<p>${c.critique}</p>`;
                 }).join('');
-                outHtml += buildRefsHtml(references);
+                outHtml = transformCitations(outHtml, refsStructured);
+                const mergedRefs = mergeReferences(data.references, refsStructured);
+                updateNodeData(id, { references: mergedRefs });
+                useUiStore.getState().setActiveReferences(mergedRefs);
                 editor?.commands.setContent(outHtml);
                 addHistoryLog({ type: 'ai', action: 'Refreshed critique result', nodeId: id });
             }
@@ -78,8 +83,8 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             content += `<h1>${data.title}</h1>`;
         }
         if (data.description) {
-            // Use description as-is: AI nodes store HTML, manual nodes start empty
-            content += data.description;
+            // Strip any legacy references block that may have been stored previously.
+            content += stripLegacyRefsBlocks(data.description);
         }
         return content;
     }, []); // Only run once on mount
@@ -102,6 +107,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                     rel: 'noopener noreferrer',
                 },
             }),
+            CitationMark,
         ],
         content: initialContent,
         onUpdate: ({ editor }) => {
@@ -174,7 +180,8 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                     body: JSON.stringify({
                         nodeId: id,
                         title: data.title || '',
-                        description: data.description || ''
+                        description: data.description || '',
+                        references: data.references || []
                     })
                 });
             } catch (err) {
@@ -183,20 +190,25 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
         }, 1000); // 1-second debounce
 
         return () => clearTimeout(timer);
-    }, [id, data.title, data.description]);
+    }, [id, data.title, data.description, data.references]);
 
 
     useEffect(() => {
         const handleAppend = (e: Event) => {
-            const customEvent = e as CustomEvent<{ nodeId: string, content: string }>;
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, refsStructured?: RefEntry[] }>;
             if (customEvent.detail.nodeId === id && editor) {
                 editor.commands.insertContentAt(editor.state.doc.content.size - 1, customEvent.detail.content);
                 updateNodeData(id, { description: editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n\n') });
+                if (customEvent.detail.refsStructured && customEvent.detail.refsStructured.length) {
+                    const merged = mergeReferences(data.references, customEvent.detail.refsStructured);
+                    updateNodeData(id, { references: merged });
+                    useUiStore.getState().setActiveReferences(merged);
+                }
             }
         };
 
         const handleReplace = (e: Event) => {
-            const customEvent = e as CustomEvent<{ nodeId: string, content: string }>;
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, refsStructured?: RefEntry[] }>;
             if (customEvent.detail.nodeId === id && editor) {
                 // Replace the last known selection
                 editor.chain()
@@ -207,6 +219,11 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                     )
                     .run();
                 updateNodeData(id, { description: editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n\n') });
+                if (customEvent.detail.refsStructured && customEvent.detail.refsStructured.length) {
+                    const merged = mergeReferences(data.references, customEvent.detail.refsStructured);
+                    updateNodeData(id, { references: merged });
+                    useUiStore.getState().setActiveReferences(merged);
+                }
             }
         };
 
@@ -217,6 +234,34 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             window.removeEventListener('editor:replace', handleReplace);
         };
     }, [editor, id, updateNodeData]);
+
+    // Delegated click handler for inline citations inside this node's editor.
+    useEffect(() => {
+        if (!editor || editor.isDestroyed) return;
+        let root: HTMLElement | null = null;
+        try { root = editor.view?.dom as HTMLElement | null; } catch { root = null; }
+        if (!root) return;
+        const onClick = (e: Event) => {
+            const target = e.target as HTMLElement | null;
+            if (!target) return;
+            const cite = target.closest('cite.inline-citation') as HTMLElement | null;
+            if (!cite) return;
+            const pid = cite.getAttribute('data-paper-id');
+            if (!pid) return;
+            e.preventDefault();
+            e.stopPropagation();
+            window.dispatchEvent(new CustomEvent('refs:focus', { detail: { paperId: pid } }));
+        };
+        root.addEventListener('click', onClick);
+        return () => { root?.removeEventListener('click', onClick); };
+    }, [editor]);
+
+    // When this node becomes selected, publish its refs to the floating panel.
+    useEffect(() => {
+        if (selected) {
+            useUiStore.getState().setActiveReferences(data.references || []);
+        }
+    }, [selected, data.references]);
 
     const onDotClick = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -272,8 +317,9 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
             }
 
             const { title, description } = output;
-            const refs = resData.payload.refs || '';
+            const refsStructured: RefEntry[] = resData.payload?.refsStructured || [];
             const newNodeId = uuidv4();
+            const transformedDescription = transformCitations(description || '', refsStructured);
 
             const critiqueNode = nodes.find(n => n.id === id);
             const newNode = {
@@ -285,10 +331,11 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                 },
                 data: {
                     title,
-                    description: description + buildRefsHtml(refs),
+                    description: transformedDescription,
                     isExpanded: true,
                     isEditing: false,
-                    scaffoldType: 'iteration'
+                    scaffoldType: 'iteration',
+                    references: refsStructured,
                 },
                 width: 450,
                 height: 600
@@ -301,6 +348,9 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                 target: newNodeId,
                 label: 'revision'
             });
+            if (refsStructured && refsStructured.length) {
+                useUiStore.getState().setActiveReferences(refsStructured);
+            }
             addHistoryLog({ type: 'ai', action: 'Applied critique revision', nodeId: newNodeId });
 
             // --- LINKING TO BACKEND GRAPH ---

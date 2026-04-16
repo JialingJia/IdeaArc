@@ -1,5 +1,14 @@
 import { Node, Edge as EdgeType, NodeChange, EdgeChange } from '@xyflow/react';
 
+export interface RefEntry {
+    paperId: string;
+    authors: string[];
+    year: number | null;
+    title: string;
+    venue: string;
+    url?: string;
+}
+
 export interface IdeaData extends Record<string, unknown> {
     title: string;
     description: string;
@@ -7,6 +16,7 @@ export interface IdeaData extends Record<string, unknown> {
     isEditing?: boolean;
     scaffoldType?: string;
     backgroundColor?: string;
+    references?: RefEntry[];
     critiquePayload?: {
         sourceNodeId: string;
         criteria: { name: string; description: string }[];
@@ -62,6 +72,7 @@ export type EditorTab = {
     content: string;
     historyCursor: string | null;
     colorIndex: number;
+    references?: RefEntry[];
 }
 
 export type TrajectoryNode = {
@@ -87,6 +98,7 @@ export interface EditorState {
     closeTab: (id: string) => void;
     setActiveTab: (id: string) => void;
     updateTabContent: (id: string, content: string, title?: string) => void;
+    updateTabReferences: (id: string, references: RefEntry[]) => void;
     setTabHistoryCursor: (tabId: string, cursorId: string | null) => void;
     addTrajectoryEvent: (event: Omit<TrajectoryNode, 'version'>) => void;
     restoreAsNewVersion: (tabId: string, trajectoryId: string) => void;

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { RefEntry } from '../types';
 
 // Actions
 export type TextAction = 'distill' | 'elevate' | 'revise';
@@ -28,6 +29,13 @@ interface UiState {
     setGraphDelta: (delta: import('../types').GraphDelta | null) => void;
     sidebarCollapsed: boolean;
     setSidebarCollapsed: (collapsed: boolean) => void;
+    // Floating References Panel
+    activeReferences: RefEntry[];
+    refsPanelExpanded: boolean;
+    refsPanelHighlightedPaperId: string | null;
+    setActiveReferences: (refs: RefEntry[]) => void;
+    setRefsPanelExpanded: (v: boolean) => void;
+    focusReference: (paperId: string) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -75,5 +83,14 @@ export const useUiStore = create<UiState>((set) => ({
     graphDelta: null,
     setGraphDelta: (delta) => set({ graphDelta: delta }),
     sidebarCollapsed: false,
-    setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed })
+    setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+    activeReferences: [],
+    refsPanelExpanded: false,
+    refsPanelHighlightedPaperId: null,
+    setActiveReferences: (refs) => set({ activeReferences: refs || [] }),
+    setRefsPanelExpanded: (v) => set({ refsPanelExpanded: v }),
+    focusReference: (paperId) => set({
+        refsPanelExpanded: true,
+        refsPanelHighlightedPaperId: paperId,
+    }),
 }));

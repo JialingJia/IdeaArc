@@ -252,7 +252,7 @@ class UserKnowledgeGraph:
     # Node upsert helpers
     # ------------------------------------------------------------------
 
-    def add_idea_node(self, node_id: str, title: str = "", description: str = "") -> str:
+    def add_idea_node(self, node_id: str, title: str = "", description: str = "", references=None) -> str:
         """Register a canvas IdeaNode in the graph. Idempotent."""
         with self._lock:
             if node_id not in self._nodes:
@@ -260,6 +260,7 @@ class UserKnowledgeGraph:
                     "type": "IdeaNode",
                     "title": title,
                     "description": description,
+                    "references": references or [],
                 }
             else:
                 # Keep attrs fresh
@@ -267,6 +268,8 @@ class UserKnowledgeGraph:
                     self._nodes[node_id]["title"] = title
                 if description:
                     self._nodes[node_id]["description"] = description
+                if references is not None:
+                    self._nodes[node_id]["references"] = references
             self._mark_dirty()
         return node_id
 

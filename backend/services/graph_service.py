@@ -7,6 +7,7 @@ from typing import Optional, Dict
 from functools import wraps
 import time
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.output_parsers import StrOutputParser
 
 from knowledge_graph import get_user_graph, DEFAULT_UID
@@ -66,16 +67,20 @@ def _background_extract_concepts(uid: str, paper_id: str, abstract: str):
     receives `uid` explicitly and creates its own graph instance.
     """
     try:
-        prompt = ChatPromptTemplate.from_messages([
-            ("system",
-             "You are a scientific concept extractor. Given an abstract, return a JSON "
-             "array of 3-7 short key concept labels (2-4 words each). "
-             "Return ONLY the JSON array, no markdown."),
-            ("human", abstract[:2000])  # cap to avoid token blow-up
-        ])
-        chain = prompt | llm | StrOutputParser()
-        result = chain.invoke({})
-        result_str = str(result.content) if hasattr(result, "content") else str(result)
+        # Build messages directly instead of going through ChatPromptTemplate,
+        # which would treat literal `{...}` in the abstract (e.g. physics
+        # notation like `{B-L}` or counts like `{52}`) as variable placeholders
+        # and raise "Invalid variable name" / "Input is missing variables".
+        messages = [
+            SystemMessage(content=(
+                "You are a scientific concept extractor. Given an abstract, return a JSON "
+                "array of 3-7 short key concept labels (2-4 words each). "
+                "Return ONLY the JSON array, no markdown."
+            )),
+            HumanMessage(content=abstract[:2000]),  # cap to avoid token blow-up
+        ]
+        raw = llm.invoke(messages)
+        result_str = str(raw.content) if hasattr(raw, "content") else str(raw)
         concepts = json.loads(clean_json_string(result_str))
         
         # Create a fresh graph instance for this background thread

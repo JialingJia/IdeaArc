@@ -92,6 +92,11 @@ export const useEditorStore = create<EditorState>()(
                     tab.id === id ? { ...tab, content, title: title ?? tab.title } : tab
                 ),
             })),
+            updateTabReferences: (id, references) => set((state) => ({
+                tabs: state.tabs.map((tab) =>
+                    tab.id === id ? { ...tab, references } : tab
+                ),
+            })),
             
             setTabHistoryCursor: (tabId, cursorId) => set((state) => ({
                 tabs: state.tabs.map((tab) =>

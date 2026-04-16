@@ -82,6 +82,43 @@ def clean_json_string(s: any) -> str:
 # ---------------------------------------------------------------------------
 # Citation Extraction & Alignment
 # ---------------------------------------------------------------------------
+def _filter_cited_refs(output_obj, refs_structured):
+    """
+    Scan the LLM output_obj for `[PAPER:<paperId>]` tokens.
+    Return refs_structured filtered to only paperIds actually cited.
+    If none are cited, return refs_structured unchanged (don't silently drop).
+    The output_obj text is left unchanged — the frontend strips the trailers
+    during rendering.
+    """
+    if not refs_structured:
+        return output_obj, refs_structured
+
+    cited_ids = set()
+
+    def scan(obj, key=None):
+        if key == "abstractsContext":
+            return
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                scan(v, k)
+        elif isinstance(obj, list):
+            for item in obj:
+                scan(item, key)
+        elif isinstance(obj, str):
+            for m in re.finditer(r'\[PAPER:([^\]\s]+)\]', obj):
+                cited_ids.add(m.group(1).strip())
+
+    scan(output_obj)
+
+    if not cited_ids:
+        return output_obj, refs_structured
+
+    filtered = [r for r in refs_structured if r.get("paperId") in cited_ids]
+    if not filtered:
+        return output_obj, refs_structured
+    return output_obj, filtered
+
+
 def _filter_and_renumber_refs(output_obj, refs_text: str):
     """
     Parses the LLM output_obj for inline citations [N].
@@ -125,9 +162,14 @@ def _filter_and_renumber_refs(output_obj, refs_text: str):
             extract_indices(obj)
 
     traverse_and_extract(output_obj)
-    
+
     used_indices.sort()
-    
+
+    # If no citations were found in the output (e.g. LLM skipped citing or used indices that
+    # don't match the refs), fall back to returning ALL refs so they are not silently lost.
+    if not used_indices:
+        return output_obj, refs_text
+
     # 3. Build a replacement map
     old_to_new = {old_idx: new_idx for new_idx, old_idx in enumerate(used_indices, start=1)}
     

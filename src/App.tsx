@@ -248,6 +248,7 @@ function TrackerCanvas() {
 import { DocumentEditor } from './components/DocumentEditor';
 import { IdeaTrajectory } from './components/IdeaTrajectory';
 import { BaselineChat } from './components/BaselineChat';
+import { ReferencesPanel } from './components/ReferencesPanel';
 import { Link } from 'react-router-dom';
 
 function EditorWorkspace() {
@@ -290,6 +291,7 @@ export default function App() {
                 <Route path="/graph" element={<KnowledgeGraphExplorer />} />
             </Routes>
             <GlobalGraphDeltaToast />
+            <ReferencesPanel />
         </BrowserRouter>
     );
 }

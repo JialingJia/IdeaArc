@@ -6,7 +6,8 @@ import { X, Send, Plus, ChevronDown, ChevronRight, Trash2, RefreshCw, Maximize2,
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import { useStore } from '../store/useStore';
-import { buildRefsHtml } from '../utils';
+import { transformCitations, mergeReferences } from '../utils';
+import type { RefEntry } from '../types';
 
 // ---------------------------------------------------------------------------
 // Converts a small subset of markdown used by AI text operations into HTML
@@ -17,6 +18,8 @@ function markdownToHtml(md: string): string {
     return md
         .split('\n\n')
         .map(block => {
+            // Pre-built HTML blocks (e.g. refs from buildRefsHtml) — pass through unchanged
+            if (block.startsWith('<')) return block;
             // Headings
             if (/^#{1,6}\s/.test(block)) {
                 const level = block.match(/^(#{1,6})/)![1].length;
@@ -50,7 +53,7 @@ export function GlobalModals() {
     const [isLoading, setIsLoading] = useState(false);
     const [genResponse, setGenResponse] = useState<any>(null);
     const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
-    const [finalPayload, setFinalPayload] = useState<{ html: string, extraData?: any, paperIds?: string[] } | null>(null);
+    const [finalPayload, setFinalPayload] = useState<{ html: string, extraData?: any, paperIds?: string[], refsStructured?: RefEntry[] } | null>(null);
 
     const [userInput, setUserInput] = useState('');
     const [motivation, setMotivation] = useState(''); // For Elaborate, 2nd friction field
@@ -80,6 +83,10 @@ export function GlobalModals() {
     const [importUrl, setImportUrl] = useState('');
     const [newDomainInput, setNewDomainInput] = useState('');
     const [genRefs, setGenRefs] = useState('');
+    // Structured refs for the currently-displayed suggestions (elevate/distill
+    // step 2). Needed so that when the user picks a suggestion and applies it,
+    // transformCitations can resolve [PAPER:<id>] trailers to clickable marks.
+    const [genRefsStructured, setGenRefsStructured] = useState<RefEntry[]>([]);
     const [isExpanded, setIsExpanded] = useState(false);
     const [isBackendWaiting, setIsBackendWaiting] = useState(false);
     const chatEndRef = useRef<HTMLDivElement>(null);
@@ -162,6 +169,7 @@ export function GlobalModals() {
         setSelectedArticleObjs([]);
         setGenResponse(null);
         setGenRefs('');
+        setGenRefsStructured([]);
         setSelectedOptionIndex(0);
         setSelectedConcepts(new Set());
         setChatStarted(false);
@@ -294,11 +302,11 @@ export function GlobalModals() {
     // -----------------------------------------------------------------------
     // Apply content to canvas (text-replace or new node)
     // -----------------------------------------------------------------------
-    const applyContent = (newContent: string, extraData?: any, forcedNodeId?: string) => {
+    const applyContent = (newContent: string, extraData?: any, forcedNodeId?: string, refsStructured: RefEntry[] = []) => {
         if (!isEditorMode && !node) return null;
         if (isTextMode) {
             const customEvent = new CustomEvent('editor:replace', {
-                detail: { nodeId: activeModal.nodeId, content: newContent, scaffoldType: modalType }
+                detail: { nodeId: activeModal.nodeId, content: newContent, scaffoldType: modalType, refsStructured }
             });
             window.dispatchEvent(customEvent);
             addHistoryLog({ type: 'ai', action: `Applied ${modalType} to text`, nodeId: activeModal.nodeId || '' });
@@ -323,6 +331,7 @@ export function GlobalModals() {
                     isEditing: false,
                     scaffoldType: modalType === 'think-outside-the-box' ? 'think-outside-the-box' : modalType,
                     backgroundColor: modalType === 'critique' ? '#fef9c3' : undefined,
+                    references: refsStructured,
                     ...(extraData || {})
                 }
             });
@@ -346,6 +355,9 @@ export function GlobalModals() {
             }).catch(console.error);
 
             updateNodeData(activeModal.nodeId || '', { isExpanded: true });
+            if (refsStructured && refsStructured.length) {
+                useUiStore.getState().setActiveReferences(refsStructured);
+            }
             addHistoryLog({ type: 'ai', action: `Generated ${modalType} node`, nodeId: newNodeId });
             return newNodeId;
         }
@@ -353,12 +365,12 @@ export function GlobalModals() {
 
     // -----------------------------------------------------------------------
 
-    const promptIdeaApplication = (outHtml: string, extraData: any, paperIds: string[] = []) => {
+    const promptIdeaApplication = (outHtml: string, extraData: any, paperIds: string[] = [], refsStructured: RefEntry[] = []) => {
         if (isEditorMode) {
-            setFinalPayload({ html: outHtml, extraData, paperIds });
+            setFinalPayload({ html: outHtml, extraData, paperIds, refsStructured });
             setStep(3);
         } else {
-            const newNodeId = applyContent(outHtml, extraData);
+            const newNodeId = applyContent(outHtml, extraData, undefined, refsStructured);
             if (newNodeId && paperIds.length > 0) {
                 apiFetch(`/api/graph/link-batch`, {
                     method: 'POST',
@@ -380,7 +392,7 @@ export function GlobalModals() {
     const handleApplyEditor = (action: 'append' | 'replace' | 'new-tab') => {
         if (!finalPayload) return;
         setIsApplying(true);
-        const { html, extraData, paperIds } = finalPayload;
+        const { html, extraData, paperIds, refsStructured } = finalPayload;
         const scaffoldType = modalType || 'unknown';
 
         if (action === 'new-tab') {
@@ -392,9 +404,15 @@ export function GlobalModals() {
                 id: newTabId,
                 title: tabTitle,
                 content: tabContent,
-                historyCursor: null
+                historyCursor: null,
+                references: refsStructured || []
             });
             store.setActiveTab(newTabId);
+            // Publish the new tab's refs to the floating panel immediately so
+            // inline citations resolve without waiting for an effect to fire.
+            if (refsStructured && refsStructured.length) {
+                useUiStore.getState().setActiveReferences(refsStructured);
+            }
 
             // Log this as the first event in the new tab's trajectory
             store.addTrajectoryEvent({
@@ -441,7 +459,7 @@ export function GlobalModals() {
             const eventName = action === 'append' ? 'editor:append' : 'editor:replace';
             // We MUST use window.dispatchEvent to talk to DocumentEditor since it owns the Tiptap instance
             window.dispatchEvent(new CustomEvent(eventName, {
-                detail: { nodeId: activeModal.nodeId, content: html, scaffoldType }
+                detail: { nodeId: activeModal.nodeId, content: html, scaffoldType, refsStructured }
             }));
 
             if (paperIds && paperIds.length > 0 && activeModal.nodeId) {
@@ -501,6 +519,8 @@ export function GlobalModals() {
                     }).catch(console.error);
                 }
 
+                const incomingRefsStructured: RefEntry[] = data.payload?.refsStructured || [];
+
                 if (modalType === 'distill') {
                     const output = data.payload?.output;
                     if (step === 2) {
@@ -517,13 +537,16 @@ export function GlobalModals() {
                             return next;
                         });
                         setGenRefs(prev => (prev + '\n' + (data.payload?.refs || '')).trim());
+                        setGenRefsStructured(prev => mergeReferences(prev, incomingRefsStructured));
                     } else {
                         setGenResponse(output);
                         setGenRefs(data.payload?.refs || '');
+                        setGenRefsStructured(incomingRefsStructured);
                     }
                 } else {
                     setGenResponse(data.payload?.output);
                     setGenRefs(data.payload?.refs || '');
+                    setGenRefsStructured(incomingRefsStructured);
                     setSelectedOptionIndex(0);
                 }
 
@@ -563,7 +586,7 @@ export function GlobalModals() {
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
                 const title = output?.title || 'Elaborated Idea';
-                const refsHtml = buildRefsHtml(data.payload?.refs || '');
+                const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
 
                 let builtHtml = `<p>${output?.description || ''}</p>`;
                 const sections = [
@@ -577,12 +600,12 @@ export function GlobalModals() {
                         builtHtml += `<h3>${sec.heading}</h3><p>${output[sec.key]}</p>`;
                     }
                 });
-                builtHtml += refsHtml;
+                builtHtml = transformCitations(builtHtml, refsStructured);
 
                 const extraData: any = { title };
                 if (output?.abstractsContext) extraData.abstractsContext = output.abstractsContext;
 
-                promptIdeaApplication(builtHtml, extraData, selectedArticles);
+                promptIdeaApplication(builtHtml, extraData, selectedArticles, refsStructured);
                 setIsLoading(false);
                 return;
 
@@ -602,9 +625,7 @@ export function GlobalModals() {
                 if (!res.ok) throw new Error(data.error || `Server error: ${res.status}`);
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
-                const references: string = data.payload?.refs || '';
-                // Note: no <h1> here — handleApplyEditor('new-tab') prepends the title as h1.
-                // Including one here caused a double-heading ("Generated Document" + "Critique Summary").
+                const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
                 let outHtml = '';
                 if (Array.isArray(output)) {
                     outHtml += output.map((c: any, index: number) => {
@@ -615,9 +636,9 @@ export function GlobalModals() {
                 } else {
                     outHtml += `<p>${output?.description || JSON.stringify(output)}</p>`;
                 }
-                outHtml += buildRefsHtml(references);
+                outHtml = transformCitations(outHtml, refsStructured);
                 const extraData = { title: 'Critique Summary', critiquePayload: { sourceNodeId: activeModal.nodeId, criteria: criteriaList } };
-                promptIdeaApplication(outHtml, extraData, data.payload?.paperIds || []);
+                promptIdeaApplication(outHtml, extraData, data.payload?.paperIds || [], refsStructured);
 
                 setIsLoading(false);
                 return;
@@ -726,6 +747,10 @@ export function GlobalModals() {
                 if (data.payload?.refs) {
                     setGenRefs((prev: string) => (prev + '\n' + data.payload.refs).trim());
                 }
+                const incomingRefsStructured: RefEntry[] = data.payload?.refsStructured || [];
+                if (incomingRefsStructured.length) {
+                    setGenRefsStructured(prev => mergeReferences(prev, incomingRefsStructured));
+                }
             }
         } catch (e) {
             console.error('Elevate sub-op error:', e);
@@ -765,6 +790,7 @@ export function GlobalModals() {
 
     const handleCompleteTextAction = async (mode: 'replace' | 'insert-after') => {
         let resultText = '';
+        let finalizeRefsStructured: RefEntry[] = [];
         if (modalType === 'distill') {
             const selectedList = Array.from(selectedConcepts);
             if (selectedList.length === 0) {
@@ -812,14 +838,11 @@ export function GlobalModals() {
 
                 if (appendExplanations) {
                     const explanations = data.payload?.output?.explanations || {};
+                    finalizeRefsStructured = data.payload?.refsStructured || [];
                     resultText = selectedList.map(term => {
                         const exp = explanations[term];
                         return exp ? `**${term}**: ${exp}` : term;
                     }).join('\n\n');
-                    const refs = data.payload?.refs || '';
-                    if (refs) {
-                        resultText += '\n\n**Sources:**\n' + refs;
-                    }
                 } else {
                     resultText = selectedList.join(', ');
                 }
@@ -833,36 +856,45 @@ export function GlobalModals() {
             resultText = Array.isArray(genResponse)
                 ? genResponse[selectedOptionIndex]
                 : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
+            // For elevate/revise, the refs returned with the suggestion list are
+            // the same ones the LLM may have cited inline in the chosen string.
+            finalizeRefsStructured = genRefsStructured;
         }
 
         if (resultText) {
             // Write selected concept to Knowledge Graph (elevate only) - distill does it natively in finalize
             if (modalType === 'elevate' && activeModal.nodeId) {
-                const singleTerm = resultText;
-                if (singleTerm) {
+                // Strip citation markers so "Foo (Smith, 2024)[PAPER:xx]" is
+                // registered as the concept "Foo", not the full cited string.
+                const cleanLabel = resultText
+                    .replace(/\s*\([^()\n]{1,200}?\)\s*\[PAPER:[^\]\s]+\]/g, '')
+                    .replace(/\s*\[PAPER:[^\]\s]+\]/g, '')
+                    .trim();
+                if (cleanLabel) {
                     apiFetch(`/api/agent`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             operation: 'register-concept',
                             nodeContent: { title: itemTitle, description: itemDesc },
-                            userInput: { nodeId: activeModal.nodeId, conceptLabel: singleTerm.slice(0, 120) }
+                            userInput: { nodeId: activeModal.nodeId, conceptLabel: cleanLabel.slice(0, 120) }
                         })
                     }).catch(() => { });
                 }
             }
 
             // Tiptap only accepts HTML — convert markdown output before inserting
-            const resultHtml = markdownToHtml(resultText);
+            const resultHtml = transformCitations(markdownToHtml(resultText), finalizeRefsStructured);
 
             if (mode === 'replace') {
-                applyContent(resultHtml);
+                applyContent(resultHtml, undefined, undefined, finalizeRefsStructured);
             } else {
                 window.dispatchEvent(new CustomEvent('editor:insert-after', {
                     detail: {
                         nodeId: activeModal.nodeId,
                         content: resultHtml,
-                        scaffoldType: modalType
+                        scaffoldType: modalType,
+                        refsStructured: finalizeRefsStructured
                     }
                 }));
             }
@@ -897,7 +929,7 @@ export function GlobalModals() {
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
                 const title = output?.title || 'Reframed Idea';
-                const refsHtml = buildRefsHtml(data.payload?.refs || '');
+                const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
 
                 const sections = [
                     { key: 'problem_statement', heading: 'Problem Statement' },
@@ -906,11 +938,12 @@ export function GlobalModals() {
                     { key: 'evaluation_plan', heading: 'Evaluation Plan' }
                 ];
 
-                const outHtml = useStructuredFormat
-                    ? sections.map(s => `<h2>${s.heading}</h2><p>${output?.[s.key] || ''}</p>`).join('') + refsHtml
-                    : `<p>${output?.description || ''}</p>${refsHtml}`;
+                const rawHtml = useStructuredFormat
+                    ? sections.map(s => `<h2>${s.heading}</h2><p>${output?.[s.key] || ''}</p>`).join('')
+                    : `<p>${output?.description || ''}</p>`;
+                const outHtml = transformCitations(rawHtml, refsStructured);
 
-                promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || []);
+                promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || [], refsStructured);
             } catch (error) {
                 console.error(error);
             } finally {
@@ -1073,10 +1106,10 @@ export function GlobalModals() {
                 throw new Error('Synthesis returned empty content. Please try again.');
             }
             const title = output.title || 'Synthesized Idea';
-            const refsHtml = buildRefsHtml(data.payload?.refs || '');
-            const outHtml = `<p>${output.description}</p>${refsHtml}`;
+            const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
+            const outHtml = transformCitations(`<p>${output.description}</p>`, refsStructured);
 
-            promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || []);
+            promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || [], refsStructured);
         } catch (error: any) {
             console.error(error);
             setChatError(error.message || 'Synthesis failed. Please try again.');

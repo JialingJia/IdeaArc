@@ -15,11 +15,16 @@ import {
 
 import { apiFetch } from '../services/api';
 import { AuthButton } from './AuthGate';
+import { stripLegacyRefsBlocks, mergeReferences } from '../utils';
+import { CitationMark } from '../tiptap/CitationMark';
+import type { RefEntry } from '../types';
 
 export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
     const activeTabId = useEditorStore(state => state.activeTabId);
     const tabs = useEditorStore(state => state.tabs);
     const updateTabContent = useEditorStore(state => state.updateTabContent);
+    const updateTabReferences = useEditorStore(state => state.updateTabReferences);
+    const setActiveReferences = useUiStore(state => state.setActiveReferences);
     const addTab = useEditorStore(state => state.addTab);
     const closeTab = useEditorStore(state => state.closeTab);
     const setActiveTab = useEditorStore(state => state.setActiveTab);
@@ -90,6 +95,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             }),
             MathExtension.configure({ evaluation: false }),
             Link.configure({ openOnClick: true, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),
+            CitationMark,
         ],
         content: activeTab?.content || '',
         onUpdate: ({ editor }) => {
@@ -155,12 +161,39 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         }
     });
 
-    // Sync editor content when active tab changes — always force-set to avoid stale content
+    // Sync editor content when active tab changes — always force-set to avoid stale content.
+    // Strip any legacy references block from stored HTML before rendering.
     useEffect(() => {
         if (editor && activeTab) {
-            editor.commands.setContent(activeTab.content || '');
+            editor.commands.setContent(stripLegacyRefsBlocks(activeTab.content || ''));
         }
     }, [activeTabId, editor]);
+
+    // Publish active tab's references to the floating panel.
+    useEffect(() => {
+        setActiveReferences(activeTab?.references || []);
+    }, [activeTabId, activeTab?.references, setActiveReferences]);
+
+    // Delegated click handler: open refs panel when user clicks an inline citation.
+    useEffect(() => {
+        if (!editor || editor.isDestroyed) return;
+        let root: HTMLElement | null = null;
+        try { root = editor.view?.dom as HTMLElement | null; } catch { root = null; }
+        if (!root) return;
+        const onClick = (e: Event) => {
+            const target = e.target as HTMLElement | null;
+            if (!target) return;
+            const cite = target.closest('cite.inline-citation') as HTMLElement | null;
+            if (!cite) return;
+            const pid = cite.getAttribute('data-paper-id');
+            if (!pid) return;
+            e.preventDefault();
+            e.stopPropagation();
+            window.dispatchEvent(new CustomEvent('refs:focus', { detail: { paperId: pid } }));
+        };
+        root.addEventListener('click', onClick);
+        return () => { root?.removeEventListener('click', onClick); };
+    }, [editor]);
 
     // Autosave sync to backend Knowledge Graph
     useEffect(() => {
@@ -175,7 +208,8 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                     body: JSON.stringify({
                         nodeId: activeTab.id,
                         title: activeTab.title || 'Document',
-                        description: activeTab.content
+                        description: activeTab.content,
+                        references: activeTab.references || []
                     })
                 });
             } catch (err) {
@@ -184,17 +218,23 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         }, 1500);
 
         return () => clearTimeout(timer);
-    }, [activeTab?.content, activeTab?.id, activeTab?.title]);
+    }, [activeTab?.content, activeTab?.id, activeTab?.title, activeTab?.references]);
 
     // Handle incoming events from the Agent Operations
     useEffect(() => {
         const handleAppend = (e: Event) => {
-            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string, title?: string }>;
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string, title?: string, refsStructured?: RefEntry[] }>;
             if (customEvent.detail.nodeId === activeTabId && editor) {
                 const stateBefore = editor.getHTML();
 
                 editor.commands.insertContentAt(editor.state.doc.content.size - 1, customEvent.detail.content);
                 const stateAfter = editor.getHTML();
+
+                if (customEvent.detail.refsStructured && customEvent.detail.refsStructured.length) {
+                    const merged = mergeReferences(activeTab?.references, customEvent.detail.refsStructured);
+                    updateTabReferences(activeTabId, merged);
+                    setActiveReferences(merged);
+                }
 
                 // Fix Bug 1: Update tab title from elaborate/AI operation if provided
                 const newTitle = customEvent.detail.title;
@@ -214,7 +254,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         };
 
         const handleReplace = (e: Event) => {
-            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string }>;
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string, refsStructured?: RefEntry[] }>;
             if (customEvent.detail.nodeId === activeTabId && editor) {
                 const stateBefore = editor.getHTML();
 
@@ -228,6 +268,12 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
 
                 const stateAfter = editor.getHTML();
                 updateTabContent(activeTabId, stateAfter);
+
+                if (customEvent.detail.refsStructured && customEvent.detail.refsStructured.length) {
+                    const merged = mergeReferences(activeTab?.references, customEvent.detail.refsStructured);
+                    updateTabReferences(activeTabId, merged);
+                    setActiveReferences(merged);
+                }
 
                 addTrajectoryEvent({
                     id: uuidv4(),
@@ -243,8 +289,13 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         };
 
         const handleInsertAfter = (e: Event) => {
-            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string }>;
+            const customEvent = e as CustomEvent<{ nodeId: string, content: string, scaffoldType?: string, refsStructured?: RefEntry[] }>;
             if (customEvent.detail.nodeId === activeTabId && editor) {
+                if (customEvent.detail.refsStructured && customEvent.detail.refsStructured.length) {
+                    const merged = mergeReferences(activeTab?.references, customEvent.detail.refsStructured);
+                    updateTabReferences(activeTabId, merged);
+                    setActiveReferences(merged);
+                }
                 const stateBefore = editor.getHTML();
                 // $to.after() = position after the closing token of the current block,
                 // so content is inserted as a new paragraph, not appended inline.
