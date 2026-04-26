@@ -216,19 +216,20 @@ def _build_paper_section(abs_ctx: str) -> str:
     Build the literature instruction block for LLM prompts.
 
     When `abs_ctx` is non-empty, returns strict rules requiring the LLM to cite
-    inline as `(FirstAuthor et al., Year)[PAPER:<paperId>]` using ONLY paperIds
+    inline using APA style followed by the exact paper tag (e.g., `(Author, Year)[PAPER:<paperId>]`) using ONLY paperIds
     from the listing. When `abs_ctx` is empty, returns an explicit "do not
     fabricate" instruction so the LLM doesn't hallucinate plausible-looking
     citations with invented paperIds.
     """
     if abs_ctx:
         return (
-            "\n\nRelevant Literature — cite inline using EXACTLY "
-            "`(FirstAuthor et al., Year)[PAPER:<paperId>]` with the exact "
-            "paperId from the 'Cite as' hint. NEVER invent paperIds, author "
-            "names, or years. If no listed paper supports a claim, include no "
-            "citation for it. Do NOT use numeric [N] citations. Do NOT append "
-            "a references/bibliography list.\n"
+            "\n\nRelevant Literature — cite inline using APA style followed "
+            "immediately by the exact paper tag, e.g., `(Author, Year)[PAPER:<paperId>]` "
+            "or `(Author & Author, Year)[PAPER:<paperId>]`. "
+            "Use the exact paperId from the 'Cite as' hint. NEVER invent "
+            "paperIds, author names, or years. If no listed paper supports a "
+            "claim, include no citation for it. Do NOT use numeric [N] "
+            "citations. Do NOT append a references/bibliography list.\n"
             f"{abs_ctx}"
         )
     return (

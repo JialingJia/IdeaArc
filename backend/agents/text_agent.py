@@ -22,8 +22,12 @@ from langchain_core.output_parsers import StrOutputParser
 # 2. openai.gpt-oss-120b-1:0 (OpenAI)
 # 3. qwen.qwen3-next-80b-a3b (Qwen)
 # 4. minimax.minimax-m2 (MiniMax)
+# 5. anthropic.claude-haiku-4-5-20251001-v1:0
 llm = ChatBedrock(
-    model_id="deepseek.v3.2",
+    # model_id="deepseek.v3.2",
+    # model_id="openai.gpt-oss-120b-1:0",
+    model_id="qwen.qwen3-next-80b-a3b",
+    # model_id="us.anthropic.claude-haiku-4-5-20251001-v1:0",
     region_name=os.environ.get("AWS_DEFAULT_REGION", "us-east-2"),
     beta_use_converse_api=True,
     model_kwargs={"temperature": 0.7}
