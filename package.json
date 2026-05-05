@@ -12,6 +12,10 @@
   "dependencies": {
     "@aarkue/tiptap-math-extension": "^1.4.0",
     "@tiptap/extension-link": "^3.20.1",
+    "@tiptap/extension-table": "^3.22.5",
+    "@tiptap/extension-table-cell": "^3.22.5",
+    "@tiptap/extension-table-header": "^3.22.5",
+    "@tiptap/extension-table-row": "^3.22.5",
     "@tiptap/pm": "^3.20.0",
     "@tiptap/react": "^3.20.0",
     "@tiptap/starter-kit": "^3.20.0",
@@ -25,6 +29,7 @@
     "react-dom": "^18.2.0",
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.13.1",
+    "remark-gfm": "^4.0.1",
     "uuid": "^10.0.0",
     "zustand": "^4.5.2"
   },

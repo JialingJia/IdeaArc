@@ -45,3 +45,6 @@ npm-debug.log*
 # Build output
 dist/
 build/
+
+# eval results
+backend/eval/

@@ -1,6 +1,71 @@
 import type { RefEntry } from './types';
 
 /**
+ * Converts a small subset of markdown used by AI text operations into HTML
+ * so Tiptap (which only accepts HTML) renders it correctly.
+ * Handles: **bold**, *italic*, ## headings, bullet lists, and paragraph breaks.
+ */
+export function markdownToHtml(md: string): string {
+    return md
+        .split('\n\n')
+        .map(block => {
+            // Pre-built HTML blocks — pass through unchanged
+            if (block.startsWith('<')) return block;
+            // Headings
+            if (/^#{1,6}\s/.test(block)) {
+                const level = block.match(/^(#{1,6})/)![1].length;
+                const text = block
+                    .replace(/^#{1,6}\s+/, '')
+                    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                    .replace(/\*(.*?)\*/g, '<em>$1</em>');
+                return `<h${level}>${text}</h${level}>`;
+            }
+            // GFM pipe table: every non-empty line starts and ends with |
+            const tableLines = block.split('\n').filter(l => l.trim());
+            if (tableLines.length >= 2 && tableLines.every(l => l.trim().startsWith('|'))) {
+                const parseRow = (line: string) =>
+                    line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+                const isSeparator = (line: string) =>
+                    /^\|[\s|:-]+\|$/.test(line.trim());
+                const rows: string[][] = [];
+                let headerRow: string[] | null = null;
+                for (const line of tableLines) {
+                    if (isSeparator(line)) continue;
+                    const cells = parseRow(line);
+                    if (headerRow === null) { headerRow = cells; }
+                    else { rows.push(cells); }
+                }
+                if (!headerRow) return `<p>${block}</p>`;
+                const ths = headerRow.map(h => `<th>${h}</th>`).join('');
+                const trs = rows.map(r =>
+                    `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`
+                ).join('');
+                return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+            }
+            // Bullet list block — each line starting with "- " or "* "
+            const lines = block.split('\n');
+            if (lines.every(l => /^\s*[-*]\s/.test(l) || l.trim() === '')) {
+                const items = lines
+                    .filter(l => /^\s*[-*]\s/.test(l))
+                    .map(l => {
+                        const text = l.replace(/^\s*[-*]\s+/, '')
+                            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                            .replace(/\*(.*?)\*/g, '<em>$1</em>');
+                        return `<li>${text}</li>`;
+                    });
+                return `<ul>${items.join('')}</ul>`;
+            }
+            // Normal paragraph — inline bold/italic, preserve single newlines as <br>
+            const html = block
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/\n/g, '<br>');
+            return `<p>${html}</p>`;
+        })
+        .join('');
+}
+
+/**
  * Legacy helper — kept only so no build breaks during refactor; new code
  * should NOT call this. References are rendered in the floating panel
  * (see ReferencesPanel), not inline in the main document.
@@ -47,6 +112,15 @@ export function stripLegacyRefsBlocks(html: string): string {
 }
 
 /**
+ * Strips [PAPER:id] tags from raw text. Useful for cleaning up text
+ * before rendering it via ReactMarkdown in chat bubbles.
+ */
+export function stripCitationTags(text: string): string {
+    if (!text) return text;
+    return text.replace(/\s*\[PAPER:[^\]\s]+\]/g, '');
+}
+
+/**
  * Convert LLM output containing author-date citations with hidden
  * [PAPER:<id>] trailers into clickable inline <cite> marks.
  *
@@ -83,6 +157,21 @@ export function transformCitations(rawHtml: string, refs: RefEntry[]): string {
         const safeId = pid.replace(/"/g, '&quot;');
         return `<cite class="inline-citation" data-paper-id="${safeId}" role="button" tabindex="0">${safeVisible}</cite>`;
     });
+}
+
+/**
+ * Filters a list of references to only include those whose paperId
+ * appears in a data-paper-id attribute within the provided HTML content.
+ */
+export function filterCitedReferences(htmlContent: string, refs: RefEntry[]): RefEntry[] {
+    if (!htmlContent || !refs || refs.length === 0) return [];
+    const citedIds = new Set<string>();
+    const re = /data-paper-id="([^"]+)"/g;
+    let match;
+    while ((match = re.exec(htmlContent)) !== null) {
+        citedIds.add(match[1]);
+    }
+    return refs.filter(r => citedIds.has(r.paperId));
 }
 
 /**

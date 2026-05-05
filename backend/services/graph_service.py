@@ -42,6 +42,7 @@ llm = ChatBedrock(
     # model_id="us.anthropic.claude-haiku-4-5-20251001-v1:0",
     region_name=os.environ.get("AWS_DEFAULT_REGION", "us-east-2"),
     beta_use_converse_api=True,
+    max_tokens=8192,
     model_kwargs={"temperature": 0.7}
 )
 
@@ -181,21 +182,20 @@ def ingest_paper_unified(graph, paper_dict: dict, link_to_node: Optional[str] = 
     # Pre-emptively fix the ID in the dict
     paper_dict["id"] = normalized_id
     
-    # Check if paper already exists
-    if not graph.has_node(normalized_id):
-        paper_id = graph.add_paper(paper_dict)
-        
-        # Start background extraction ONLY if it's new
+    is_new = not graph.has_node(normalized_id)
+    # Always call add_paper — it now uses merge semantics so re-ingesting a
+    # paper that previously had empty authors/year/venue will enrich the node.
+    paper_id = graph.add_paper(paper_dict)
+
+    if is_new:
+        # Start background extraction ONLY for genuinely new papers
         abstract = paper_dict.get("abstract", "")
         if abstract:
             event = register_concept_event(paper_id)
             CONCEPT_EXTRACTION_POOL.submit(_background_extract_concepts, graph.uid, paper_id, abstract)
         else:
-            # No abstract, set immediately
             event = register_concept_event(paper_id)
             event.set()
-    else:
-        paper_id = normalized_id
             
     # Always establish the links if a target node is provided
     if link_to_node:

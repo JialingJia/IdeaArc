@@ -2,6 +2,10 @@ import { useEffect, useState, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
+import { Table } from '@tiptap/extension-table';
+import { TableRow } from '@tiptap/extension-table-row';
+import { TableHeader } from '@tiptap/extension-table-header';
+import { TableCell } from '@tiptap/extension-table-cell';
 import { MathExtension } from '@aarkue/tiptap-math-extension';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
@@ -96,6 +100,10 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             MathExtension.configure({ evaluation: false }),
             Link.configure({ openOnClick: true, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),
             CitationMark,
+            Table.configure({ resizable: false }),
+            TableRow,
+            TableHeader,
+            TableCell,
         ],
         content: activeTab?.content || '',
         onUpdate: ({ editor }) => {

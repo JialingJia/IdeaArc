@@ -10,6 +10,7 @@ export interface ChatMessage {
     role: 'user' | 'assistant';
     content: string;
     timestamp: number;
+    refsStructured?: RefEntry[];
 }
 
 interface UiState {
@@ -22,7 +23,7 @@ interface UiState {
     openModal: (type: TextAction | NodeAction, nodeId?: string | null, selectedText?: string | null) => void;
     closeModal: () => void;
     addChatMessage: (role: 'user' | 'assistant', content: string, id?: string) => void;
-    updateChatMessage: (id: string, content: string) => void;
+    updateChatMessage: (id: string, content: string, refsStructured?: RefEntry[]) => void;
     removeChatMessage: (id: string) => void;
     clearChatHistory: () => void;
     graphDelta: import('../types').GraphDelta | null;
@@ -65,10 +66,10 @@ export const useUiStore = create<UiState>((set) => ({
             ]
         }));
     },
-    updateChatMessage: (id, content) => {
+    updateChatMessage: (id, content, refsStructured) => {
         set((state) => ({
             chatHistory: state.chatHistory.map(msg =>
-                msg.id === id ? { ...msg, content } : msg
+                msg.id === id ? { ...msg, content, ...(refsStructured !== undefined ? { refsStructured } : {}) } : msg
             )
         }));
     },

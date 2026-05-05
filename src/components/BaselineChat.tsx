@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useEditorStore } from '../store/useEditorStore';
+import { markdownToHtml, transformCitations, stripLegacyRefsBlocks, stripCitationTags, filterCitedReferences } from '../utils';
+import type { RefEntry } from '../types';
 
 import { apiFetch } from '../services/api';
 
@@ -9,6 +12,8 @@ interface ChatMessage {
     id: string;
     role: 'user' | 'assistant';
     content: string;
+    /** Structured references returned from the backend for this message */
+    refsStructured?: RefEntry[];
 }
 
 export function BaselineChat() {
@@ -38,6 +43,9 @@ export function BaselineChat() {
     const streamIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const isStreamActiveRef = useRef(false);
 
+    // Bug 3: Store refs per assistant message id so Apply to Editor can use them
+    const pendingRefsRef = useRef<Map<string, RefEntry[]>>(new Map());
+
     useEffect(() => {
         localStorage.setItem('baselineChatHistory', JSON.stringify(chatHistory));
         chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -47,6 +55,7 @@ export function BaselineChat() {
         if (window.confirm("Are you sure you want to clear the chat history?")) {
             setChatHistory([]);
             localStorage.removeItem('baselineChatHistory');
+            pendingRefsRef.current.clear();
         }
     };
 
@@ -60,11 +69,27 @@ export function BaselineChat() {
         }
     };
 
+    // Bug 1 + Bug 3: convert markdown to proper HTML and forward citations to the editor
     const handleApplyToEditor = (id: string, text: string) => {
         if (!activeTabId) return;
-        const htmlContent = text.split('\n').filter(p => p.trim() !== '').map(p => `<p>${p}</p>`).join('');
+
+        const refsStructured = pendingRefsRef.current.get(id) || [];
+
+        // Bug 1: Proper markdown → HTML conversion (headings, bold, italic, lists)
+        // Bug 3: Transform [PAPER:id] citation markers into <cite> elements
+        let htmlContent = transformCitations(markdownToHtml(text), refsStructured);
+        htmlContent = stripLegacyRefsBlocks(htmlContent);
+        const actuallyCitedRefs = filterCitedReferences(htmlContent, refsStructured);
+
         window.dispatchEvent(new CustomEvent('editor:append', {
-            detail: { nodeId: activeTabId, content: htmlContent, scaffoldType: 'baseline_chat' }
+            detail: {
+                nodeId: activeTabId,
+                content: htmlContent,
+                scaffoldType: 'baseline_chat',
+                // Bug 3: Only the refs actually cited inline are passed — DocumentEditor
+                // merges them into the tab's reference list and shows them in the panel.
+                refsStructured: actuallyCitedRefs.length ? actuallyCitedRefs : undefined
+            }
         }));
         setAppliedId(id);
         setTimeout(() => setAppliedId(null), 2000);
@@ -91,7 +116,7 @@ export function BaselineChat() {
         setIsLoading(true);
 
         const aiId = (Date.now() + 1).toString();
-        // Add empty AI message to stream into
+        // Add empty AI message placeholder to stream into
         setChatHistory((prev) => [...prev, { id: aiId, role: 'assistant', content: '' }]);
 
         let currentAssistantContent = '';
@@ -100,7 +125,7 @@ export function BaselineChat() {
         tokenQueueRef.current = [];
         isStreamActiveRef.current = true;
         setIsBackendWaiting(false);
-        let displayedText = "";
+        let displayedText = '';
         if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
         streamIntervalRef.current = setInterval(() => {
             const queue = tokenQueueRef.current;
@@ -133,44 +158,61 @@ export function BaselineChat() {
             if (!res.body) throw new Error("No readable stream");
             const reader = res.body.getReader();
             const decoder = new TextDecoder();
+            let sseBuffer = '';
+
+            const processEvent = (event: string) => {
+                let dataStr = '';
+                for (const line of event.split('\n')) {
+                    if (line.startsWith('data: ')) dataStr += line.slice(6);
+                    else if (line.startsWith('data:')) dataStr += line.slice(5);
+                }
+                if (!dataStr) return;
+                let parsed: any;
+                try { parsed = JSON.parse(dataStr); } catch { return; }
+
+                if (parsed.token) {
+                    setIsBackendWaiting(false);
+                    currentAssistantContent += parsed.token;
+                    // Split incoming block into words and enqueue
+                    const words = parsed.token.split(/(?<=\s)|(?=\s)/);
+                    tokenQueueRef.current.push(...words);
+                }
+                if (parsed.done) {
+                    isStreamActiveRef.current = false;
+                    setIsBackendWaiting(false);
+                    if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
+
+                    // Bug 3: Capture structured refs from the done event
+                    const refsStructured: RefEntry[] = parsed.refsStructured || [];
+                    if (refsStructured.length) {
+                        pendingRefsRef.current.set(aiId, refsStructured);
+                    }
+
+                    setChatHistory((prev) =>
+                        prev.map((msg) =>
+                            msg.id === aiId
+                                ? { ...msg, content: currentAssistantContent, refsStructured }
+                                : msg
+                        )
+                    );
+                }
+                if (parsed.error) {
+                    console.error('SSE Error:', parsed.error);
+                }
+            };
 
             while (true) {
                 const { done, value } = await reader.read();
-                if (done) break;
-                if (value) {
-                    const chunk = decoder.decode(value, { stream: true });
-                    const lines = chunk.split('\n');
-                    for (const line of lines) {
-                        if (line.startsWith('data: ')) {
-                            const dataStr = line.slice(5).trim();
-                            if (!dataStr) continue;
-                            try {
-                                const parsed = JSON.parse(dataStr);
-                                if (parsed.token) {
-                                    setIsBackendWaiting(false);
-                                    currentAssistantContent += parsed.token;
-                                    // Split incoming block into words and enqueue
-                                    const words = parsed.token.split(/(?<=\s)|(?=\s)/);
-                                    tokenQueueRef.current.push(...words);
-                                }
-                                if (parsed.done) {
-                                    isStreamActiveRef.current = false;
-                                    setIsBackendWaiting(false);
-                                    if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
-                                    setChatHistory((prev) =>
-                                        prev.map((msg) =>
-                                            msg.id === aiId ? { ...msg, content: currentAssistantContent } : msg
-                                        )
-                                    );
-                                }
-                                if (parsed.error) {
-                                    console.error('SSE Error:', parsed.error);
-                                }
-                            } catch (e) {
-                                console.error('Parse error on chunk', dataStr);
-                            }
-                        }
-                    }
+                if (done) {
+                    if (sseBuffer.trim()) processEvent(sseBuffer);
+                    break;
+                }
+                sseBuffer += decoder.decode(value, { stream: true });
+                let delimIdx: number;
+                while ((delimIdx = sseBuffer.indexOf('\n\n')) !== -1) {
+                    const event = sseBuffer.slice(0, delimIdx);
+                    sseBuffer = sseBuffer.slice(delimIdx + 2);
+                    processEvent(event);
                 }
             }
         } catch (error) {
@@ -218,39 +260,50 @@ export function BaselineChat() {
                 </div>
             </div>
 
-            <div style={{ flex: 1, overflowY: 'auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Bug 2: Match the same chat-history / chat-message-row / chat-bubble
+                      class structure used in the Associate / Think OTB dialogues */}
+            <div className="chat-history" style={{ padding: '24px' }}>
                 {chatHistory.length === 0 ? (
-                    <div style={{ textAlign: 'center', color: '#64748b', fontSize: '14px', marginTop: '20px' }}>
-                        Start a conversation with the AI assistant.
+                    <div className="empty-chat-state">
+                        <p>Start a conversation with the AI assistant.</p>
                     </div>
                 ) : (
                     chatHistory.map((msg) => (
+                        // Original outer wrapper: controls left/right alignment per role
                         <div
                             key={msg.id}
                             style={{
                                 alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
                                 maxWidth: '85%',
+                                display: 'flex',
+                                flexDirection: 'column',
                             }}
                         >
-                            <div
-                                style={{
-                                    background: msg.role === 'user' ? '#3b82f6' : '#f1f5f9',
-                                    color: msg.role === 'user' ? 'white' : '#334155',
-                                    padding: '12px 16px',
-                                    borderRadius: '12px',
-                                    borderBottomRightRadius: msg.role === 'user' ? '4px' : '12px',
-                                    borderBottomLeftRadius: msg.role === 'assistant' ? '4px' : '12px',
-                                    fontSize: '14px',
-                                    lineHeight: '1.5',
-                                }}
-                            >
-                                {msg.role === 'assistant' ? (
-                                    <div className="prose prose-sm"><ReactMarkdown>{msg.content}</ReactMarkdown></div>
+                            {/* Bug 2: Use chat-bubble CSS class for consistent typing-dot style */}
+                            <div className={`chat-bubble ${msg.role} ${isLoading && msg.role === 'assistant' && !msg.content.trim() ? 'typing-indicator' : ''}`}>
+                                {isLoading && msg.role === 'assistant' && !msg.content.trim() ? (
+                                    <>
+                                        <div className="typing-dot" />
+                                        <div className="typing-dot" />
+                                        <div className="typing-dot" />
+                                    </>
+                                ) : msg.role === 'assistant' ? (
+                                    <ReactMarkdown
+                                        remarkPlugins={[remarkGfm]}
+                                        components={{
+                                            a: ({ node, ...props }) => (
+                                                <a {...props} target="_blank" rel="noopener noreferrer" />
+                                            )
+                                        }}
+                                    >
+                                        {stripCitationTags(msg.content)}
+                                    </ReactMarkdown>
                                 ) : (
                                     msg.content
                                 )}
                             </div>
 
+                            {/* Original button placement: below the bubble, aligned left */}
                             {msg.role === 'assistant' && msg.content && (
                                 <div style={{ display: 'flex', gap: '8px', marginTop: '6px', paddingLeft: '4px' }}>
                                     <button
@@ -288,21 +341,14 @@ export function BaselineChat() {
                         </div>
                     ))
                 )}
-                {/* Inter-block loading: stream open but queue drained */}
+
+                {/* Bug 2: Inter-block waiting indicator — same class-based bubble as Modals.tsx */}
                 {isBackendWaiting && (
-                    <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '16px', padding: '0 24px' }}>
-                        <div style={{
-                            maxWidth: '70%',
-                            padding: '12px 16px',
-                            borderRadius: '12px',
-                            background: '#f1f5f9',
-                            color: '#1e293b'
-                        }}>
-                            <div className="typing-indicator" style={{ display: 'flex', gap: '4px', alignItems: 'center', height: '14px' }}>
-                                <div className="typing-dot" style={{ width: '6px', height: '6px', background: '#94a3b8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out' }} />
-                                <div className="typing-dot" style={{ width: '6px', height: '6px', background: '#94a3b8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out', animationDelay: '0.2s' }} />
-                                <div className="typing-dot" style={{ width: '6px', height: '6px', background: '#94a3b8', borderRadius: '50%', animation: 'typing 1.4s infinite ease-in-out', animationDelay: '0.4s' }} />
-                            </div>
+                    <div className="chat-message-row assistant" style={{ marginBottom: 0 }}>
+                        <div className="chat-bubble assistant typing-indicator">
+                            <div className="typing-dot" />
+                            <div className="typing-dot" />
+                            <div className="typing-dot" />
                         </div>
                     </div>
                 )}

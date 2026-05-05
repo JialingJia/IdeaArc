@@ -30,6 +30,7 @@ llm = ChatBedrock(
     # model_id="us.anthropic.claude-haiku-4-5-20251001-v1:0",
     region_name=os.environ.get("AWS_DEFAULT_REGION", "us-east-2"),
     beta_use_converse_api=True,
+    max_tokens=8192,
     model_kwargs={"temperature": 0.7}
 )
 

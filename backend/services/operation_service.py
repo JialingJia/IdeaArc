@@ -10,6 +10,26 @@ from agents.text_agent import _run_chain, clean_json_string
 from agents.dialogue_agent import react_agent
 from config.operations import get_session_history
 
+def _apa_author_string(authors: list) -> str:
+    """Return APA-style author token for inline citations.
+    1 author  → "Smith"
+    2 authors → "Smith & Jones"
+    3+        → "Smith et al."
+    """
+    def _last(name: str) -> str:
+        # "Last, First" → "Last";  "First Last" → keep as-is (OpenAlex display_name)
+        parts = name.split(",")
+        return parts[0].strip() or name.strip()
+
+    if not authors:
+        return "Unknown"
+    if len(authors) == 1:
+        return _last(authors[0]) or "Unknown"
+    if len(authors) == 2:
+        return f"{_last(authors[0])} & {_last(authors[1])}"
+    return f"{_last(authors[0])} et al."
+
+
 def _parse_paper_block(block: str) -> dict:
     """Parse a search_papers tool output block into a dict with id/title/url/abstract keys."""
     result = {"id": "", "title": "", "url": "", "abstract": ""}
@@ -54,8 +74,8 @@ def _enrich_with_papers(graph, node_id: str, query: str, max_papers: int = 8):
         pid = p.get("id", "")
         authors = p.get("authors") or []
         year = p.get("year")
-        first_author = (authors[0] if authors else "").split(",")[0].strip() or "Unknown"
-        author_date = f"({first_author} et al., {year})" if year else f"({first_author} et al.)"
+        author_str = _apa_author_string(authors)
+        author_date = f"({author_str}, {year})" if year else f"({author_str})"
         abstracts_parts.append(
             f"[{i}] PaperId: {pid} | Cite as: {author_date}[PAPER:{pid}]\n"
             f"Title: {title}\nAbstract: {abstract}"
@@ -190,8 +210,31 @@ If no relevant papers can be found, return an empty list: [].
             url = node.get("url", "")
             authors = node.get("authors") or []
             year = node.get("year")
-            first_author = (authors[0] if authors else "").split(",")[0].strip() or "Unknown"
-            author_date = f"({first_author} et al., {year})" if year else f"({first_author} et al.)"
+
+            # If authors are missing, try a live title search to repair the node.
+            if not authors and title and title != "Unknown":
+                try:
+                    fresh = hybrid_search(title, limit=3)
+                    for r in fresh:
+                        if (r.get("title") or "").lower().strip() == title.lower().strip() and r.get("authors"):
+                            graph.add_paper({
+                                "id": pid,
+                                "title": title,
+                                "abstract": node.get("abstract", ""),
+                                "authors": r["authors"],
+                                "year": r.get("year") or year,
+                                "venue": r.get("venue") or venue,
+                                "url": r.get("url") or url,
+                            })
+                            authors = r["authors"]
+                            year = r.get("year") or year
+                            venue = r.get("venue") or venue
+                            url = r.get("url") or url
+                            break
+                except Exception:
+                    pass
+            author_str = _apa_author_string(authors)
+            author_date = f"({author_str}, {year})" if year else f"({author_str})"
 
             abstracts_parts.append(
                 f"[{i}] PaperId: {pid} | Cite as: {author_date}[PAPER:{pid}]\n"
@@ -223,13 +266,20 @@ def _build_paper_section(abs_ctx: str) -> str:
     """
     if abs_ctx:
         return (
-            "\n\nRelevant Literature — cite inline using APA style followed "
-            "immediately by the exact paper tag, e.g., `(Author, Year)[PAPER:<paperId>]` "
-            "or `(Author & Author, Year)[PAPER:<paperId>]`. "
-            "Use the exact paperId from the 'Cite as' hint. NEVER invent "
-            "paperIds, author names, or years. If no listed paper supports a "
-            "claim, include no citation for it. Do NOT use numeric [N] "
-            "citations. Do NOT append a references/bibliography list.\n"
+            "\n\nRelevant Literature — strict citation rules:\n"
+            "1. Cite each paper individually using: (Author, Year)[PAPER:<paperId>] — "
+            "copy the exact format from the 'Cite as' hint beside each abstract.\n"
+            "2. Place [PAPER:<paperId>] IMMEDIATELY after the closing ')' of the author-year, "
+            "with no space, semicolon, or other character between them.\n"
+            "3. Do NOT use 'e.g.,' or 'i.e.,' prefixes inside citation parentheticals.\n"
+            "4. Do NOT group multiple papers into a single parenthetical like "
+            "'(Smith, 2020; Jones, 2021)' — cite each paper separately.\n"
+            "5. Do NOT write a bare paper ID like '(openalex:W123)' — always use the "
+            "[PAPER:<paperId>] tag format.\n"
+            "6. NEVER invent paperIds, author names, or years. "
+            "If no listed paper supports a claim, include no citation for it.\n"
+            "7. Do NOT use numeric [N] citations. "
+            "Do NOT append a references/bibliography list.\n"
             f"{abs_ctx}"
         )
     return (
@@ -349,7 +399,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 paper_section = _build_paper_section(abs_ctx)
                 extra_format_rules = (
                     "\n\nADDITIONAL RULES for explanations:\n"
-                    "  - Use ONLY the first author's surname followed by 'et al.' in citations — do NOT list every author.\n"
+                    "  - Copy the citation format EXACTLY from the 'Cite as:' hint (1 author: 'Smith'; 2 authors: 'Smith & Jones'; 3+: 'Smith et al.').\n"
                     "  - Do NOT wrap citations in bold/italic/markdown (no `**`, no `_`, no `<b>`).\n"
                     "  - Each explanation must be ONE sentence only."
                 )
@@ -556,7 +606,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                     break
             abstract_body = "\n".join(lines[2:]).replace("Abstract: ", "")
             abstracts.append(
-                f"[{current_idx}] PaperId: {aid} | Cite as: (Unknown et al.)[PAPER:{aid}]\n{abs_text}"
+                f"[{current_idx}] PaperId: {aid} | Cite as: (Unknown)[PAPER:{aid}]\n{abs_text}"
             )
             reference_list.append(f"[{current_idx}] {title}. {source}. {url}" if url else f"[{current_idx}] {title}. {source}.")
 
@@ -660,6 +710,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             f"Idea Description: {node_content.get('description')}\n"
             f"User's Criteria:\n{json.dumps(criteria)}{paper_section}"
         )
+        result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\[.*\]', result, re.DOTALL)
         result_json = json.loads(match.group(0) if match else clean_json_string(result))
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
@@ -757,7 +808,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                             "venue": "Academic Search"
                         })
                         chat_abstracts_parts.append(
-                            f"[{paper_idx}] PaperId: {norm_id} | Cite as: (Unknown et al.)[PAPER:{norm_id}]\nTitle: {p_title}\nAbstract: {p_abstract[:600]}"
+                            f"[{paper_idx}] PaperId: {norm_id} | Cite as: (Unknown)[PAPER:{norm_id}]\nTitle: {p_title}\nAbstract: {p_abstract[:600]}"
                         )
                         chat_refs_parts.append(f"[{paper_idx}] {p_title}. Academic Search. {p_url}" if p_url else f"[{paper_idx}] {p_title}. Academic Search.")
                         chat_refs_structured.append({
@@ -847,8 +898,11 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         try:
             seeds = json.loads(clean_json_string(result))
         except:
-            # Fallback for parsing errors
-            seeds = ["Could this be applied to a completely different domain?", "What is the most fragile assumption here?", "How would a non-expert perceive this problem?"]
+            # LLM sometimes returns one JSON array per line instead of a single combined array.
+            # Extract every quoted string from any JSON array found in the result.
+            seeds = re.findall(r'"((?:[^"\\]|\\.)*)"', result)
+            if not seeds:
+                seeds = ["Could this be applied to a completely different domain?", "What is the most fragile assumption here?", "How would a non-expert perceive this problem?"]
         return {"output": seeds}
     else:
         raise ValueError(f"No dispatch handler for operation: {operation}")

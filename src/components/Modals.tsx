@@ -2,39 +2,14 @@ import { useState, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useUiStore } from '../store/useUiStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { X, Send, Plus, ChevronDown, ChevronRight, Trash2, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
+import { X, Send, Plus, ChevronDown, ChevronRight, Trash2, RefreshCw, Maximize2, Minimize2, Check, Copy, ArrowLeftToLine } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useStore } from '../store/useStore';
-import { transformCitations, mergeReferences } from '../utils';
+import { transformCitations, mergeReferences, markdownToHtml, stripLegacyRefsBlocks, stripCitationTags, filterCitedReferences } from '../utils';
 import type { RefEntry } from '../types';
 
-// ---------------------------------------------------------------------------
-// Converts a small subset of markdown used by AI text operations into HTML
-// so Tiptap (which only accepts HTML) renders it correctly.
-// Handles: **bold**, *italic*, ## headings, and newlines → <br>.
-// ---------------------------------------------------------------------------
-function markdownToHtml(md: string): string {
-    return md
-        .split('\n\n')
-        .map(block => {
-            // Pre-built HTML blocks (e.g. refs from buildRefsHtml) — pass through unchanged
-            if (block.startsWith('<')) return block;
-            // Headings
-            if (/^#{1,6}\s/.test(block)) {
-                const level = block.match(/^(#{1,6})/)![1].length;
-                const text = block.replace(/^#{1,6}\s+/, '').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>');
-                return `<h${level}>${text}</h${level}>`;
-            }
-            // Normal paragraph — inline bold/italic
-            const html = block
-                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                .replace(/\*(.*?)\*/g, '<em>$1</em>')
-                .replace(/\n/g, '<br>');
-            return `<p>${html}</p>`;
-        })
-        .join('');
-}
 import { IdeaNodeType } from '../types';
 
 import { apiFetch } from '../services/api';
@@ -93,6 +68,9 @@ export function GlobalModals() {
     const tokenQueueRef = useRef<string[]>([]);
     const streamIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const isStreamActiveRef = useRef(false);
+
+    const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [appliedId, setAppliedId] = useState<string | null>(null);
 
     const modalType = activeModal.type;
     const node = nodes.find(n => n.id === activeModal.nodeId);
@@ -400,18 +378,22 @@ export function GlobalModals() {
             const store = useEditorStore.getState();
             const tabTitle = extraData?.title || 'Generated Document';
             const tabContent = `<h1>${tabTitle}</h1>${html}`;
+            // Inherit the parent tab's references so citations that existed in the
+            // original document remain clickable in the derived tab.
+            const parentRefs = activeTab?.references || [];
+            const mergedRefs = mergeReferences(parentRefs, refsStructured || []);
             store.addTab({
                 id: newTabId,
                 title: tabTitle,
                 content: tabContent,
                 historyCursor: null,
-                references: refsStructured || []
+                references: mergedRefs
             });
             store.setActiveTab(newTabId);
             // Publish the new tab's refs to the floating panel immediately so
             // inline citations resolve without waiting for an effect to fire.
-            if (refsStructured && refsStructured.length) {
-                useUiStore.getState().setActiveReferences(refsStructured);
+            if (mergedRefs.length) {
+                useUiStore.getState().setActiveReferences(mergedRefs);
             }
 
             // Log this as the first event in the new tab's trajectory
@@ -600,12 +582,13 @@ export function GlobalModals() {
                         builtHtml += `<h3>${sec.heading}</h3><p>${output[sec.key]}</p>`;
                     }
                 });
-                builtHtml = transformCitations(builtHtml, refsStructured);
+                const allRefsElaborate = mergeReferences(activeTab?.references || [], refsStructured);
+                builtHtml = transformCitations(builtHtml, allRefsElaborate);
 
                 const extraData: any = { title };
                 if (output?.abstractsContext) extraData.abstractsContext = output.abstractsContext;
 
-                promptIdeaApplication(builtHtml, extraData, selectedArticles, refsStructured);
+                promptIdeaApplication(builtHtml, extraData, selectedArticles, allRefsElaborate);
                 setIsLoading(false);
                 return;
 
@@ -626,6 +609,9 @@ export function GlobalModals() {
                 if (data.graphDelta) setGraphDelta(data.graphDelta);
                 const output = data.payload?.output;
                 const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
+                // Merge parent tab's existing references so [PAPER:id] markers that
+                // reference already-known papers also resolve to clickable <cite> tags.
+                const allRefs = mergeReferences(activeTab?.references || [], refsStructured);
                 let outHtml = '';
                 if (Array.isArray(output)) {
                     outHtml += output.map((c: any, index: number) => {
@@ -636,9 +622,9 @@ export function GlobalModals() {
                 } else {
                     outHtml += `<p>${output?.description || JSON.stringify(output)}</p>`;
                 }
-                outHtml = transformCitations(outHtml, refsStructured);
+                outHtml = transformCitations(outHtml, allRefs);
                 const extraData = { title: 'Critique Summary', critiquePayload: { sourceNodeId: activeModal.nodeId, criteria: criteriaList } };
-                promptIdeaApplication(outHtml, extraData, data.payload?.paperIds || [], refsStructured);
+                promptIdeaApplication(outHtml, extraData, data.payload?.paperIds || [], allRefs);
 
                 setIsLoading(false);
                 return;
@@ -884,22 +870,57 @@ export function GlobalModals() {
             }
 
             // Tiptap only accepts HTML — convert markdown output before inserting
-            const resultHtml = transformCitations(markdownToHtml(resultText), finalizeRefsStructured);
+            let resultHtml = transformCitations(markdownToHtml(resultText), finalizeRefsStructured);
+            resultHtml = stripLegacyRefsBlocks(resultHtml);
+            const actuallyCitedRefs = filterCitedReferences(resultHtml, finalizeRefsStructured);
 
             if (mode === 'replace') {
-                applyContent(resultHtml, undefined, undefined, finalizeRefsStructured);
+                applyContent(resultHtml, undefined, undefined, actuallyCitedRefs);
             } else {
                 window.dispatchEvent(new CustomEvent('editor:insert-after', {
                     detail: {
                         nodeId: activeModal.nodeId,
                         content: resultHtml,
                         scaffoldType: modalType,
-                        refsStructured: finalizeRefsStructured
+                        refsStructured: actuallyCitedRefs.length ? actuallyCitedRefs : undefined
                     }
                 }));
             }
             handleClose();
         }
+    };
+
+    const handleCopyChat = async (id: string, text: string) => {
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopiedId(id);
+            setTimeout(() => setCopiedId(null), 2000);
+        } catch (err) {
+            console.error('Failed to copy text: ', err);
+        }
+    };
+
+    const handleApplyChatToEditor = (id: string, text: string) => {
+        if (!activeModal.nodeId) return;
+
+        const msg = chatHistory.find(m => m.id === id);
+        const refsStructured = msg?.refsStructured || [];
+
+        let htmlContent = transformCitations(markdownToHtml(text), refsStructured);
+        htmlContent = stripLegacyRefsBlocks(htmlContent);
+        const actuallyCitedRefs = filterCitedReferences(htmlContent, refsStructured);
+
+        window.dispatchEvent(new CustomEvent('editor:append', {
+            detail: {
+                nodeId: activeModal.nodeId,
+                content: htmlContent,
+                scaffoldType: modalType,
+                refsStructured: actuallyCitedRefs.length ? actuallyCitedRefs : undefined
+            }
+        }));
+
+        setAppliedId(id);
+        setTimeout(() => setAppliedId(null), 2000);
     };
 
     // -----------------------------------------------------------------------
@@ -941,9 +962,10 @@ export function GlobalModals() {
                 const rawHtml = useStructuredFormat
                     ? sections.map(s => `<h2>${s.heading}</h2><p>${output?.[s.key] || ''}</p>`).join('')
                     : `<p>${output?.description || ''}</p>`;
-                const outHtml = transformCitations(rawHtml, refsStructured);
+                const allRefsReframe = mergeReferences(activeTab?.references || [], refsStructured);
+                const outHtml = transformCitations(rawHtml, allRefsReframe);
 
-                promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || [], refsStructured);
+                promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || [], allRefsReframe);
             } catch (error) {
                 console.error(error);
             } finally {
@@ -1041,7 +1063,7 @@ export function GlobalModals() {
                     isStreamActiveRef.current = false;
                     setIsBackendWaiting(false);
                     if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
-                    useUiStore.getState().updateChatMessage(aiMessageId, fullText);
+                    useUiStore.getState().updateChatMessage(aiMessageId, fullText, data.refsStructured || []);
                 }
                 if (data.error) {
                     throw new Error(data.error);
@@ -1127,9 +1149,10 @@ export function GlobalModals() {
             }
             const title = output.title || 'Synthesized Idea';
             const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
-            const outHtml = transformCitations(`<p>${output.description}</p>`, refsStructured);
+            const allRefsSynth = mergeReferences(activeTab?.references || [], refsStructured);
+            const outHtml = transformCitations(`<p>${output.description}</p>`, allRefsSynth);
 
-            promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || [], refsStructured);
+            promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || [], allRefsSynth);
         } catch (error: any) {
             console.error(error);
             setChatError(error.message || 'Synthesis failed. Please try again.');
@@ -1340,26 +1363,62 @@ export function GlobalModals() {
                                     </div>
                                 ) : (
                                     chatHistory.map((msg) => (
-                                        <div key={msg.id} className={`chat-message-row ${msg.role}`}>
+                                        <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', marginBottom: '16px' }}>
                                             <div className={`chat-bubble ${msg.role} ${isLoading && msg.role === 'assistant' && !msg.content.trim() ? 'typing-indicator' : ''}`}>
-                                                {isLoading && msg.role === 'assistant' && !msg.content.trim() ? (
-                                                    <>
-                                                        <div className="typing-dot"></div>
-                                                        <div className="typing-dot"></div>
-                                                        <div className="typing-dot"></div>
-                                                    </>
+                                                {msg.role === 'user' ? (
+                                                    msg.content
                                                 ) : (
                                                     <ReactMarkdown
+                                                        remarkPlugins={[remarkGfm]}
                                                         components={{
+                                                            table: ({ node, ...props }) => (
+                                                                <table className="gfm-table chat-table" {...props} />
+                                                            ),
                                                             a: ({ node, ...props }) => (
                                                                 <a {...props} target="_blank" rel="noopener noreferrer" />
                                                             )
                                                         }}
                                                     >
-                                                        {msg.content}
+                                                        {stripCitationTags(msg.content)}
                                                     </ReactMarkdown>
                                                 )}
                                             </div>
+                                            {msg.role === 'assistant' && msg.content && (
+                                                <div style={{ display: 'flex', gap: '8px', marginTop: '6px', paddingLeft: '4px' }}>
+                                                    <button
+                                                        onClick={() => handleCopyChat(msg.id, msg.content)}
+                                                        style={{
+                                                            display: 'flex', alignItems: 'center', gap: '4px',
+                                                            background: 'none', border: '1px solid #e2e8f0',
+                                                            borderRadius: '4px', padding: '4px 8px',
+                                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
+                                                            transition: 'all 0.2s', backgroundColor: copiedId === msg.id ? '#f0fdf4' : 'transparent',
+                                                            borderColor: copiedId === msg.id ? '#bbf7d0' : '#e2e8f0'
+                                                        }}
+                                                        title="Copy to clipboard"
+                                                    >
+                                                        {copiedId === msg.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
+                                                        {copiedId === msg.id ? 'Copied' : 'Copy'}
+                                                    </button>
+                                                    {isEditorMode && (
+                                                        <button
+                                                            onClick={() => handleApplyChatToEditor(msg.id, msg.content)}
+                                                            style={{
+                                                                display: 'flex', alignItems: 'center', gap: '4px',
+                                                                background: 'none', border: '1px solid #e2e8f0',
+                                                                borderRadius: '4px', padding: '4px 8px',
+                                                                fontSize: '11px', color: '#64748b', cursor: 'pointer',
+                                                                transition: 'all 0.2s', backgroundColor: appliedId === msg.id ? '#f0fdf4' : 'transparent',
+                                                                borderColor: appliedId === msg.id ? '#bbf7d0' : '#e2e8f0'
+                                                            }}
+                                                            title="Append to editor"
+                                                        >
+                                                            {appliedId === msg.id ? <Check size={12} color="#16a34a" /> : <ArrowLeftToLine size={12} />}
+                                                            {appliedId === msg.id ? 'Applied' : 'Apply to Editor'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
                                     ))
                                 )}
@@ -1915,6 +1974,9 @@ export function GlobalModals() {
                                                 const isActive = selectedOptionIndex === idx;
 
                                                 if (modalType === 'elevate' || modalType === 'reframe') {
+                                                    // Strip [PAPER:id] markers from display only; genResponse keeps
+                                                    // the full text so transformCitations can resolve them on apply.
+                                                    const displayOpt = stripCitationTags(opt);
                                                     return (
                                                         <div
                                                             key={idx}
@@ -1926,17 +1988,17 @@ export function GlobalModals() {
                                                             {isActive ? (
                                                                 <textarea
                                                                     className="selection-edit-area"
-                                                                    value={opt}
+                                                                    value={displayOpt}
                                                                     onChange={(e) => {
                                                                         const newArray = [...genResponse];
                                                                         newArray[idx] = e.target.value;
                                                                         setGenResponse(newArray);
                                                                     }}
-                                                                    rows={Math.max(2, Math.ceil(opt.length / 50))}
+                                                                    rows={Math.max(2, Math.ceil(displayOpt.length / 50))}
                                                                     autoFocus
                                                                 />
                                                             ) : (
-                                                                opt
+                                                                displayOpt
                                                             )}
                                                         </div>
                                                     );

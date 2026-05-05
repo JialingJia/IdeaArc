@@ -156,13 +156,30 @@ def agent_stream():
     history = get_session_history(session_id)
     history.add_user_message(user_message)
 
-    context_text = (
-        f"Context Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
-        f"IMPORTANT GUIDELINE:\n"
-        f"1. Do NOT output a 'References' or bibliography section at the end of your response. The system will append the formatted reference links automatically.\n"
-        f"2. If this is the start of the conversation (only 1 user message so far), treat it as an initial research direction/instruction. "
-        f"Your goal is to ground your response in the 'Context Idea' above and the user's specific instruction to provide a brief, professional, and thought-provoking probing question that opens up the inquiry."
+    citation_rules = (
+        "CITATION RULES (strictly enforced):\n"
+        "- NEVER write text in the format '(Author, Year)' or '(Author et al., Year)' unless it is IMMEDIATELY followed by [PAPER:<ID>] using an ID from this session's tool results.\n"
+        "- ONLY cite papers returned by search_papers or query_graph in this conversation. Never cite from memory or training knowledge.\n"
+        "- If you want to reference a concept, call search_papers first, then cite only the paper the tool returned using its exact ID.\n"
+        "- A parenthetical like '(Hutchins, 1995)' without a [PAPER:<ID>] tag is a hallucination — do not produce one.\n"
+        "- Use the 'Cite as:' hint in each search result to get the exact citation format and ID."
     )
+    if operation == "baseline_chat":
+        context_text = (
+            f"Context Editor Content: {node_content.get('description', 'None')}\n\n"
+            f"IMPORTANT GUIDELINE:\n"
+            f"1. Do NOT output a 'References' or bibliography section at the end of your response. The system will append the formatted reference links automatically.\n"
+            f"2. {citation_rules}\n"
+        )
+    else:
+        context_text = (
+            f"Context Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
+            f"IMPORTANT GUIDELINE:\n"
+            f"1. Do NOT output a 'References' or bibliography section at the end of your response. The system will append the formatted reference links automatically.\n"
+            f"2. {citation_rules}\n"
+            f"3. If this is the start of the conversation (only 1 user message so far), treat it as an initial research direction/instruction. "
+            f"Your goal is to ground your response in the 'Context Idea' above and the user's specific instruction to provide a brief, professional, and thought-provoking probing question that opens up the inquiry."
+        )
     messages = [("system", f"{cfg['persona']}\n\n{context_text}")]
     messages.extend(history.messages)
 
@@ -234,9 +251,16 @@ def agent_stream():
             if final_state and "messages" in final_state:
                 new_messages = final_state["messages"][len(current_messages):]
                 references = []
+                query_graph_papers = []
                 for n_m in new_messages:
                     if getattr(n_m, "name", None) == "search_papers":
                         references.append(n_m.content)
+                    elif getattr(n_m, "name", None) == "query_graph":
+                        try:
+                            qg_data = json.loads(n_m.content)
+                            query_graph_papers.extend(qg_data.get("relatedPapers", []))
+                        except Exception:
+                            pass
 
                 # Link papers found during dialogue to the graph
                 stream_graph = get_user_graph(uid)
@@ -265,34 +289,76 @@ def agent_stream():
                             }, link_to_node=None)
 
                 reference_appendix = ""
+                refs_structured = []
                 if references:
-                    reference_appendix = "\n\n**References:**\n"
+                    # Build refsStructured from papers found during dialogue.
+                    # Do NOT stream a **References:** token — send the structured
+                    # list in the 'done' event so the frontend renders clickable
+                    # inline <cite> marks and populates the References panel.
                     for ref_block in references:
                         ref_text = _get_content_text(ref_block)
                         for paper in ref_text.split("\n\n---\n\n"):
                             p_str = _get_content_text(paper).strip()
-                            lines = p_str.split("\n")
-                            title = "Unknown Paper"
-                            url = ""
-                            for line in lines:
-                                if line.startswith("Title: "):
-                                    title = line[7:]
-                                if line.startswith("URL: "):
-                                    url = line[5:]
-                            if url:
-                                reference_appendix += f"- [{title}]({url})\n"
-                    yield f"data: {json.dumps({'token': reference_appendix})}\n\n"
+                            p_lines = p_str.split("\n")
+                            p_id, p_title, p_url, p_authors_str, p_year_str, p_venue = "", "", "", "", "", ""
+                            for line in p_lines:
+                                if line.startswith("ID: "):
+                                    p_id = line[4:]
+                                elif line.startswith("Title: "):
+                                    p_title = line[7:]
+                                elif line.startswith("URL: "):
+                                    p_url = line[5:]
+                                elif line.startswith("Authors: "):
+                                    p_authors_str = line[9:]
+                                elif line.startswith("Year: "):
+                                    p_year_str = line[6:]
+                                elif line.startswith("Venue: "):
+                                    p_venue = line[7:]
+                            if p_title:
+                                paper_id = p_id if p_id else (p_url.split("/")[-1] if p_url else p_title)
+                                p_authors = [a.strip() for a in p_authors_str.split(",")] if p_authors_str else []
+                                p_year = int(p_year_str) if p_year_str.isdigit() else None
+                                refs_structured.append({
+                                    "paperId": paper_id,
+                                    "title": p_title,
+                                    "authors": p_authors,
+                                    "year": p_year,
+                                    "venue": p_venue or "OpenAlex",
+                                    "url": p_url,
+                                })
 
-                    for n_m in reversed(new_messages):
-                        if getattr(n_m, "type", None) == "ai" and not getattr(n_m, "tool_calls", []):
-                            if hasattr(n_m, "content") and isinstance(n_m.content, str):
-                                n_m.content += reference_appendix
-                            break
+                for p in query_graph_papers:
+                    pid = p.get("id")
+                    if pid and not any(r["paperId"] == pid for r in refs_structured):
+                        node = stream_graph.get_node(pid) if stream_graph else None
+                        authors_node = (node.get("authors") or []) if node else []
+                        refs_structured.append({
+                            "paperId": pid,
+                            "title": (node.get("title") or p.get("title", "")) if node else p.get("title", ""),
+                            "authors": authors_node if isinstance(authors_node, list) else [],
+                            "year": (node.get("year") or None) if node else None,
+                            "venue": (node.get("venue") or "") if node else "",
+                            "url": (node.get("url") or "") if node else "",
+                        })
+
+                # Build appendix string for history persistence only (not streamed)
+                reference_appendix = "\n\n**References:**\n"
+                for ref_entry in refs_structured:
+                    t = ref_entry["title"]
+                    u = ref_entry["url"]
+                    if u:
+                        reference_appendix += f"- [{t}]({u})\n"
+
+                for n_m in reversed(new_messages):
+                    if getattr(n_m, "type", None) == "ai" and not getattr(n_m, "tool_calls", []):
+                        if hasattr(n_m, "content") and isinstance(n_m.content, str):
+                            n_m.content += reference_appendix
+                        break
 
                 for n_m in new_messages:
                     content_str = _get_content_text(n_m.content)
                     if content_str:
-                        # Use regex to strip the entire think block from saved history
+                        # Strip think blocks and references appendix from saved history
                         n_m.content = re.sub(r'<think>.*?</think>', '', content_str, flags=re.DOTALL).strip()
                         n_m.content = re.sub(r'\n\n\*\*References:\*\*.*', '', n_m.content, flags=re.DOTALL).strip()
                     history.add_message(n_m)
@@ -301,7 +367,9 @@ def agent_stream():
 
             end_graph = get_user_graph(uid)
             graph_delta = end_graph.delta_since(snap)
-            yield f"data: {json.dumps({'done': True, 'graphDelta': graph_delta})}\n\n"
+            # Include refsStructured in the done event so the frontend can register
+            # clickable citations and update the References panel on Apply to Editor.
+            yield f"data: {json.dumps({'done': True, 'graphDelta': graph_delta, 'refsStructured': refs_structured})}\n\n"
         except Exception as e:
             print(f"Streaming error: {e}")
             yield f"data: {json.dumps({'error': str(e)})}\n\n"

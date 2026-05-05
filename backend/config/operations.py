@@ -175,7 +175,12 @@ OPERATION_CONFIG: dict[str, dict] = {
             "You are an expert academic reviewer. Critique the user's idea based STRICTLY "
             "on the user's provided criteria definitions. Return your critique as a strict "
             "JSON array of objects, where each object has 'criterion' (string) and "
-            "'critique' (string) keys. Do NOT include markdown formatting or json backticks."
+            "'critique' (string) keys. Do NOT include markdown fences or json backticks around the array. "
+            "Where relevant literature is provided, you MUST cite inline using APA style "
+            "followed immediately by the exact paper tag, e.g., `(Author, Year)[PAPER:<paperId>]`. "
+            "Use the exact paperId shown in the Cite as hint next to each abstract. "
+            "Do NOT use numeric [N] citations. "
+            "IMPORTANT: Do NOT output <think> tags or your internal reasoning. Provide only the final JSON array."
         ),
         "output_spec": "critique-array",
         "output_count": 1,
@@ -208,8 +213,8 @@ OPERATION_CONFIG: dict[str, dict] = {
             "Lead each response with relevant analysis, cross-disciplinary insights, or a synthesis of "
             "the discussion so far — always giving first before asking. "
             "Only pose a question when it would genuinely deepen the exploration; never ask back-to-back questions. "
-            "If the user asks you to read or ground the conversation on a specific article, "
-            "use the search_papers tool to fetch it. "
+            "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
+            "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
             "Do not write the final synthesized idea yet. "
             "IMPORTANT: Do NOT output <think> tags or your internal thinking process. "
             "Provide only the final response to the user."
@@ -228,8 +233,8 @@ OPERATION_CONFIG: dict[str, dict] = {
             "Lead each response with a bold counter-perspective, a radical reframing, or a concrete alternative angle "
             "the user may not have considered — always giving provocative insight first before asking. "
             "Only pose a question when it will force genuinely new thinking; never ask back-to-back questions. "
-            "If the user asks you to read or ground the conversation on a specific article, "
-            "use the search_papers tool to fetch it. "
+            "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
+            "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
             "Do not write the final synthesized idea yet. "
             "IMPORTANT: Do NOT output <think> tags or your internal thinking process. "
             "Provide only the final response to the user."
@@ -315,8 +320,10 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "dialogue-synthesize",
         "persona": (
             "You are an expert academic AI assistant. Help the user revise their text, "
-            "brainstorm ideas, or answer questions. Do NOT output <think> tags "
-            "or your internal thinking process. Provide only the final response to the user."
+            "brainstorm ideas, or answer questions. "
+            "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
+            "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
+            "Do NOT output <think> tags or your internal thinking process. Provide only the final response to the user."
         ),
         "output_spec": "stream",
         "output_count": 1,

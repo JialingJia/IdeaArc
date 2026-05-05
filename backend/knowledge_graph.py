@@ -282,15 +282,19 @@ class UserKnowledgeGraph:
         if not node_id:
             return ""
         with self._lock:
+            existing = self._nodes.get(node_id, {})
             is_new = node_id not in self._nodes
+            # Merge: incoming non-empty value wins; fall back to existing value
+            # so re-ingesting a paper with richer metadata enriches the node
+            # without wiping fields that are already populated.
             self._nodes[node_id] = {
                 "type": "Paper",
-                "title": paper.get("title", ""),
-                "abstract": paper.get("abstract", ""),
-                "authors": paper.get("authors", []),
-                "year": paper.get("year"),
-                "venue": paper.get("venue", ""),
-                "url": paper.get("url", ""),
+                "title": paper.get("title") or existing.get("title", ""),
+                "abstract": paper.get("abstract") or existing.get("abstract", ""),
+                "authors": paper.get("authors") or existing.get("authors", []),
+                "year": paper.get("year") or existing.get("year"),
+                "venue": paper.get("venue") or existing.get("venue", ""),
+                "url": paper.get("url") or existing.get("url", ""),
             }
             if is_new:
                 self._paper_count += 1

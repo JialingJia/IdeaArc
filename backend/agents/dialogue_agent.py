@@ -32,10 +32,32 @@ def search_papers(
         for paper_dict in results:
             # Using the new unified ingestion logic so we don't get duplicates!
             ingest_paper_unified(graph, paper_dict, link_to_node=node_id)
+            authors_list = paper_dict.get('authors') or []
+            authors_str = ', '.join(authors_list) if isinstance(authors_list, list) else str(authors_list)
+            year = paper_dict.get('year') or ''
+            venue = paper_dict.get('venue') or ''
+            pid = paper_dict.get('id')
+            # APA-style author token: 1 → "Smith"; 2 → "Smith & Jones"; 3+ → "Smith et al."
+            def _last(n): return n.split(',')[0].strip() or n.strip()
+            if not authors_list:
+                cite_author = 'Unknown'
+            elif len(authors_list) == 1:
+                cite_author = _last(authors_list[0]) or 'Unknown'
+            elif len(authors_list) == 2:
+                cite_author = f"{_last(authors_list[0])} & {_last(authors_list[1])}"
+            else:
+                cite_author = f"{_last(authors_list[0])} et al."
+            cite_hint = (f"({cite_author}, {year})[PAPER:{pid}]"
+                         if year else f"({cite_author})[PAPER:{pid}]")
             formatted.append(
-                f"ID: {paper_dict.get('id')}\n"
-                f"Title: {paper_dict.get('title')}\nAuthors: {paper_dict.get('authors')}\n"
-                f"URL: {paper_dict.get('url')}\nAbstract: {paper_dict.get('abstract')}"
+                f"ID: {pid}\n"
+                f"Title: {paper_dict.get('title')}\n"
+                f"Authors: {authors_str}\n"
+                f"Year: {year}\n"
+                f"Venue: {venue}\n"
+                f"URL: {paper_dict.get('url')}\n"
+                f"Cite as: {cite_hint}\n"
+                f"Abstract: {paper_dict.get('abstract')}"
             )
         
         # Flush after all papers are ingested
