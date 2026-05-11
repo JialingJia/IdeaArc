@@ -2486,3 +2486,36 @@ cite.inline-citation:focus {
     outline: 2px solid #60a5fa;
     outline-offset: 1px;
 }
+/* =================== Baseline Chat Panel =================== */
+
+/* View toggle tabs in BaselineChat header */
+.baseline-view-tab {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border: none;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    color: #64748b;
+    background: transparent;
+    transition: background 0.15s, color 0.15s;
+}
+.baseline-view-tab:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+.baseline-view-tab.active {
+    background: #eff6ff;
+    color: #3b82f6;
+}
+
+/* IdeaTrajectory embedded inside BaselineChat */
+.idea-trajectory-sidebar.baseline-embedded {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-left: none;
+    flex: 1;
+}

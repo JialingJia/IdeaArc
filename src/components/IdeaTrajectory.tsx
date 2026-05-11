@@ -5,7 +5,7 @@ import { useUiStore } from '../store/useUiStore';
 import HtmlDiff from 'htmldiff-js';
 import { apiFetch } from '../services/api';
 
-export function IdeaTrajectory() {
+export function IdeaTrajectory({ isBaseline = false }: { isBaseline?: boolean }) {
     const trajectoryNodes = useEditorStore(state => state.trajectoryNodes);
     const tabs = useEditorStore(state => state.tabs);
     const activeTabId = useEditorStore(state => state.activeTabId);
@@ -76,9 +76,9 @@ export function IdeaTrajectory() {
     };
 
     return (
-        <div className={`idea-trajectory-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
-            {sidebarCollapsed && (
-                <button 
+        <div className={`idea-trajectory-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${isBaseline ? 'baseline-embedded' : ''}`}>
+            {sidebarCollapsed && !isBaseline && (
+                <button
                     className="floating-collapse-btn"
                     onClick={() => setSidebarCollapsed(false)}
                     title="Expand Idea Trajectory"

@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2 } from 'lucide-react';
+import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2, MessageSquare, History, ChevronLeft } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useEditorStore } from '../store/useEditorStore';
 import { markdownToHtml, transformCitations, stripLegacyRefsBlocks, stripCitationTags, filterCitedReferences } from '../utils';
 import type { RefEntry } from '../types';
-
+import { IdeaTrajectory } from './IdeaTrajectory';
+import { useUiStore } from '../store/useUiStore';
 import { apiFetch } from '../services/api';
 
 interface ChatMessage {
@@ -18,6 +19,7 @@ interface ChatMessage {
 
 export function BaselineChat() {
     const activeTabId = useEditorStore((state) => state.activeTabId);
+    const activeTab = useEditorStore((state) => state.tabs.find(t => t.id === state.activeTabId));
 
     const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => {
         const saved = localStorage.getItem('baselineChatHistory');
@@ -37,6 +39,11 @@ export function BaselineChat() {
     const [appliedId, setAppliedId] = useState<string | null>(null);
     const [isBackendWaiting, setIsBackendWaiting] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
+    const [activeView, setActiveView] = useState<'chat' | 'trajectory'>('chat');
+
+    const sidebarCollapsed = useUiStore(state => state.sidebarCollapsed);
+    const setSidebarCollapsed = useUiStore(state => state.setSidebarCollapsed);
+
     const chatEndRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const tokenQueueRef = useRef<string[]>([]);
@@ -152,7 +159,11 @@ export function BaselineChat() {
                 body: JSON.stringify({
                     operation: 'baseline_chat',
                     message: userText,
-                    sessionId: activeTabId
+                    sessionId: activeTabId,
+                    nodeContent: {
+                        title: activeTab?.title || '',
+                        description: activeTab?.content || ''
+                    }
                 })
             });
             if (!res.body) throw new Error("No readable stream");
@@ -239,175 +250,212 @@ export function BaselineChat() {
     };
 
     return (
-        <div style={{ width: isExpanded ? 800 : 450, position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', background: '#fff', borderLeft: '1px solid #e2e8f0', zIndex: 50, flexShrink: 0, transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
-            <div style={{ padding: '16px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
-                <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>Chat</h3>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                        onClick={() => setIsExpanded(!isExpanded)}
-                        style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}
-                        title={isExpanded ? "Collapse" : "Expand"}
-                    >
-                        {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                        {isExpanded ? "Collapse" : "Expand"}
-                    </button>
-                    <button
-                        onClick={handleClearChat}
-                        style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}
-                    >
-                        Clear History
-                    </button>
-                </div>
-            </div>
+        <div style={{ width: sidebarCollapsed ? 0 : (isExpanded ? 800 : 450), position: 'relative', height: '100%', zIndex: 50, flexShrink: 0, transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
+            {/* Floating re-expand button when collapsed */}
+            {sidebarCollapsed && (
+                <button
+                    className="floating-collapse-btn"
+                    onClick={() => setSidebarCollapsed(false)}
+                    title="Expand Panel"
+                >
+                    <ChevronLeft size={18} />
+                </button>
+            )}
 
-            {/* Bug 2: Match the same chat-history / chat-message-row / chat-bubble
-                      class structure used in the Associate / Think OTB dialogues */}
-            <div className="chat-history" style={{ padding: '24px' }}>
-                {chatHistory.length === 0 ? (
-                    <div className="empty-chat-state">
-                        <p>Start a conversation with the AI assistant.</p>
-                    </div>
-                ) : (
-                    chatHistory.map((msg) => (
-                        // Original outer wrapper: controls left/right alignment per role
-                        <div
-                            key={msg.id}
-                            style={{
-                                alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
-                                maxWidth: '85%',
-                                display: 'flex',
-                                flexDirection: 'column',
-                            }}
-                        >
-                            {/* Bug 2: Use chat-bubble CSS class for consistent typing-dot style */}
-                            <div className={`chat-bubble ${msg.role} ${isLoading && msg.role === 'assistant' && !msg.content.trim() ? 'typing-indicator' : ''}`}>
-                                {isLoading && msg.role === 'assistant' && !msg.content.trim() ? (
-                                    <>
-                                        <div className="typing-dot" />
-                                        <div className="typing-dot" />
-                                        <div className="typing-dot" />
-                                    </>
-                                ) : msg.role === 'assistant' ? (
-                                    <ReactMarkdown
-                                        remarkPlugins={[remarkGfm]}
-                                        components={{
-                                            a: ({ node, ...props }) => (
-                                                <a {...props} target="_blank" rel="noopener noreferrer" />
-                                            )
-                                        }}
-                                    >
-                                        {stripCitationTags(msg.content)}
-                                    </ReactMarkdown>
-                                ) : (
-                                    msg.content
-                                )}
-                            </div>
-
-                            {/* Original button placement: below the bubble, aligned left */}
-                            {msg.role === 'assistant' && msg.content && (
-                                <div style={{ display: 'flex', gap: '8px', marginTop: '6px', paddingLeft: '4px' }}>
-                                    <button
-                                        onClick={() => handleCopy(msg.id, msg.content)}
-                                        style={{
-                                            display: 'flex', alignItems: 'center', gap: '4px',
-                                            background: 'none', border: '1px solid #e2e8f0',
-                                            borderRadius: '4px', padding: '4px 8px',
-                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
-                                            transition: 'all 0.2s', backgroundColor: copiedId === msg.id ? '#f0fdf4' : 'transparent',
-                                            borderColor: copiedId === msg.id ? '#bbf7d0' : '#e2e8f0'
-                                        }}
-                                        title="Copy to clipboard"
-                                    >
-                                        {copiedId === msg.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
-                                        {copiedId === msg.id ? 'Copied' : 'Copy'}
-                                    </button>
-                                    <button
-                                        onClick={() => handleApplyToEditor(msg.id, msg.content)}
-                                        style={{
-                                            display: 'flex', alignItems: 'center', gap: '4px',
-                                            background: 'none', border: '1px solid #e2e8f0',
-                                            borderRadius: '4px', padding: '4px 8px',
-                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
-                                            transition: 'all 0.2s', backgroundColor: appliedId === msg.id ? '#f0fdf4' : 'transparent',
-                                            borderColor: appliedId === msg.id ? '#bbf7d0' : '#e2e8f0'
-                                        }}
-                                        title="Append to editor"
-                                    >
-                                        {appliedId === msg.id ? <Check size={12} color="#16a34a" /> : <ArrowLeftToLine size={12} />}
-                                        {appliedId === msg.id ? 'Applied' : 'Apply to Editor'}
-                                    </button>
-                                </div>
+            {/* Main content — hidden when collapsed */}
+            {!sidebarCollapsed && (
+                <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#fff', borderLeft: '1px solid #e2e8f0' }}>
+                    {/* Header with view toggle tabs */}
+                    <div style={{ padding: '0 12px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, height: '41px' }}>
+                        <div style={{ display: 'flex', gap: '2px' }}>
+                            <button
+                                className={`baseline-view-tab${activeView === 'chat' ? ' active' : ''}`}
+                                onClick={() => setActiveView('chat')}
+                            >
+                                <MessageSquare size={13} /> Chat
+                            </button>
+                            <button
+                                className={`baseline-view-tab${activeView === 'trajectory' ? ' active' : ''}`}
+                                onClick={() => setActiveView('trajectory')}
+                            >
+                                <History size={13} /> Trajectory
+                            </button>
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                            <button
+                                onClick={() => setIsExpanded(!isExpanded)}
+                                style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}
+                                title={isExpanded ? "Collapse" : "Expand"}
+                            >
+                                {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                                {isExpanded ? "Collapse" : "Expand"}
+                            </button>
+                            {activeView === 'chat' && (
+                                <button
+                                    onClick={handleClearChat}
+                                    style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}
+                                >
+                                    Clear History
+                                </button>
                             )}
                         </div>
-                    ))
-                )}
-
-                {/* Bug 2: Inter-block waiting indicator — same class-based bubble as Modals.tsx */}
-                {isBackendWaiting && (
-                    <div className="chat-message-row assistant" style={{ marginBottom: 0 }}>
-                        <div className="chat-bubble assistant typing-indicator">
-                            <div className="typing-dot" />
-                            <div className="typing-dot" />
-                            <div className="typing-dot" />
-                        </div>
                     </div>
-                )}
-                <div ref={chatEndRef} />
-            </div>
 
-            <div style={{ padding: '16px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', flexShrink: 0 }}>
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', position: 'relative' }}>
-                    <textarea
-                        ref={textareaRef}
-                        value={chatInput}
-                        onChange={handleTextareaChange}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                                e.preventDefault();
-                                sendChatMessage();
-                            }
-                        }}
-                        placeholder="Type a message..."
-                        style={{
-                            flex: 1,
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '8px',
-                            padding: '12px',
-                            fontSize: '14px',
-                            resize: 'none',
-                            fontFamily: 'inherit',
-                            minHeight: '44px',
-                            height: '44px',
-                            maxHeight: '150px',
-                            boxSizing: 'border-box',
-                            overflowY: 'auto'
-                        }}
-                        disabled={isLoading}
-                    />
-                    <button
-                        onClick={sendChatMessage}
-                        disabled={!chatInput.trim() || isLoading}
-                        style={{
-                            background: '#3b82f6',
-                            color: 'white',
-                            border: 'none',
-                            borderRadius: '8px',
-                            padding: '0 16px',
-                            cursor: (!chatInput.trim() || isLoading) ? 'not-allowed' : 'pointer',
-                            opacity: (!chatInput.trim() || isLoading) ? 0.6 : 1,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            height: '44px',
-                            minHeight: '44px',
-                            boxSizing: 'border-box',
-                            flexShrink: 0
-                        }}
-                    >
-                        <Send size={18} />
-                    </button>
+                    {activeView === 'chat' ? (
+                        <>
+                            {/* Bug 2: Match the same chat-history / chat-message-row / chat-bubble
+                                      class structure used in the Associate / Think OTB dialogues */}
+                            <div className="chat-history" style={{ padding: '24px' }}>
+                                {chatHistory.length === 0 ? (
+                                    <div className="empty-chat-state">
+                                        <p>Start a conversation with the AI assistant.</p>
+                                    </div>
+                                ) : (
+                                    chatHistory.map((msg) => (
+                                        <div
+                                            key={msg.id}
+                                            style={{
+                                                alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                                                maxWidth: '85%',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                            }}
+                                        >
+                                            <div className={`chat-bubble ${msg.role} ${isLoading && msg.role === 'assistant' && !msg.content.trim() ? 'typing-indicator' : ''}`}>
+                                                {isLoading && msg.role === 'assistant' && !msg.content.trim() ? (
+                                                    <>
+                                                        <div className="typing-dot" />
+                                                        <div className="typing-dot" />
+                                                        <div className="typing-dot" />
+                                                    </>
+                                                ) : msg.role === 'assistant' ? (
+                                                    <ReactMarkdown
+                                                        remarkPlugins={[remarkGfm]}
+                                                        components={{
+                                                            a: ({ node, ...props }) => (
+                                                                <a {...props} target="_blank" rel="noopener noreferrer" />
+                                                            )
+                                                        }}
+                                                    >
+                                                        {stripCitationTags(msg.content)}
+                                                    </ReactMarkdown>
+                                                ) : (
+                                                    msg.content
+                                                )}
+                                            </div>
+
+                                            {msg.role === 'assistant' && msg.content && (
+                                                <div style={{ display: 'flex', gap: '8px', marginTop: '6px', paddingLeft: '4px' }}>
+                                                    <button
+                                                        onClick={() => handleCopy(msg.id, msg.content)}
+                                                        style={{
+                                                            display: 'flex', alignItems: 'center', gap: '4px',
+                                                            background: 'none', border: '1px solid #e2e8f0',
+                                                            borderRadius: '4px', padding: '4px 8px',
+                                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
+                                                            transition: 'all 0.2s', backgroundColor: copiedId === msg.id ? '#f0fdf4' : 'transparent',
+                                                            borderColor: copiedId === msg.id ? '#bbf7d0' : '#e2e8f0'
+                                                        }}
+                                                        title="Copy to clipboard"
+                                                    >
+                                                        {copiedId === msg.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
+                                                        {copiedId === msg.id ? 'Copied' : 'Copy'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleApplyToEditor(msg.id, msg.content)}
+                                                        style={{
+                                                            display: 'flex', alignItems: 'center', gap: '4px',
+                                                            background: 'none', border: '1px solid #e2e8f0',
+                                                            borderRadius: '4px', padding: '4px 8px',
+                                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
+                                                            transition: 'all 0.2s', backgroundColor: appliedId === msg.id ? '#f0fdf4' : 'transparent',
+                                                            borderColor: appliedId === msg.id ? '#bbf7d0' : '#e2e8f0'
+                                                        }}
+                                                        title="Append to editor"
+                                                    >
+                                                        {appliedId === msg.id ? <Check size={12} color="#16a34a" /> : <ArrowLeftToLine size={12} />}
+                                                        {appliedId === msg.id ? 'Applied' : 'Apply to Editor'}
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))
+                                )}
+
+                                {/* Bug 2: Inter-block waiting indicator */}
+                                {isBackendWaiting && (
+                                    <div className="chat-message-row assistant" style={{ marginBottom: 0 }}>
+                                        <div className="chat-bubble assistant typing-indicator">
+                                            <div className="typing-dot" />
+                                            <div className="typing-dot" />
+                                            <div className="typing-dot" />
+                                        </div>
+                                    </div>
+                                )}
+                                <div ref={chatEndRef} />
+                            </div>
+
+                            <div style={{ padding: '16px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', flexShrink: 0 }}>
+                                <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', position: 'relative' }}>
+                                    <textarea
+                                        ref={textareaRef}
+                                        value={chatInput}
+                                        onChange={handleTextareaChange}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && !e.shiftKey) {
+                                                e.preventDefault();
+                                                sendChatMessage();
+                                            }
+                                        }}
+                                        placeholder="Type a message..."
+                                        style={{
+                                            flex: 1,
+                                            border: '1px solid #cbd5e1',
+                                            borderRadius: '8px',
+                                            padding: '12px',
+                                            fontSize: '14px',
+                                            resize: 'none',
+                                            fontFamily: 'inherit',
+                                            minHeight: '44px',
+                                            height: '44px',
+                                            maxHeight: '150px',
+                                            boxSizing: 'border-box',
+                                            overflowY: 'auto'
+                                        }}
+                                        disabled={isLoading}
+                                    />
+                                    <button
+                                        onClick={sendChatMessage}
+                                        disabled={!chatInput.trim() || isLoading}
+                                        style={{
+                                            background: '#3b82f6',
+                                            color: 'white',
+                                            border: 'none',
+                                            borderRadius: '8px',
+                                            padding: '0 16px',
+                                            cursor: (!chatInput.trim() || isLoading) ? 'not-allowed' : 'pointer',
+                                            opacity: (!chatInput.trim() || isLoading) ? 0.6 : 1,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            height: '44px',
+                                            minHeight: '44px',
+                                            boxSizing: 'border-box',
+                                            flexShrink: 0
+                                        }}
+                                    >
+                                        <Send size={18} />
+                                    </button>
+                                </div>
+                            </div>
+                        </>
+                    ) : (
+                        <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                            <IdeaTrajectory isBaseline={true} />
+                        </div>
+                    )}
                 </div>
-            </div>
+            )}
         </div>
     );
 }
