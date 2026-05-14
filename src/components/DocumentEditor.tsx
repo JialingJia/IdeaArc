@@ -14,8 +14,9 @@ import {
     Wand2, ArrowUpCircle, Edit3,
     GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb,
     Bold, Italic, Heading1, Heading2, Heading3, Sigma,
-    X as XIcon, FileText, Undo, Redo, Download
+    X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, Download
 } from 'lucide-react';
+import { TutorialView } from './TutorialView';
 
 import { apiFetch } from '../services/api';
 import { AuthButton } from './AuthGate';
@@ -35,6 +36,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const addTrajectoryEvent = useEditorStore(state => state.addTrajectoryEvent);
 
     const openModal = useUiStore(state => state.openModal);
+    const openTutorialTab = useEditorStore(state => state.openTutorialTab);
 
     const [localSelectedText, setLocalSelectedText] = useState('');
     const [showExportMenu, setShowExportMenu] = useState(false);
@@ -108,6 +110,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         content: activeTab?.content || '',
         onUpdate: ({ editor }) => {
             if (!activeTabId) return;
+            if (activeTab?.isTutorial) return;
             const html = editor.getHTML();
 
             // Extract title from first h1
@@ -126,6 +129,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         },
         onBlur: ({ editor }) => {
             if (!activeTabId) return;
+            if (activeTab?.isTutorial) return;
             const finalContent = editor.getHTML();
 
             // Extract title again to be sure
@@ -172,7 +176,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     // Sync editor content when active tab changes — always force-set to avoid stale content.
     // Strip any legacy references block from stored HTML before rendering.
     useEffect(() => {
-        if (editor && activeTab) {
+        if (editor && activeTab && !activeTab.isTutorial) {
             editor.commands.setContent(stripLegacyRefsBlocks(activeTab.content || ''));
         }
     }, [activeTabId, editor]);
@@ -403,7 +407,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                         className={`editor-tab-item ${tab.id === activeTabId ? 'active' : ''}`}
                         onClick={() => setActiveTab(tab.id)}
                     >
-                        <FileText size={14} className="tab-icon" />
+                        {tab.isTutorial ? <BookOpen size={14} className="tab-icon" /> : <FileText size={14} className="tab-icon" />}
                         <span className="tab-title">{tab.title || 'Untitled'}</span>
                         {tabs.length > 1 && (
                             <button
@@ -430,10 +434,15 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 }}>
                     <PlusCircle size={16} />
                 </button>
+                <button className="add-tab-btn" onClick={openTutorialTab} title="Open Tutorial">
+                    <HelpCircle size={16} />
+                </button>
                 {/* Spacer to push auth button to the right */}
                 <div style={{ flex: 1 }} />
                 <AuthButton />
             </div>
+
+            {activeTab.isTutorial ? <TutorialView /> : <>
 
             {/* Toolbar */}
             <div className="editor-toolbar">
@@ -519,6 +528,8 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             <div className="editor-canvas">
                 <EditorContent editor={editor} className="tiptap-document" />
             </div>
+
+            </>}
         </div>
     );
 }

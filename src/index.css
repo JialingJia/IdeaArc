@@ -1508,6 +1508,7 @@ body {
 }
 
 .tab-title {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -1522,7 +1523,8 @@ body {
     background: transparent;
     color: #94a3b8;
     cursor: pointer;
-    margin-left: 4px;
+    margin-left: auto;
+    flex-shrink: 0;
 }
 
 .tab-close-btn:hover {
@@ -2510,6 +2512,73 @@ cite.inline-citation:focus {
 .baseline-view-tab.active {
     background: #eff6ff;
     color: #3b82f6;
+}
+
+/* Tutorial View */
+.tutorial-view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 32px 40px;
+    background: var(--bg-color, #f8fafc);
+}
+
+.tutorial-inner {
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+.tutorial-section-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-color, #1e293b);
+    margin: 0 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.tutorial-section-title + .tutorial-section-title {
+    margin-top: 32px;
+}
+
+.tutorial-view .tutorial-section-title:not(:first-child) {
+    margin-top: 32px;
+}
+
+.tutorial-video {
+    width: 100%;
+    border-radius: 8px;
+    margin-bottom: 32px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    display: block;
+}
+
+.tutorial-function-list {
+    margin: 0 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.tutorial-function {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    gap: 12px;
+    align-items: baseline;
+}
+
+.tutorial-function dt {
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--primary-color, #3b82f6);
+    white-space: nowrap;
+}
+
+.tutorial-function dd {
+    margin: 0;
+    font-size: 13px;
+    color: #475569;
+    line-height: 1.55;
 }
 
 /* IdeaTrajectory embedded inside BaselineChat */

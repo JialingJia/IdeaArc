@@ -184,6 +184,21 @@ export const useEditorStore = create<EditorState>()(
                 };
             }),
             setShowOnlyCurrentTrajectory: (show) => set({ showOnlyCurrentTrajectory: show }),
+            openTutorialTab: () => {
+                const existing = get().tabs.find(t => t.isTutorial);
+                if (existing) { get().setActiveTab(existing.id); return; }
+                set(state => ({
+                    tabs: [...state.tabs, {
+                        id: 'tutorial',
+                        title: 'Guide',
+                        content: '',
+                        historyCursor: null,
+                        colorIndex: 0,
+                        isTutorial: true,
+                    }],
+                    activeTabId: 'tutorial',
+                }));
+            },
             resetSession: () => set({
                 activeTabId: null,
                 tabs: [],

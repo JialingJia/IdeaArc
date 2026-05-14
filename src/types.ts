@@ -73,6 +73,7 @@ export type EditorTab = {
     historyCursor: string | null;
     colorIndex: number;
     references?: RefEntry[];
+    isTutorial?: boolean;
 }
 
 export type TrajectoryNode = {
@@ -106,4 +107,5 @@ export interface EditorState {
     updateTrajectoryEventContent: (id: string, stateAfter: string) => void;
     setShowOnlyCurrentTrajectory: (show: boolean) => void;
     resetSession: () => void;
+    openTutorialTab: () => void;
 }
