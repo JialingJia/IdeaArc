@@ -10,6 +10,28 @@ from agents.text_agent import _run_chain, clean_json_string
 from agents.dialogue_agent import react_agent
 from config.operations import get_session_history
 
+def _dedup_citations(text: str) -> str:
+    """Remove duplicate inline citations from LLM output.
+    Handles both tagged form (Author, Year)[PAPER:id] and plain (Author, Year).
+    Preserves the first occurrence of each citation; strips exact duplicates.
+    Also collapses redundant '; ' separators left behind after removal.
+    """
+    # Match tagged citations first, then plain parenthetical ones
+    pattern = re.compile(r'\([^)]+,\s*\d{4}\)(?:\[PAPER:[^\]]+\])?')
+    seen = set()
+    def _replace(m):
+        token = m.group(0)
+        if token in seen:
+            return ''
+        seen.add(token)
+        return token
+    result = pattern.sub(_replace, text)
+    # Clean up orphaned separators like "; ; " or leading/trailing "; "
+    result = re.sub(r'(;\s*)+', '; ', result)
+    result = re.sub(r';\s*$', '', result.strip())
+    return result
+
+
 def _apa_author_string(authors: list) -> str:
     """Return APA-style author token for inline citations.
     1 author  → "Smith"
@@ -447,7 +469,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 idea_description=node_content.get('description', ''),
                 task_context=task_ctx,
                 start_index=len(existing) + 1 if sub_op == "more" else 1,
-                recursion_limit=10
+                recursion_limit=7
             )
 
             paper_section = _build_paper_section(abstracts_ctx)
@@ -455,7 +477,16 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             prompt_content = f"User reflections/goals: {json.dumps(user_reflections)}\n"
             if custom_direction:
                 prompt_content += f"User's specific direction: {custom_direction}\n"
-            prompt_content += f"Text to strictly modify: {selected_text}{paper_section}"
+            lines = [l.strip() for l in selected_text.split('\n') if l.strip()]
+            if len(lines) > 1:
+                numbered = '\n'.join(f"{i+1}. {l}" for i, l in enumerate(lines))
+                prompt_content += (
+                    f"Source concepts (find the unifying thread across ALL of these — "
+                    f"do not list or concatenate them, write as cohesive academic prose):\n"
+                    f"{numbered}{paper_section}"
+                )
+            else:
+                prompt_content += f"Text to elevate: {selected_text}{paper_section}"
             
             if sub_op == "more" and existing:
                 prompt_content += f"\n\nCRITICAL: Provide {count} NEW suggestions that are DIFFERENT from these: {json.dumps(existing)}."
@@ -466,6 +497,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 parsed = json.loads(result)
             except json.JSONDecodeError:
                 parsed = [result]
+            parsed = [_dedup_citations(s) if isinstance(s, str) else s for s in parsed]
             return {"output": parsed, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
         else:
             # REVISE: No literature enrichment, faster response

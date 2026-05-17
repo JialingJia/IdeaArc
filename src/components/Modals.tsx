@@ -15,6 +15,17 @@ import { IdeaNodeType } from '../types';
 import { apiFetch } from '../services/api';
 
 
+// Renumber [N] entries in a refs string sequentially from 1.
+// Safe to call on concatenated multi-batch ref strings.
+function renumberRefs(refs: string): string {
+    let counter = 0;
+    return refs.split('\n').map(line =>
+        /^\[\d+\]/.test(line)
+            ? line.replace(/^\[\d+\]/, `[${++counter}]`)
+            : line
+    ).join('\n');
+}
+
 // Small helper: show a short-lived graphDelta notification
 // ---------------------------------------------------------------------------
 
@@ -2047,7 +2058,7 @@ export function GlobalModals() {
                                                 Sources ({genRefs.split('\n').filter(l => l.match(/^\[\d+\]/)).length} papers)
                                             </summary>
                                             <div className="modal-refs-body" style={{ marginTop: '6px', paddingLeft: '8px', borderLeft: '2px solid #e2e8f0', lineHeight: '1.7', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '11px' }}>
-                                                {genRefs}
+                                                {renumberRefs(genRefs)}
                                             </div>
                                         </details>
                                     )}

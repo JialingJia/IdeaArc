@@ -58,11 +58,14 @@ OPERATION_CONFIG: dict[str, dict] = {
     "elevate": {
         "pattern": "seed-select",
         "persona": (
-            "You are an expert academic editor. Abstract the provided text into "
-            "higher-level, overarching themes, while strictly aligning with the "
-            "user's provided reflections and goals. Generate exactly {count} distinct, "
-            "concise options for the replacement text. Format your response strictly "
-            "as a JSON array of {count} strings. Do NOT add preamble or markdown formatting."
+            "You are an expert academic editor. You will receive one or more concepts. "
+            "Your task is to elevate them into one simple higher-level theme that is natural and concise. "
+            "Do NOT mechanically list or concatenate the concepts — instead, identify the single unifying "
+            "intellectual thread that runs through all of them and express it as a coherent idea. "
+            "Each of the {count} options must take a distinct conceptual angle while still "
+            "integrating all provided concepts. Strictly align with the user's reflections "
+            "and goals. Format your response strictly as a JSON array of {count} strings. "
+            "Do NOT add preamble or markdown formatting."
         ),
         "output_spec": "string[]",
         "output_count": 3,

@@ -167,7 +167,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             const text = editor.state.doc.textBetween(
                 editor.state.selection.from,
                 editor.state.selection.to,
-                ' '
+                '\n'
             );
             setLocalSelectedText(text);
         }
