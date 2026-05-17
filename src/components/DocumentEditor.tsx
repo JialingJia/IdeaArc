@@ -444,90 +444,90 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
 
             {activeTab.isTutorial ? <TutorialView /> : <>
 
-            {/* Toolbar */}
-            <div className="editor-toolbar">
-                {/* Basic Styling */}
-                <div className="toolbar-group styling-group">
-                    <button onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive('bold') ? 'is-active' : ''} title="Bold">
-                        <Bold size={16} />
-                    </button>
-                    <button onClick={() => editor.chain().focus().toggleItalic().run()} className={editor.isActive('italic') ? 'is-active' : ''} title="Italic">
-                        <Italic size={16} />
-                    </button>
-                    <div className="toolbar-divider" />
-                    <button onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={editor.isActive('heading', { level: 1 }) ? 'is-active' : ''} title="Heading 1">
-                        <Heading1 size={16} />
-                    </button>
-                    <button onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={editor.isActive('heading', { level: 2 }) ? 'is-active' : ''} title="Heading 2">
-                        <Heading2 size={16} />
-                    </button>
-                    <button onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} className={editor.isActive('heading', { level: 3 }) ? 'is-active' : ''} title="Heading 3">
-                        <Heading3 size={16} />
-                    </button>
-                    <div className="toolbar-divider" />
-                    <button onClick={() => editor.chain().focus().insertContent('$$E=mc^2$$').run()} title="Insert Math Block">
-                        <Sigma size={16} />
-                    </button>
-                    <div className="toolbar-divider" />
-                    <button
-                        onClick={() => editor.chain().focus().undo().run()}
-                        disabled={!editor.can().undo()}
-                        title="Undo"
-                    >
-                        <Undo size={16} />
-                    </button>
-                    <button
-                        onClick={() => editor.chain().focus().redo().run()}
-                        disabled={!editor.can().redo()}
-                        title="Redo"
-                    >
-                        <Redo size={16} />
-                    </button>
-                    <div className="toolbar-divider" />
-                    <div style={{ position: 'relative' }} ref={exportMenuRef}>
-                        <button onClick={() => setShowExportMenu(!showExportMenu)} title="Export Document" className={showExportMenu ? 'is-active' : ''}>
-                            <Download size={16} /> Export
+                {/* Toolbar */}
+                <div className="editor-toolbar">
+                    {/* Basic Styling */}
+                    <div className="toolbar-group styling-group">
+                        <button onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive('bold') ? 'is-active' : ''} title="Bold">
+                            <Bold size={16} />
                         </button>
-                        {showExportMenu && (
-                            <div className="export-menu">
-                                <button onClick={() => { downloadTxt(); setShowExportMenu(false); }}>Download as TXT</button>
-                                <button onClick={() => { downloadPdf(); setShowExportMenu(false); }}>Download as PDF</button>
-                            </div>
-                        )}
+                        <button onClick={() => editor.chain().focus().toggleItalic().run()} className={editor.isActive('italic') ? 'is-active' : ''} title="Italic">
+                            <Italic size={16} />
+                        </button>
+                        <div className="toolbar-divider" />
+                        <button onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={editor.isActive('heading', { level: 1 }) ? 'is-active' : ''} title="Heading 1">
+                            <Heading1 size={16} />
+                        </button>
+                        <button onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={editor.isActive('heading', { level: 2 }) ? 'is-active' : ''} title="Heading 2">
+                            <Heading2 size={16} />
+                        </button>
+                        <button onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} className={editor.isActive('heading', { level: 3 }) ? 'is-active' : ''} title="Heading 3">
+                            <Heading3 size={16} />
+                        </button>
+                        <div className="toolbar-divider" />
+                        <button onClick={() => editor.chain().focus().insertContent('$$E=mc^2$$').run()} title="Insert Math Block">
+                            <Sigma size={16} />
+                        </button>
+                        <div className="toolbar-divider" />
+                        <button
+                            onClick={() => editor.chain().focus().undo().run()}
+                            disabled={!editor.can().undo()}
+                            title="Undo"
+                        >
+                            <Undo size={16} />
+                        </button>
+                        <button
+                            onClick={() => editor.chain().focus().redo().run()}
+                            disabled={!editor.can().redo()}
+                            title="Redo"
+                        >
+                            <Redo size={16} />
+                        </button>
+                        <div className="toolbar-divider" />
+                        <div style={{ position: 'relative' }} ref={exportMenuRef}>
+                            <button onClick={() => setShowExportMenu(!showExportMenu)} title="Export Document" className={showExportMenu ? 'is-active' : ''}>
+                                <Download size={16} /> Export
+                            </button>
+                            {showExportMenu && (
+                                <div className="export-menu">
+                                    <button onClick={() => { downloadTxt(); setShowExportMenu(false); }}>Download as TXT</button>
+                                    <button onClick={() => { downloadPdf(); setShowExportMenu(false); }}>Download as PDF</button>
+                                </div>
+                            )}
+                        </div>
                     </div>
+
+                    {!isBaseline && (
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <div className="toolbar-divider ai-divider-main" />
+
+                            {/* AI Text Formatting */}
+                            <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
+                                <span className="toolbar-label">Concept</span>
+                                <button disabled={!hasTextSelected} onClick={() => openModal('distill', activeTabId, localSelectedText)} title="Distill selected text"><Wand2 size={16} /> Distill</button>
+                                <button disabled={!hasTextSelected} onClick={() => openModal('elevate', activeTabId, localSelectedText)} title="Elevate selected text"><ArrowUpCircle size={16} /> Elevate</button>
+                                <button disabled={!hasTextSelected} onClick={() => openModal('revise', activeTabId, localSelectedText)} title="Revise selected text"><Edit3 size={16} /> Revise</button>
+                            </div>
+
+                            <div className="toolbar-divider" />
+
+                            {/* AI Document Operations */}
+                            <div className={`toolbar-group ai-group ${!hasDescription ? 'disabled' : ''}`}>
+                                <span className="toolbar-label">Idea</span>
+                                <button disabled={!hasDescription} onClick={() => openModal('elaborate', activeTabId)} title="Elaborate Document"><PlusCircle size={16} /> Elaborate</button>
+                                <button disabled={!hasDescription} onClick={() => openModal('reframe', activeTabId)} title="Reframe Document"><GitMerge size={16} /> Reframe</button>
+                                <button disabled={!hasDescription} onClick={() => openModal('critique', activeTabId)} title="Critique Document"><CheckSquare size={16} /> Critique</button>
+                                <button disabled={!hasDescription} onClick={() => openModal('associate', activeTabId)} title="Associate/Dialogue"><LinkIcon size={16} /> Associate</button>
+                                <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', activeTabId)} title="Think Outside the Box"><Lightbulb size={16} /> Outside Box</button>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
-                {!isBaseline && (
-                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <div className="toolbar-divider ai-divider-main" />
-
-                        {/* AI Text Formatting */}
-                        <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
-                            <span className="toolbar-label">Text</span>
-                            <button disabled={!hasTextSelected} onClick={() => openModal('distill', activeTabId, localSelectedText)} title="Distill selected text"><Wand2 size={16} /> Distill</button>
-                            <button disabled={!hasTextSelected} onClick={() => openModal('elevate', activeTabId, localSelectedText)} title="Elevate selected text"><ArrowUpCircle size={16} /> Elevate</button>
-                            <button disabled={!hasTextSelected} onClick={() => openModal('revise', activeTabId, localSelectedText)} title="Revise selected text"><Edit3 size={16} /> Revise</button>
-                        </div>
-
-                        <div className="toolbar-divider" />
-
-                        {/* AI Document Operations */}
-                        <div className={`toolbar-group ai-group ${!hasDescription ? 'disabled' : ''}`}>
-                            <span className="toolbar-label">Idea</span>
-                            <button disabled={!hasDescription} onClick={() => openModal('elaborate', activeTabId)} title="Elaborate Document"><PlusCircle size={16} /> Elaborate</button>
-                            <button disabled={!hasDescription} onClick={() => openModal('reframe', activeTabId)} title="Reframe Document"><GitMerge size={16} /> Reframe</button>
-                            <button disabled={!hasDescription} onClick={() => openModal('critique', activeTabId)} title="Critique Document"><CheckSquare size={16} /> Critique</button>
-                            <button disabled={!hasDescription} onClick={() => openModal('associate', activeTabId)} title="Associate/Dialogue"><LinkIcon size={16} /> Associate</button>
-                            <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', activeTabId)} title="Think Outside the Box"><Lightbulb size={16} /> Outside Box</button>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* Editor Canvas */}
-            <div className="editor-canvas">
-                <EditorContent editor={editor} className="tiptap-document" />
-            </div>
+                {/* Editor Canvas */}
+                <div className="editor-canvas">
+                    <EditorContent editor={editor} className="tiptap-document" />
+                </div>
 
             </>}
         </div>
