@@ -158,11 +158,15 @@ def agent_stream():
 
     citation_rules = (
         "CITATION RULES (strictly enforced):\n"
-        "- NEVER write text in the format '(Author, Year)' or '(Author et al., Year)' unless it is IMMEDIATELY followed by [PAPER:<ID>] using an ID from this session's tool results.\n"
-        "- ONLY cite papers returned by search_papers or query_graph in this conversation. Never cite from memory or training knowledge.\n"
-        "- If you want to reference a concept, call search_papers first, then cite only the paper the tool returned using its exact ID.\n"
-        "- A parenthetical like '(Hutchins, 1995)' without a [PAPER:<ID>] tag is a hallucination — do not produce one.\n"
-        "- Use the 'Cite as:' hint in each search result to get the exact citation format and ID."
+        "- When you cite a paper, use EXACTLY the 'Cite as:' format from the search_papers result: (Author, Year)[PAPER:<ID>]\n"
+        "- The [PAPER:<ID>] tag MUST appear IMMEDIATELY after the author-year parenthetical — inline in the sentence, not at the end.\n"
+        "  CORRECT:   '...as shown by (Smith et al., 2024)[PAPER:openalex:W123] in a recent study...'\n"
+        "  WRONG:     '...as shown by (Smith et al., 2024) in a recent study [PAPER:openalex:W123].'\n"
+        "  WRONG:     '...as shown by Smith et al. (2024) in a recent study [PAPER:openalex:W123].'\n"
+        "- NEVER write '(Author, Year)' or 'Author (Year)' style references without an immediately-following [PAPER:<ID>] tag.\n"
+        "- ONLY cite papers returned by search_papers or query_graph in this conversation. Never cite from memory.\n"
+        "- A citation without a [PAPER:<ID>] tag directly after it is a hallucination — do not produce one.\n"
+        "- Use the exact paperId from the 'Cite as:' hint in each search result."
     )
     if operation == "baseline_chat":
         context_text = (

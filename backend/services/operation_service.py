@@ -53,17 +53,32 @@ def _apa_author_string(authors: list) -> str:
 
 
 def _parse_paper_block(block: str) -> dict:
-    """Parse a search_papers tool output block into a dict with id/title/url/abstract keys."""
-    result = {"id": "", "title": "", "url": "", "abstract": ""}
+    """Parse a search_papers tool output block into a dict.
+
+    Extracts all fields emitted by the search_papers tool:
+        ID, Title, Authors, Year, Venue, URL, Cite as, Abstract
+    """
+    result = {"id": "", "title": "", "url": "", "abstract": "",
+              "authors": [], "year": None, "venue": "", "cite_as": ""}
     for line in block.strip().split("\n"):
         if line.startswith("ID: "):
-            result["id"] = line[4:]
+            result["id"] = line[4:].strip()
         elif line.startswith("Title: "):
-            result["title"] = line[7:]
+            result["title"] = line[7:].strip()
+        elif line.startswith("Authors: "):
+            raw = line[9:].strip()
+            result["authors"] = [a.strip() for a in raw.split(",")] if raw else []
+        elif line.startswith("Year: "):
+            raw = line[6:].strip()
+            result["year"] = int(raw) if raw.isdigit() else None
+        elif line.startswith("Venue: "):
+            result["venue"] = line[7:].strip()
         elif line.startswith("URL: "):
-            result["url"] = line[5:]
+            result["url"] = line[5:].strip()
+        elif line.startswith("Cite as: "):
+            result["cite_as"] = line[9:].strip()
         elif line.startswith("Abstract: "):
-            result["abstract"] = line[10:]
+            result["abstract"] = line[10:].strip()
     return result
 
 
@@ -839,16 +854,30 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                             "authors": [],
                             "venue": "Academic Search"
                         })
+                        # Prefer the pre-built Cite as hint; fall back to
+                        # reconstructing from authors/year; final fallback is (Unknown).
+                        p_cite_as = p.get("cite_as", "")
+                        if not p_cite_as:
+                            p_authors = p.get("authors") or []
+                            p_year = p.get("year")
+                            author_token = _apa_author_string(p_authors) if p_authors else "Unknown"
+                            p_cite_as = (
+                                f"({author_token}, {p_year})[PAPER:{norm_id}]"
+                                if p_year else f"({author_token})[PAPER:{norm_id}]"
+                            )
+                        elif f"[PAPER:{norm_id}]" not in p_cite_as:
+                            # Cite as line uses the original ID; patch to norm_id
+                            p_cite_as = re.sub(r'\[PAPER:[^\]]+\]', f'[PAPER:{norm_id}]', p_cite_as)
                         chat_abstracts_parts.append(
-                            f"[{paper_idx}] PaperId: {norm_id} | Cite as: (Unknown)[PAPER:{norm_id}]\nTitle: {p_title}\nAbstract: {p_abstract[:600]}"
+                            f"[{paper_idx}] PaperId: {norm_id} | Cite as: {p_cite_as}\nTitle: {p_title}\nAbstract: {p_abstract[:600]}"
                         )
                         chat_refs_parts.append(f"[{paper_idx}] {p_title}. Academic Search. {p_url}" if p_url else f"[{paper_idx}] {p_title}. Academic Search.")
                         chat_refs_structured.append({
                             "paperId": norm_id,
-                            "authors": [],
-                            "year": None,
+                            "authors": p.get("authors") or [],
+                            "year": p.get("year"),
                             "title": p_title,
-                            "venue": "Academic Search",
+                            "venue": p.get("venue") or "Academic Search",
                             "url": p_url or "",
                         })
                         if norm_id not in chat_paper_ids:

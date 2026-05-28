@@ -160,6 +160,60 @@ export function transformCitations(rawHtml: string, refs: RefEntry[]): string {
 }
 
 /**
+ * Transforms [PAPER:<id>] citation markers in *plain markdown* text into
+ * clickable markdown links for use with ReactMarkdown in chat bubbles.
+ *
+ * Unlike transformCitations (which produces HTML <cite> elements for Tiptap),
+ * this function outputs plain markdown so ReactMarkdown can render it natively.
+ *
+ * Handles three LLM output styles:
+ *   (a) "(Smith et al., 2024)[PAPER:id]"  → paren-wrapped visible text
+ *   (b) "Smith et al., 2024[PAPER:id]"    → bare author-year (no parens)
+ *   (c) "[PAPER:id]"                      → orphan tag, ID used as fallback label
+ *
+ * If the ref has no URL, the visible text is kept but the [PAPER:…] tag is
+ * stripped. If the paperId is unknown, the tag is stripped silently.
+ */
+export function transformCitationsToMarkdownLinks(text: string, refs: RefEntry[]): string {
+    if (!text) return text;
+    const refMap = new Map<string, RefEntry>();
+    for (const r of refs || []) {
+        if (r && r.paperId) refMap.set(r.paperId, r);
+    }
+
+    const resolve = (visible: string | undefined, rawPid: string): string => {
+        const pid = (rawPid || '').trim();
+        if (!pid) return visible || '';
+        const ref = refMap.get(pid);
+        if (!ref) return visible || '';
+        const label = visible ? visible.trim() : `(${pid})`;
+        return ref.url ? `[${label}](${ref.url})` : label;
+    };
+
+    // Pass 1: "(Author, Year)[PAPER:id]" — parens-wrapped visible text
+    let result = text.replace(
+        /(\([^()\n]{1,200}?\))\s*\[PAPER:([^\]\s]+)\]/g,
+        (_m, visible, pid) => resolve(visible, pid)
+    );
+
+    // Pass 2: "Author et al., YEAR[PAPER:id]" — bare author-year (no parens).
+    // Anchored at a capital letter, non-greedy name chars, optional "et al.",
+    // then ", YYYY" immediately before [PAPER:…].
+    result = result.replace(
+        /([A-Z][A-Za-z\s,&.]+?(?:\s+et\s+al\.?)?,\s*\d{4})\s*\[PAPER:([^\]\s]+)\]/g,
+        (_m, visible, pid) => resolve(visible, pid)
+    );
+
+    // Pass 3: Orphan "[PAPER:id]" tokens with no preceding visible text.
+    result = result.replace(
+        /\[PAPER:([^\]\s]+)\]/g,
+        (_m, pid) => resolve(undefined, pid)
+    );
+
+    return result;
+}
+
+/**
  * Filters a list of references to only include those whose paperId
  * appears in a data-paper-id attribute within the provided HTML content.
  */

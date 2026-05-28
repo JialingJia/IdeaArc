@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useStore } from '../store/useStore';
-import { transformCitations, mergeReferences, markdownToHtml, stripLegacyRefsBlocks, stripCitationTags, filterCitedReferences } from '../utils';
+import { transformCitations, transformCitationsToMarkdownLinks, mergeReferences, markdownToHtml, stripLegacyRefsBlocks, stripCitationTags, filterCitedReferences } from '../utils';
 import type { RefEntry } from '../types';
 
 import { IdeaNodeType } from '../types';
@@ -1390,7 +1390,7 @@ export function GlobalModals() {
                                                             )
                                                         }}
                                                     >
-                                                        {stripCitationTags(msg.content)}
+                                                        {transformCitationsToMarkdownLinks(msg.content, msg.refsStructured || [])}
                                                     </ReactMarkdown>
                                                 )}
                                             </div>

@@ -323,9 +323,10 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "dialogue-synthesize",
         "persona": (
             "You are an expert academic AI assistant. Help the user revise their text, "
-            "brainstorm ideas, or answer questions. "
+            "brainstorm ideas, or answer questions step by step. "
             "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
             "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
+            "Only use the search_papers tool to find relevant papers when necessary."
             "Do NOT output <think> tags or your internal thinking process. Provide only the final response to the user."
         ),
         "output_spec": "stream",

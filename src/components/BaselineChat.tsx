@@ -3,7 +3,7 @@ import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2, MessageSquare
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useEditorStore } from '../store/useEditorStore';
-import { markdownToHtml, transformCitations, stripLegacyRefsBlocks, stripCitationTags, filterCitedReferences } from '../utils';
+import { markdownToHtml, transformCitations, transformCitationsToMarkdownLinks, stripLegacyRefsBlocks, filterCitedReferences } from '../utils';
 import type { RefEntry } from '../types';
 import { IdeaTrajectory } from './IdeaTrajectory';
 import { useUiStore } from '../store/useUiStore';
@@ -337,7 +337,7 @@ export function BaselineChat() {
                                                             )
                                                         }}
                                                     >
-                                                        {stripCitationTags(msg.content)}
+                                                        {transformCitationsToMarkdownLinks(msg.content, msg.refsStructured || [])}
                                                     </ReactMarkdown>
                                                 ) : (
                                                     msg.content
