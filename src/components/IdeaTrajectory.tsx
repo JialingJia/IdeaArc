@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
-import { History, RotateCcw, Trash2, Filter, X, Edit2, Check, ChevronRight, ChevronLeft } from 'lucide-react';
+import { History, RotateCcw, Trash2, Filter, X, Edit2, Check, ChevronRight, ChevronLeft, Download } from 'lucide-react';
 import { useUiStore } from '../store/useUiStore';
 import HtmlDiff from 'htmldiff-js';
 import { apiFetch } from '../services/api';
@@ -20,6 +20,26 @@ export function IdeaTrajectory({ isBaseline = false }: { isBaseline?: boolean })
     const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
     const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
     const [newLabel, setNewLabel] = useState("");
+
+    const handleExport = () => {
+        const exportData = {
+            exportedAt: new Date().toISOString(),
+            tabs: tabs.map(tab => ({
+                id: tab.id,
+                title: tab.title,
+                colorIndex: tab.colorIndex,
+                historyCursor: tab.historyCursor,
+            })),
+            trajectoryNodes: Object.values(trajectoryNodes).sort((a, b) => a.timestamp - b.timestamp),
+        };
+        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `idea-trajectory-${new Date().toISOString().slice(0, 19).replace(/[:.]/g, '-')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     const activeTab = tabs.find(t => t.id === activeTabId);
 
@@ -110,6 +130,14 @@ export function IdeaTrajectory({ isBaseline = false }: { isBaseline?: boolean })
                                     onClick={() => setShowOnlyCurrentTrajectory(!showOnlyCurrentTrajectory)}
                                 >
                                     <Filter size={14} />
+                                </button>
+                                <button
+                                    className="btn-icon-small"
+                                    title="Export Trajectory as JSON"
+                                    onClick={handleExport}
+                                    disabled={Object.keys(trajectoryNodes).length === 0}
+                                >
+                                    <Download size={14} />
                                 </button>
                                 <button 
                                     className="btn-icon-small" 
