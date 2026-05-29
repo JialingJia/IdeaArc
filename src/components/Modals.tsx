@@ -39,6 +39,7 @@ export function GlobalModals() {
     const [isLoading, setIsLoading] = useState(false);
     const [genResponse, setGenResponse] = useState<any>(null);
     const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
+    const [expandedElevations, setExpandedElevations] = useState<Set<number>>(new Set([0]));
     const [finalPayload, setFinalPayload] = useState<{ html: string, extraData?: any, paperIds?: string[], refsStructured?: RefEntry[] } | null>(null);
 
     const [userInput, setUserInput] = useState('');
@@ -541,6 +542,8 @@ export function GlobalModals() {
                     setGenRefs(data.payload?.refs || '');
                     setGenRefsStructured(incomingRefsStructured);
                     setSelectedOptionIndex(0);
+                    // Auto-expand the first elevate result
+                    if (modalType === 'elevate') setExpandedElevations(new Set([0]));
                 }
 
                 // --- REFRAME (stage 1) ---
@@ -740,7 +743,15 @@ export function GlobalModals() {
             const data = await res.json();
             const output = data.payload?.output;
             if (Array.isArray(output)) {
-                setGenResponse((prev: any) => [...(Array.isArray(prev) ? prev : []), ...output]);
+                setGenResponse((prev: any) => {
+                    const prevArr = Array.isArray(prev) ? prev : [];
+                    const newItems = [...prevArr, ...output];
+                    // Auto-expand the first new item
+                    if (modalType === 'elevate') {
+                        setExpandedElevations(prev2 => new Set([...prev2, prevArr.length]));
+                    }
+                    return newItems;
+                });
                 if (data.payload?.refs) {
                     setGenRefs((prev: string) => (prev + '\n' + data.payload.refs).trim());
                 }
@@ -850,9 +861,14 @@ export function GlobalModals() {
                 setIsLoading(false);
             }
         } else {
-            resultText = Array.isArray(genResponse)
-                ? genResponse[selectedOptionIndex]
-                : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
+            const selectedItem = Array.isArray(genResponse) ? genResponse[selectedOptionIndex] : genResponse;
+            // elevate returns {label, theme} objects — insert label as bold heading + theme body
+            if (typeof selectedItem === 'object' && selectedItem?.theme) {
+                const heading = selectedItem.label ? `**${selectedItem.label}**\n\n` : '';
+                resultText = heading + selectedItem.theme;
+            } else {
+                resultText = typeof selectedItem === 'string' ? selectedItem : JSON.stringify(selectedItem);
+            }
             // For elevate/revise, the refs returned with the suggestion list are
             // the same ones the LLM may have cited inline in the chosen string.
             finalizeRefsStructured = genRefsStructured;
@@ -1855,7 +1871,9 @@ export function GlobalModals() {
                         if (modalType === 'distill' && genResponse && typeof genResponse === 'object' && !Array.isArray(genResponse)) {
                             // distill show multi-select list
                         } else if (isArrayResponse && genResponse.length > 0) {
-                            aiSuggestionText = genResponse[selectedOptionIndex] || '';
+                            const sel = genResponse[selectedOptionIndex];
+                            // elevate items may be {label, theme} objects
+                            aiSuggestionText = typeof sel === 'object' && sel?.theme ? sel.theme : (sel || '');
                         }
                         else if (typeof genResponse === 'string') aiSuggestionText = genResponse;
                         else if (genResponse) aiSuggestionText = `Title: ${genResponse.title || ''}\n\n${genResponse.description || ''}`;
@@ -1981,36 +1999,101 @@ export function GlobalModals() {
                                                     </button>
                                                 </div>
                                             )}
-                                            {genResponse.map((opt: string, idx: number) => {
+                                            {genResponse.map((opt: any, idx: number) => {
                                                 const isActive = selectedOptionIndex === idx;
 
                                                 if (modalType === 'elevate' || modalType === 'reframe') {
+                                                    // elevate items are {label, theme} objects; reframe are plain strings
+                                                    const themeText: string = typeof opt === 'object' && opt?.theme ? opt.theme : (opt ?? '');
+                                                    const labelText: string | null = typeof opt === 'object' && opt?.label ? opt.label : null;
                                                     // Strip [PAPER:id] markers from display only; genResponse keeps
                                                     // the full text so transformCitations can resolve them on apply.
-                                                    const displayOpt = stripCitationTags(opt);
-                                                    return (
-                                                        <div
-                                                            key={idx}
-                                                            className={`selection-item ${isActive ? 'active' : ''}`}
-                                                            onClick={() => {
-                                                                if (!isActive) setSelectedOptionIndex(idx);
-                                                            }}
-                                                        >
-                                                            {isActive ? (
-                                                                <textarea
-                                                                    className="selection-edit-area"
-                                                                    value={displayOpt}
-                                                                    onChange={(e) => {
-                                                                        const newArray = [...genResponse];
-                                                                        newArray[idx] = e.target.value;
-                                                                        setGenResponse(newArray);
+                                                    const displayOpt = stripCitationTags(themeText);
+
+                                                    if (modalType === 'elevate' && labelText) {
+                                                        const isExpanded = expandedElevations.has(idx);
+                                                        const toggleExpand = () => {
+                                                            setExpandedElevations(prev => {
+                                                                const next = new Set(prev);
+                                                                if (next.has(idx)) next.delete(idx);
+                                                                else next.add(idx);
+                                                                return next;
+                                                            });
+                                                        };
+                                                        return (
+                                                            <div key={idx} className={`elevate-accordion ${isActive ? 'selected' : ''}`}>
+                                                                {/* Clickable header = label */}
+                                                                <button
+                                                                    className="elevate-accordion-header"
+                                                                    onClick={() => {
+                                                                        toggleExpand();
+                                                                        setSelectedOptionIndex(idx);
                                                                     }}
-                                                                    rows={Math.max(2, Math.ceil(displayOpt.length / 50))}
-                                                                    autoFocus
-                                                                />
-                                                            ) : (
-                                                                displayOpt
+                                                                >
+                                                                    <span className="elevate-accordion-label">{labelText}</span>
+                                                                    <span className={`elevate-accordion-chevron ${isExpanded ? 'open' : ''}`}>
+                                                                        <ChevronDown size={14} />
+                                                                    </span>
+                                                                </button>
+                                                                {/* Expandable theme body */}
+                                                                {isExpanded && (
+                                                                    <div
+                                                                        className="elevate-accordion-body"
+                                                                        onClick={() => setSelectedOptionIndex(idx)}
+                                                                    >
+                                                                        {isActive ? (
+                                                                            <textarea
+                                                                                className="elevate-accordion-textarea"
+                                                                                value={displayOpt}
+                                                                                onChange={(e) => {
+                                                                                    const newArray = [...genResponse];
+                                                                                    newArray[idx] = typeof opt === 'object'
+                                                                                        ? { ...opt, theme: e.target.value }
+                                                                                        : e.target.value;
+                                                                                    setGenResponse(newArray);
+                                                                                }}
+                                                                                rows={Math.max(2, Math.ceil(displayOpt.length / 50))}
+                                                                                autoFocus
+                                                                            />
+                                                                        ) : (
+                                                                            displayOpt
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+
+                                                    // Reframe: plain card (no accordion)
+                                                    return (
+                                                        <div key={idx}>
+                                                            {labelText && (
+                                                                <span className="elevate-label-chip">{labelText}</span>
                                                             )}
+                                                            <div
+                                                                className={`selection-item ${isActive ? 'active' : ''}`}
+                                                                onClick={() => {
+                                                                    if (!isActive) setSelectedOptionIndex(idx);
+                                                                }}
+                                                            >
+                                                                {isActive ? (
+                                                                    <textarea
+                                                                        className="selection-edit-area"
+                                                                        value={displayOpt}
+                                                                        onChange={(e) => {
+                                                                            const newArray = [...genResponse];
+                                                                            newArray[idx] = typeof opt === 'object'
+                                                                                ? { ...opt, theme: e.target.value }
+                                                                                : e.target.value;
+                                                                            setGenResponse(newArray);
+                                                                        }}
+                                                                        rows={Math.max(2, Math.ceil(displayOpt.length / 50))}
+                                                                        autoFocus
+                                                                    />
+                                                                ) : (
+                                                                    displayOpt
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     );
                                                 }

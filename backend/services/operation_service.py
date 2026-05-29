@@ -512,8 +512,17 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 parsed = json.loads(result)
             except json.JSONDecodeError:
                 parsed = [result]
-            parsed = [_dedup_citations(s) if isinstance(s, str) else s for s in parsed]
-            return {"output": parsed, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
+            # Elevate now returns [{label, theme}, ...]; dedup citations only in `theme`.
+            # Fall back gracefully if the LLM still emits plain strings.
+            deduped = []
+            for item in parsed:
+                if isinstance(item, dict) and "theme" in item:
+                    deduped.append({**item, "theme": _dedup_citations(item["theme"])})
+                elif isinstance(item, str):
+                    deduped.append(_dedup_citations(item))
+                else:
+                    deduped.append(item)
+            return {"output": deduped, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
         else:
             # REVISE: No literature enrichment, faster response
             # Include surrounding document content for cohesion-aware revision

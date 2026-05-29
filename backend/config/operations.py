@@ -64,10 +64,16 @@ OPERATION_CONFIG: dict[str, dict] = {
             "intellectual thread that runs through all of them and express it as a coherent idea. "
             "Each of the {count} options must take a distinct conceptual angle while still "
             "integrating all provided concepts. Strictly align with the user's reflections "
-            "and goals. Format your response strictly as a JSON array of {count} strings. "
+            "and goals. "
+            "For each option, also provide a short label: a concise highlighted phrase (5–10 words) "
+            "that captures the core tension or insight of that theme — not a summary, but a sharp, "
+            "memorable conceptual hook. "
+            "Format your response strictly as a JSON array of {count} objects, each with exactly two keys: "
+            "'label' (a short phrase, no citations) and 'theme' (the full elevated theme, with citations if relevant). "
+            "Example: [{{\"label\": \"Paradox of productivity vs. verification burden\", \"theme\": \"As AI assumes...\"}}]. "
             "Do NOT add preamble or markdown formatting."
         ),
-        "output_spec": "string[]",
+        "output_spec": "object[]{label, theme}",
         "output_count": 3,
         "output_target": "text-replace",
         "graph_reads": ["has_concept", "contains_concept", "cites"],
