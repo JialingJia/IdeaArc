@@ -147,9 +147,10 @@ export function GlobalModals() {
         setMotivation('');
         setSeedInput('');
         setCriteriaList([
-            { name: 'Novelty', description: 'The research idea presents a new and original contribution to the field' },
-            { name: 'Feasibility', description: 'The research can be completed with available resources and within a reasonable timeframe' },
-            { name: 'Impact', description: 'The research’s potential to make a significant contribution to its domain' }
+            { name: 'Novelty', description: 'The research idea presents a new, original contribution to the field and is likely to modify a paradigm.' },
+            { name: 'Feasibility', description: 'The research can be easily implemented and does not violate known constraints.' },
+            { name: 'Relevance', description: 'The research applies to the stated problem and will be effective at solving the problem.' },
+            { name: 'Specificity', description: 'The research is specific and well-defined' }
         ]);
         setChatInput('');
         setSearchResults([]);
@@ -570,7 +571,7 @@ export function GlobalModals() {
                     body: JSON.stringify({
                         operation: useStructuredFormat ? 'elaborate-structured' : 'elaborate',
                         nodeContent: { title: itemTitle, description: itemDesc },
-                        userInput: { articleIds: selectedArticles, motivation },
+                        userInput: { articleIds: selectedArticles, motivation, selectedText: selectedText || '' },
                         context: {
                             nodeId: activeModal.nodeId,
                             abstractsContext: itemAbstractsContext,

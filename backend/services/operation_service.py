@@ -712,12 +712,24 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         full_literature_ctx = (abstracts_context + extra_ctx).strip()
         paper_section = _build_paper_section(full_literature_ctx)
 
-        human_prompt = (
-            f"Idea Title: {node_content.get('title')}\n"
-            f"Idea Description: {node_content.get('description')}\n"
-            f"User Motivation: {motivation}"
-            f"{paper_section}"
-        )
+        selected_text = user_input.get("selectedText", "").strip()
+
+        # Build the human prompt, optionally anchoring on the highlighted excerpt
+        if selected_text:
+            human_prompt = (
+                f"Idea Title: {node_content.get('title')}\n"
+                f"Full Idea Description (for context): {node_content.get('description')}\n"
+                f"Highlighted Text to Elaborate (mirror its structure): {selected_text}\n"
+                f"User Motivation: {motivation}"
+                f"{paper_section}"
+            )
+        else:
+            human_prompt = (
+                f"Idea Title: {node_content.get('title')}\n"
+                f"Idea Description: {node_content.get('description')}\n"
+                f"User Motivation: {motivation}"
+                f"{paper_section}"
+            )
         result = _run_chain(cfg["persona"].format(count=1), human_prompt)
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = json.loads(match.group(0) if match else clean_json_string(result))
@@ -914,7 +926,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             "RULES:\n"
             "1. The dialogue is the PRIMARY source of transformation. Mine it for new angles, cross-disciplinary connections, and concrete directions.\n"
             "2. Do NOT simply paraphrase the original idea. The final description must substantively reflect what was explored in the conversation.\n"
-            "3. The description should be detailed and well-written (3-5 sentences minimum), written in the voice of a research proposal.\n"
+            "3. Write the description using simple, clear, and easy-to-understand language into paragraphs.\n"
             "4. Follow the literature/citation instructions that appear in the prompt below (they differ depending on whether any papers were retrieved).\n"
             "5. Return a strict JSON object with 'title' and 'description' keys ONLY. Do NOT include markdown fences.",
             f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"

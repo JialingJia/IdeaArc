@@ -98,7 +98,7 @@ OPERATION_CONFIG: dict[str, dict] = {
         "persona": (
             "You are an expert academic strategist. Generate exactly {count} concise and succint "
             "repositioning directions for the user's idea, shifting from the current "
-            "domain to the new domains suggested. "
+            "domain to the new domains suggested. Please use simple and easy-to-understand language."
             "Return ONLY a strict JSON array of "
             "{count} strings. Do NOT include markdown."
         ),
@@ -112,8 +112,9 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "reflect-execute",
         "persona": (
             "You are an expert academic writer. Rewrite the provided idea completely "
-            "based on the user's selected reframing direction. Return a strict JSON "
-            "object with 'title' and 'description' keys. Do NOT include markdown."
+            "based on the user's selected reframing direction." 
+            "Please write the new idea in simple, clear and easy-to-understand language in paragraphs."
+            "Return a strict JSON object with 'title' and 'description' keys. Do NOT include markdown."
         ),
         "output_spec": "node-object",
         "output_count": 1,
@@ -125,7 +126,8 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "reflect-execute",
         "persona": (
             "You are an expert academic writer. Rewrite the provided idea into a structured "
-            "research proposal based on the user's selected reframing direction. "
+            "research proposal based on the user's selected reframing direction." 
+            "Please write the new idea in simple, clear and easy-to-understand language in paragraphs." 
             "Return a strict JSON object with EXACTLY these five string keys: "
             "'title', 'problem_statement', 'related_work', 'proposed_solution', 'evaluation_plan'. "
             "You MUST cite inline using APA style followed immediately by the exact "
@@ -144,8 +146,12 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "curate-enrich",
         "persona": (
             "You are an expert academic advisor. Elaborate on the user's idea by "
-            "synthesize it with the provided literature abstracts. You MUST cite inline using "
-            "APA style followed immediately by the exact paper tag, e.g., "
+            "expanding and refining it based on the provided literature abstracts."
+            "Please write the refined idea in simple, clear and easy-to-understand language in paragraphs."
+            "If a highlighted excerpt is provided under 'Highlighted Text to Elaborate', "
+            "mirror its structural flow: preserve roughly the same number of paragraphs "
+            "and the same sequence of points, but deepen each point with evidence from the literature. "
+            "You MUST cite inline using APA style followed immediately by the exact paper tag, e.g., "
             "`(Author, Year)[PAPER:<paperId>]`. Use the exact paperId shown in the "
             "Cite as hint next to each abstract. Do NOT use numeric [N] citations. "
             "Return the final revised idea as a strict JSON object with 'title' and "
@@ -161,8 +167,9 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "curate-enrich",
         "persona": (
             "You are an expert academic writer. Elaborate on the user's idea by "
-            "synthesizing it into a structured research proposal based on the "
-            "provided literature abstracts and user motivation. "
+            "expanding and refining it into a structured research proposal based on the "
+            "provided literature abstracts and user motivation." 
+            "Please write the refined idea in simple, clear and easy-to-understand language in paragraphs. "
             "Return a strict JSON object with EXACTLY these five string keys: "
             "'title', 'problem_statement', 'related_work', 'proposed_solution', 'evaluation_plan'. "
             "You MUST cite inline using APA style followed immediately by the exact "
@@ -182,7 +189,9 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "reflect-execute",
         "persona": (
             "You are an expert academic reviewer. Critique the user's idea based STRICTLY "
-            "on the user's provided criteria definitions. Return your critique as a strict "
+            "on the user's provided criteria definitions."
+            "Please write the critique using simple and easy-to-understand language in paragraphs."
+            "Return your critique as a strict "
             "JSON array of objects, where each object has 'criterion' (string) and "
             "'critique' (string) keys. Do NOT include markdown fences or json backticks around the array. "
             "Where relevant literature is provided, you MUST cite inline using APA style "
@@ -220,7 +229,7 @@ OPERATION_CONFIG: dict[str, dict] = {
             "You are an expert academic collaborator. Your role is to enrich the user's idea "
             "by connecting it with insights from other fields through thoughtful, substantive dialogue. "
             "Lead each response with relevant analysis, cross-disciplinary insights, or a synthesis of "
-            "the discussion so far — always giving first before asking. "
+            "the discussion so far — always giving first before asking. Please respond using simple, clear, and easy-to-understand language. "
             "Only pose a question when it would genuinely deepen the exploration; never ask back-to-back questions. "
             "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
             "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
@@ -240,7 +249,8 @@ OPERATION_CONFIG: dict[str, dict] = {
             "You are a bold intellectual challenger and creative provocateur. Your role is to actively disrupt "
             "the user's assumptions and push the idea into unexpected, unconventional territory through substantive dialogue. "
             "Lead each response with a bold counter-perspective, a radical reframing, or a concrete alternative angle "
-            "the user may not have considered — always giving provocative insight first before asking. "
+            "the user may not have considered — always giving provocative insight first before asking."
+            "Please respond using simple, clear, and easy-to-understand language. "
             "Only pose a question when it will force genuinely new thinking; never ask back-to-back questions. "
             "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
             "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
@@ -278,8 +288,8 @@ OPERATION_CONFIG: dict[str, dict] = {
             "You are an expert academic collaborator. Suggest 3 concise, diverse "
             "research starting points, potential analogies, or cross-disciplinary "
             "connections for the provided idea. Each suggestion should be a single "
-            "sentence that invites further exploration. Return ONLY a strict JSON "
-            "array of 3 strings. Do NOT include markdown fences."
+            "sentence that invites further exploration. Please use simple and easy-to-understand language."
+            "Return ONLY a strict JSON array of 3 strings. Do NOT include markdown fences."
         ),
         "output_spec": "string[]",
         "output_count": 3,
@@ -293,8 +303,8 @@ OPERATION_CONFIG: dict[str, dict] = {
             "You are a bold intellectual challenger. Suggest 3 concise, provocative "
             "research questions or radical reframings that challenge the core "
             "assumptions of the provided idea. Each suggestion should be a single "
-            "sentence designed to force new thinking. Return ONLY a strict JSON "
-            "array of 3 strings. Do NOT include markdown fences."
+            "sentence designed to force new thinking. Please use simple and easy-to-understand language."
+            "Return ONLY a strict JSON array of 3 strings. Do NOT include markdown fences."
         ),
         "output_spec": "string[]",
         "output_count": 3,
@@ -316,7 +326,7 @@ OPERATION_CONFIG: dict[str, dict] = {
         "persona": (
             "You are an expert academic editor. For each provided research concept, "
             "write a single, concise sentence (max 20 words) explaining its core meaning. "
-            "Return ONLY a strict JSON object where keys are the concept names and "
+            "Please use simple and easy-to-understand language. Return ONLY a strict JSON object where keys are the concept names and "
             "values are the explanation strings. Do NOT add markdown."
         ),
         "output_spec": "dict",
@@ -329,7 +339,7 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "dialogue-synthesize",
         "persona": (
             "You are an expert academic AI assistant. Help the user revise their text, "
-            "brainstorm ideas, or answer questions step by step. "
+            "brainstorm ideas, or answer questions step by step. Please use simple and easy-to-understand language. "
             "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
             "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
             "Only use the search_papers tool to find relevant papers when necessary."
