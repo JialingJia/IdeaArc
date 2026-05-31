@@ -478,7 +478,7 @@ export function GlobalModals() {
     // -----------------------------------------------------------------------
     // Main "Next Step" handler — calls /api/agent
     // -----------------------------------------------------------------------
-    const handleNextStep = async () => {
+    const handleNextStep = async (existingSeeds: string[] = []) => {
         setIsLoading(true);
         try {
             // --- DISTILL / ELEVATE / REVISE ---
@@ -654,6 +654,7 @@ export function GlobalModals() {
                     body: JSON.stringify({
                         operation: `${modalType}-seed`,
                         nodeContent: { title: itemTitle, description: itemDesc },
+                        userInput: { existingSeeds },
                         context: { nodeId: activeModal.nodeId }
                     })
                 });
@@ -955,54 +956,49 @@ export function GlobalModals() {
     // Confirm selection (step 2)
     // -----------------------------------------------------------------------
     const handleConfirmSetup = async () => {
-        if (modalType === 'reframe') {
-            setIsLoading(true);
-            try {
-                // Custom input takes precedence over card selection
-                const selectedDirection = customDirection.trim()
-                    ? customDirection.trim()
-                    : Array.isArray(genResponse)
-                        ? genResponse[selectedOptionIndex]
-                        : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
+        if (modalType !== 'reframe') return;
+        setIsLoading(true);
+        try {
+            // Custom input takes precedence over card selection
+            const selectedDirection = customDirection.trim()
+                ? customDirection.trim()
+                : Array.isArray(genResponse)
+                    ? genResponse[selectedOptionIndex]
+                    : (typeof genResponse === 'string' ? genResponse : JSON.stringify(genResponse));
 
-                const res = await apiFetch(`/api/agent`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        operation: useStructuredFormat ? 'reframe-structured-finalize' : 'reframe-finalize',
-                        nodeContent: { title: itemTitle, description: itemDesc },
-                        context: { selectedDirection, nodeId: activeModal.nodeId }
-                    })
-                });
-                const data = await res.json();
-                if (data.graphDelta) setGraphDelta(data.graphDelta);
-                const output = data.payload?.output;
-                const title = output?.title || 'Reframed Idea';
-                const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
+            const res = await apiFetch(`/api/agent`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    operation: useStructuredFormat ? 'reframe-structured-finalize' : 'reframe-finalize',
+                    nodeContent: { title: itemTitle, description: itemDesc },
+                    context: { selectedDirection, nodeId: activeModal.nodeId }
+                })
+            });
+            const data = await res.json();
+            if (data.graphDelta) setGraphDelta(data.graphDelta);
+            const output = data.payload?.output;
+            const title = output?.title || 'Reframed Idea';
+            const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
 
-                const sections = [
-                    { key: 'problem_statement', heading: 'Problem Statement' },
-                    { key: 'related_work', heading: 'Related Work' },
-                    { key: 'proposed_solution', heading: 'Proposed Solution' },
-                    { key: 'evaluation_plan', heading: 'Evaluation Plan' }
-                ];
+            const sections = [
+                { key: 'problem_statement', heading: 'Problem Statement' },
+                { key: 'related_work', heading: 'Related Work' },
+                { key: 'proposed_solution', heading: 'Proposed Solution' },
+                { key: 'evaluation_plan', heading: 'Evaluation Plan' }
+            ];
 
-                const rawHtml = useStructuredFormat
-                    ? sections.map(s => `<h2>${s.heading}</h2><p>${output?.[s.key] || ''}</p>`).join('')
-                    : `<p>${output?.description || ''}</p>`;
-                const allRefsReframe = mergeReferences(activeTab?.references || [], refsStructured);
-                const outHtml = transformCitations(rawHtml, allRefsReframe);
+            const rawHtml = useStructuredFormat
+                ? sections.map(s => `<h2>${s.heading}</h2><p>${output?.[s.key] || ''}</p>`).join('')
+                : `<p>${output?.description || ''}</p>`;
+            const allRefsReframe = mergeReferences(activeTab?.references || [], refsStructured);
+            const outHtml = transformCitations(rawHtml, allRefsReframe);
 
-                promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || [], allRefsReframe);
-            } catch (error) {
-                console.error(error);
-            } finally {
-                setIsLoading(false);
-            }
-        } else {
-            const outHtml = `<p>${genResponse?.description || ''}</p>`;
-            applyContent(outHtml, { title: genResponse?.title || 'AI Idea' });
-            handleClose();
+            promptIdeaApplication(outHtml, { title }, data.payload?.paperIds || [], allRefsReframe);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -1197,8 +1193,8 @@ export function GlobalModals() {
     const isChatMode = modalType === 'associate' || modalType === 'think-outside-the-box';
 
     const SEED_QUESTIONS: Record<string, string> = {
-        associate: "Specify potential similar concepts or domains from other fields that this idea might connect to:",
-        'think-outside-the-box': "What fundamental principles or assumptions does this idea rely on?",
+        "associate": "Let's think of potential similar concepts from other domains that this idea could be related to.",
+        'think-outside-the-box': "Let's challenge the fundamental principles or assumptions the original idea relies on and think of some transformative ones.",
     };
 
     let title = 'AI Operation';
@@ -1210,8 +1206,8 @@ export function GlobalModals() {
     else if (modalType === 'elaborate') { title = 'Elaborate Idea' }
     else if (modalType === 'critique') { title = 'Critique Idea' }
     else if (modalType === 'chatgpt-import') { title = 'Import ChatGPT Idea Trajectory' }
-    else if (modalType === 'associate') { title = 'Associate Ideas (Dialogue)' }
-    else if (modalType === 'think-outside-the-box') { title = 'Think Outside the Box (Dialogue)' }
+    else if (modalType === 'associate') { title = 'Associate Ideas' }
+    else if (modalType === 'think-outside-the-box') { title = 'Think Outside the Box' }
     else if (modalType === 'revise') { title = 'Revise Text'; question = 'Describe how do you want to revise:' }
 
     // -----------------------------------------------------------------------
@@ -1329,7 +1325,11 @@ export function GlobalModals() {
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                             <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Suggested Seeds</span>
                                             <button
-                                                onClick={() => { setGenResponse(null); handleNextStep(); }}
+                                                onClick={() => {
+                                                    const currentSeeds = Array.isArray(genResponse) ? [...genResponse] : [];
+                                                    setGenResponse(null);
+                                                    handleNextStep(currentSeeds);
+                                                }}
                                                 className="btn-icon-small"
                                                 title="Refresh suggestions"
                                                 disabled={isLoading}
@@ -1542,7 +1542,7 @@ export function GlobalModals() {
                                         Use structured idea template
                                     </label>
                                     <div style={{ flexGrow: 1 }} />
-                                    <button className="btn-primary" onClick={handleNextStep} disabled={isLoading}>
+                                    <button className="btn-primary" onClick={() => handleNextStep()} disabled={isLoading}>
                                         {isLoading ? <><span className="btn-spinner" />Generating…</> : `Elaborate Idea`}
                                     </button>
                                 </div>
@@ -1859,7 +1859,7 @@ export function GlobalModals() {
                                 <div className="modal-actions" style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', marginTop: 0 }}>
                                     <button className="btn-secondary" onClick={handleClose}>Cancel</button>
                                     {(modalType !== 'distill' && modalType !== 'elevate' && modalType !== 'reframe') && (
-                                        <button className="btn-primary" onClick={handleNextStep} disabled={modalType === 'critique' && !criteriaList[0].name}>
+                                        <button className="btn-primary" onClick={() => handleNextStep()} disabled={modalType === 'critique' && !criteriaList[0].name}>
                                             Enter to Confirm
                                         </button>
                                     )}
@@ -1967,7 +1967,7 @@ export function GlobalModals() {
                                             })}
                                         </div>
                                     ) : isArrayResponse && (
-                                        <div className={modalType === 'elevate' || modalType === 'reframe' ? "selection-group" : `suggestion-tabs ${modalType === 'distill' ? 'tags-layout' : ''}`}>
+                                        <div className="selection-group">
                                             {(modalType === 'elevate' || modalType === 'reframe') && (
                                                 <div style={{ display: 'flex', gap: '8px', alignSelf: 'stretch', marginTop: '0px' }}>
                                                     <input
@@ -2099,19 +2099,7 @@ export function GlobalModals() {
                                                     );
                                                 }
 
-                                                return (
-                                                    <div key={idx} className="tag-tooltip-wrapper">
-                                                        <button
-                                                            className={`suggestion-tab ${modalType === 'distill' ? 'tag' : ''} ${isActive ? 'active' : ''}`}
-                                                            onClick={() => setSelectedOptionIndex(idx)}
-                                                        >
-                                                            {modalType === 'distill' ? opt : `Option ${idx + 1}`}
-                                                        </button>
-                                                        {modalType === 'distill' && (
-                                                            <span className="tag-tooltip-text">{opt}</span>
-                                                        )}
-                                                    </div>
-                                                );
+                                                return null;
                                             })}
                                             {(modalType === 'elevate' || modalType === 'reframe') && (
                                                 <button
@@ -2136,7 +2124,37 @@ export function GlobalModals() {
                                     )}
 
                                     {/* Literature sources — inside scroll area so it's always reachable */}
-                                    {(modalType === 'distill' || modalType === 'elevate') && genRefs && (
+                                    {modalType === 'elevate' && genRefsStructured.length > 0 && (
+                                        <details className="modal-refs-section" style={{ fontSize: '12px', color: '#64748b' }}>
+                                            <summary style={{ cursor: 'pointer', userSelect: 'none', padding: '6px 0', fontWeight: 500 }}>
+                                                Sources ({genRefsStructured.length} paper{genRefsStructured.length !== 1 ? 's' : ''})
+                                            </summary>
+                                            <div className="modal-refs-body" style={{ marginTop: '6px', paddingLeft: '8px', borderLeft: '2px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                {genRefsStructured.map((ref, i) => {
+                                                    const authors = ref.authors || [];
+                                                    let authorStr = '';
+                                                    if (authors.length === 1) authorStr = authors[0];
+                                                    else if (authors.length === 2) authorStr = `${authors[0]} & ${authors[1]}`;
+                                                    else if (authors.length > 2) authorStr = `${authors[0]} et al.`;
+                                                    const yearStr = ref.year ? ` (${ref.year})` : '';
+                                                    return (
+                                                        <div key={ref.paperId || i} style={{ lineHeight: '1.5' }}>
+                                                            <span style={{ fontWeight: 500, color: '#374151' }}>[{i + 1}]</span>
+                                                            {authorStr && <span style={{ color: '#374151' }}> {authorStr}</span>}
+                                                            {yearStr && <span style={{ color: '#6b7280' }}>{yearStr}.</span>}
+                                                            {' '}
+                                                            {ref.url
+                                                                ? <a href={ref.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-color)', textDecoration: 'underline', wordBreak: 'break-word' }}>{ref.title}</a>
+                                                                : <span style={{ wordBreak: 'break-word' }}>{ref.title}</span>
+                                                            }
+                                                            {ref.venue && <span style={{ color: '#9ca3af' }}> — {ref.venue}</span>}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </details>
+                                    )}
+                                    {modalType === 'distill' && genRefs && (
                                         <details className="modal-refs-section" style={{ fontSize: '12px', color: '#64748b' }}>
                                             <summary style={{ cursor: 'pointer', userSelect: 'none', padding: '6px 0', fontWeight: 500 }}>
                                                 Sources ({genRefs.split('\n').filter(l => l.match(/^\[\d+\]/)).length} papers)

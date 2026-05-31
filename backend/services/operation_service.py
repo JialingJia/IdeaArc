@@ -972,10 +972,17 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         
         return {"output": explanations}
     elif operation in ("associate-seed", "think-outside-the-box-seed"):
+        existing_seeds = user_input.get("existingSeeds", []) if isinstance(user_input, dict) else []
         prompt = (
             f"Original Idea: {node_content.get('title')}\n"
             f"Description: {node_content.get('description')}\n"
         )
+        if existing_seeds:
+            prompt += (
+                f"CRITICAL: The following suggestions have already been shown to the user. "
+                f"You MUST NOT repeat or rephrase any of them. Provide 3 completely different suggestions:\n"
+                + "\n".join(f"- {s}" for s in existing_seeds) + "\n"
+            )
         result = _run_chain(cfg["persona"], prompt)
         try:
             seeds = json.loads(clean_json_string(result))
