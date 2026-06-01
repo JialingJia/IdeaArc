@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef, useEffect } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
-import { History, RotateCcw, Trash2, Filter, X, Edit2, Check, ChevronRight, ChevronLeft, Download } from 'lucide-react';
+import { History, RotateCcw, Trash2, Filter, X, Edit2, Check, ChevronRight, ChevronLeft, Download, Layers, MoreVertical } from 'lucide-react';
 import { useUiStore } from '../store/useUiStore';
 import HtmlDiff from 'htmldiff-js';
 import { apiFetch } from '../services/api';
@@ -16,10 +16,24 @@ export function IdeaTrajectory({ isBaseline = false }: { isBaseline?: boolean })
     
     const sidebarCollapsed = useUiStore(state => state.sidebarCollapsed);
     const setSidebarCollapsed = useUiStore(state => state.setSidebarCollapsed);
-    
+    const trajectoryMarkersVisible = useUiStore(state => state.trajectoryMarkersVisible);
+    const toggleTrajectoryMarkers = useUiStore(state => state.toggleTrajectoryMarkers);
+
     const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
+    const [showActionsMenu, setShowActionsMenu] = useState(false);
+    const actionsMenuRef = useRef<HTMLDivElement>(null);
     const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
     const [newLabel, setNewLabel] = useState("");
+
+    useEffect(() => {
+        const handler = (e: MouseEvent) => {
+            if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+                setShowActionsMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', handler);
+        return () => document.removeEventListener('mousedown', handler);
+    }, []);
 
     const handleExport = () => {
         const exportData = {
@@ -124,38 +138,55 @@ export function IdeaTrajectory({ isBaseline = false }: { isBaseline?: boolean })
                     }}>
                         {!sidebarCollapsed && (
                             <>
-                                <button 
+                                <button
+                                    className={`btn-icon-small ${trajectoryMarkersVisible ? 'active-filter' : ''}`}
+                                    title={trajectoryMarkersVisible ? "Hide Scaffold Markers" : "Show Scaffold Markers"}
+                                    onClick={toggleTrajectoryMarkers}
+                                >
+                                    <Layers size={14} />
+                                </button>
+                                <button
                                     className={`btn-icon-small ${showOnlyCurrentTrajectory ? 'active-filter' : ''}`}
                                     title={showOnlyCurrentTrajectory ? "Show All Trajectories" : "Show Only Current Trajectory"}
                                     onClick={() => setShowOnlyCurrentTrajectory(!showOnlyCurrentTrajectory)}
                                 >
                                     <Filter size={14} />
                                 </button>
-                                <button
-                                    className="btn-icon-small"
-                                    title="Export Trajectory as JSON"
-                                    onClick={handleExport}
-                                    disabled={Object.keys(trajectoryNodes).length === 0}
-                                >
-                                    <Download size={14} />
-                                </button>
-                                <button 
-                                    className="btn-icon-small" 
-                                    title="Clear Session (New Project)" 
-                                    style={{ color: '#ef4444' }}
-                                    onClick={async () => {
-                                        if (confirm('Are you sure you want to clear all tabs, history, AND the knowledge graph? This cannot be undone.')) {
-                                            try {
-                                                await apiFetch('/api/graph/clear', { method: 'POST' });
-                                            } catch(err) {
-                                                console.error("Failed to clear knowledge graph", err);
-                                            }
-                                            useEditorStore.getState().resetSession();
-                                        }
-                                    }}
-                                >
-                                    <Trash2 size={16} />
-                                </button>
+                                <div style={{ position: 'relative' }} ref={actionsMenuRef}>
+                                    <button
+                                        className={`btn-icon-small ${showActionsMenu ? 'active-filter' : ''}`}
+                                        title="More actions"
+                                        onClick={() => setShowActionsMenu(v => !v)}
+                                    >
+                                        <MoreVertical size={14} />
+                                    </button>
+                                    {showActionsMenu && (
+                                        <div className="trajectory-actions-dropdown">
+                                            <button
+                                                onClick={() => { handleExport(); setShowActionsMenu(false); }}
+                                                disabled={Object.keys(trajectoryNodes).length === 0}
+                                            >
+                                                <Download size={13} /> Export JSON
+                                            </button>
+                                            <button
+                                                style={{ color: '#ef4444' }}
+                                                onClick={async () => {
+                                                    setShowActionsMenu(false);
+                                                    if (confirm('Are you sure you want to clear all tabs, history, AND the knowledge graph? This cannot be undone.')) {
+                                                        try {
+                                                            await apiFetch('/api/graph/clear', { method: 'POST' });
+                                                        } catch(err) {
+                                                            console.error("Failed to clear knowledge graph", err);
+                                                        }
+                                                        useEditorStore.getState().resetSession();
+                                                    }
+                                                }}
+                                            >
+                                                <Trash2 size={13} /> Clear Session
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
                             </>
                         )}
                         <button 

@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useStore } from '../store/useStore';
-import { transformCitations, transformCitationsToMarkdownLinks, mergeReferences, markdownToHtml, stripLegacyRefsBlocks, stripCitationTags, filterCitedReferences } from '../utils';
+import { transformCitations, transformCitationsToMarkdownLinks, mergeReferences, markdownToHtml, stripLegacyRefsBlocks, stripCitationTags, filterCitedReferences, tagContent } from '../utils';
 import type { RefEntry } from '../types';
 
 import { IdeaNodeType } from '../types';
@@ -390,7 +390,11 @@ export function GlobalModals() {
             const newTabId = uuidv4();
             const store = useEditorStore.getState();
             const tabTitle = extraData?.title || 'Generated Document';
-            const tabContent = `<h1>${tabTitle}</h1>${html}`;
+            // Tag the generated body blocks with scaffold provenance so the new
+            // tab shows trajectory annotations, matching the append/replace paths.
+            const scaffoldId = uuidv4();
+            const taggedHtml = tagContent(html, scaffoldType, scaffoldId);
+            const tabContent = `<h1>${tabTitle}</h1>${taggedHtml}`;
             // Inherit the parent tab's references so citations that existed in the
             // original document remain clickable in the derived tab.
             const parentRefs = activeTab?.references || [];

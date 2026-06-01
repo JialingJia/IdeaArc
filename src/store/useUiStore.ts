@@ -37,6 +37,9 @@ interface UiState {
     setActiveReferences: (refs: RefEntry[]) => void;
     setRefsPanelExpanded: (v: boolean) => void;
     focusReference: (paperId: string) => void;
+    // Trajectory markers overlay
+    trajectoryMarkersVisible: boolean;
+    toggleTrajectoryMarkers: () => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -94,4 +97,6 @@ export const useUiStore = create<UiState>((set) => ({
         refsPanelExpanded: true,
         refsPanelHighlightedPaperId: paperId,
     }),
+    trajectoryMarkersVisible: false,
+    toggleTrajectoryMarkers: () => set(state => ({ trajectoryMarkersVisible: !state.trajectoryMarkersVisible })),
 }));

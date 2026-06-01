@@ -84,6 +84,21 @@ export function buildRefsHtml(_refs: string): string {
  *    the numbered `[N] Title...` lines that follow.
  *  - Bare trailing numbered `[N] Title...` lists (one or more lines).
  */
+// Tag each top-level block of an HTML fragment with scaffold provenance
+// attributes (data-scaffold-type / data-scaffold-id) so the trajectory
+// annotation layer can show badges and group paragraphs by operation.
+export function tagContent(html: string, scaffoldType: string, scaffoldId: string): string {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const blocks = doc.body.querySelectorAll(':scope > *');
+    if (blocks.length === 0) return html;
+    blocks.forEach(el => {
+        el.setAttribute('data-scaffold-type', scaffoldType);
+        el.setAttribute('data-scaffold-id', scaffoldId);
+    });
+    return doc.body.innerHTML;
+}
+
 export function stripLegacyRefsBlocks(html: string): string {
     if (!html) return html;
     let out = html;

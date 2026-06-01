@@ -2716,3 +2716,121 @@ cite.inline-citation:focus {
     border-left: none;
     flex: 1;
 }
+
+/* ─── Scaffold Trajectory Markers ────────────────────────────────────────── */
+
+/* Extend right padding to accommodate badge overflow */
+.trajectory-mode .tiptap-document {
+    padding-right: 130px;
+    overflow: visible;
+}
+
+/* Make block elements positioning anchors */
+.trajectory-mode .tiptap-document .ProseMirror p,
+.trajectory-mode .tiptap-document .ProseMirror h1,
+.trajectory-mode .tiptap-document .ProseMirror h2,
+.trajectory-mode .tiptap-document .ProseMirror h3 {
+    position: relative;
+}
+
+/* Floating badge — right margin, visible only in trajectory mode */
+.trajectory-mode .tiptap-document .ProseMirror [data-scaffold-type]::after {
+    content: attr(data-scaffold-type);
+    position: absolute;
+    right: -120px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 10px;
+    letter-spacing: 0.02em;
+    opacity: 0.75;
+    pointer-events: auto;
+    cursor: default;
+    white-space: nowrap;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Vertical bar — left gutter, colored by scaffold type, revealed on hover.
+   The reveal (opacity:1 for the hovered group) is injected at runtime as a
+   stylesheet rule keyed by data-scaffold-id — see DocumentEditor hover effect.
+   We do NOT toggle a DOM attribute on the paragraph, because ProseMirror's DOM
+   observer redraws the node and strips any attribute it doesn't track. */
+.trajectory-mode .tiptap-document .ProseMirror [data-scaffold-id]::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    top: 2px;
+    bottom: 2px;
+    width: 3px;
+    border-radius: 2px;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+/* Per-function badge colors (background + text) */
+.trajectory-mode [data-scaffold-type="distill"]::after   { background: #dcfce7; color: #15803d; }
+.trajectory-mode [data-scaffold-type="elevate"]::after   { background: #e0f2fe; color: #0369a1; }
+.trajectory-mode [data-scaffold-type="revise"]::after    { background: #fef3c7; color: #b45309; }
+.trajectory-mode [data-scaffold-type="elaborate"]::after { background: #f3e8ff; color: #7c3aed; }
+.trajectory-mode [data-scaffold-type="reframe"]::after   { background: #e0e7ff; color: #4338ca; }
+.trajectory-mode [data-scaffold-type="critique"]::after  { background: #ffe4e6; color: #be123c; }
+.trajectory-mode [data-scaffold-type="associate"]::after { background: #ccfbf1; color: #0f766e; }
+.trajectory-mode [data-scaffold-type="think-outside-the-box"]::after { background: #ffedd5; color: #c2410c; }
+
+/* Per-function vertical bar colors — always painted; opacity is what toggles */
+.trajectory-mode [data-scaffold-type="distill"]::before        { background: #22c55e; }
+.trajectory-mode [data-scaffold-type="elevate"]::before        { background: #38bdf8; }
+.trajectory-mode [data-scaffold-type="revise"]::before         { background: #fbbf24; }
+.trajectory-mode [data-scaffold-type="elaborate"]::before      { background: #a855f7; }
+.trajectory-mode [data-scaffold-type="reframe"]::before        { background: #6366f1; }
+.trajectory-mode [data-scaffold-type="critique"]::before       { background: #f43f5e; }
+.trajectory-mode [data-scaffold-type="associate"]::before      { background: #14b8a6; }
+.trajectory-mode [data-scaffold-type="think-outside-the-box"]::before { background: #f97316; }
+
+/* ─── Trajectory actions dropdown (⋮ menu) ───────────────────────────────── */
+
+.trajectory-actions-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+    min-width: 148px;
+    z-index: 100;
+    overflow: hidden;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.trajectory-actions-dropdown button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 7px 10px;
+    font-size: 13px;
+    background: none;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    color: #334155;
+    text-align: left;
+    transition: background 0.12s;
+}
+
+.trajectory-actions-dropdown button:hover {
+    background: #f1f5f9;
+}
+
+.trajectory-actions-dropdown button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}

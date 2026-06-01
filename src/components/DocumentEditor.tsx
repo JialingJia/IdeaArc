@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
+import Underline from '@tiptap/extension-underline';
 import { Table } from '@tiptap/extension-table';
 import { TableRow } from '@tiptap/extension-table-row';
 import { TableHeader } from '@tiptap/extension-table-header';
@@ -13,15 +14,16 @@ import { v4 as uuidv4 } from 'uuid';
 import {
     Wand2, ArrowUpCircle, Edit3,
     GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb,
-    Bold, Italic, Heading1, Heading2, Heading3, Sigma,
+    Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
     X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, Download
 } from 'lucide-react';
 import { TutorialView } from './TutorialView';
 
 import { apiFetch } from '../services/api';
 import { AuthButton } from './AuthGate';
-import { stripLegacyRefsBlocks, mergeReferences } from '../utils';
+import { stripLegacyRefsBlocks, mergeReferences, tagContent } from '../utils';
 import { CitationMark } from '../tiptap/CitationMark';
+import { ScaffoldAttributeExtension } from '../tiptap/ScaffoldAttributeExtension';
 import type { RefEntry } from '../types';
 
 export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
@@ -36,6 +38,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const addTrajectoryEvent = useEditorStore(state => state.addTrajectoryEvent);
 
     const openModal = useUiStore(state => state.openModal);
+    const trajectoryMarkersVisible = useUiStore(state => state.trajectoryMarkersVisible);
     const openTutorialTab = useEditorStore(state => state.openTutorialTab);
 
     const [localSelectedText, setLocalSelectedText] = useState('');
@@ -102,6 +105,8 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             MathExtension.configure({ evaluation: false }),
             Link.configure({ openOnClick: true, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),
             CitationMark,
+            ScaffoldAttributeExtension,
+            Underline,
             Table.configure({ resizable: false }),
             TableRow,
             TableHeader,
@@ -207,6 +212,53 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         return () => { root?.removeEventListener('click', onClick); };
     }, [editor]);
 
+    // Scaffold hover effect: highlight all paragraphs from the same operation.
+    // We reveal the group's vertical bars by injecting a stylesheet rule keyed
+    // by data-scaffold-id rather than toggling a DOM attribute — ProseMirror's
+    // DOM observer redraws paragraph nodes and strips any attribute it doesn't
+    // track (e.g. data-hover), so attribute toggling never sticks.
+    useEffect(() => {
+        const STYLE_ID = 'scaffold-hover-style';
+        let currentId: string | null = null;
+        const getStyleEl = () => {
+            let s = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+            if (!s) {
+                s = document.createElement('style');
+                s.id = STYLE_ID;
+                document.head.appendChild(s);
+            }
+            return s;
+        };
+        const clear = () => {
+            if (currentId === null) return;
+            currentId = null;
+            const s = document.getElementById(STYLE_ID);
+            if (s) s.textContent = '';
+        };
+        const onMouseOver = (e: MouseEvent) => {
+            const block = (e.target as HTMLElement).closest('[data-scaffold-id]') as HTMLElement | null;
+            if (!block) return;
+            const id = block.getAttribute('data-scaffold-id');
+            // scaffoldId is a uuid; guard the selector against any stray characters
+            if (!id || !/^[\w-]+$/.test(id) || id === currentId) return;
+            currentId = id;
+            getStyleEl().textContent =
+                `.trajectory-mode .tiptap-document .ProseMirror [data-scaffold-id="${id}"]::before { opacity: 1; }`;
+        };
+        const onMouseOut = (e: MouseEvent) => {
+            const related = e.relatedTarget as HTMLElement | null;
+            if (related?.closest('[data-scaffold-id]')) return;
+            clear();
+        };
+        document.addEventListener('mouseover', onMouseOver);
+        document.addEventListener('mouseout', onMouseOut);
+        return () => {
+            document.removeEventListener('mouseover', onMouseOver);
+            document.removeEventListener('mouseout', onMouseOut);
+            clear();
+        };
+    }, [editor]);
+
     // Autosave sync to backend Knowledge Graph
     useEffect(() => {
         if (!activeTab) return;
@@ -239,7 +291,11 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             if (customEvent.detail.nodeId === activeTabId && editor) {
                 const stateBefore = editor.getHTML();
 
-                editor.commands.insertContentAt(editor.state.doc.content.size - 1, customEvent.detail.content);
+                const scaffoldId = uuidv4();
+                const content = customEvent.detail.scaffoldType
+                    ? tagContent(customEvent.detail.content, customEvent.detail.scaffoldType, scaffoldId)
+                    : customEvent.detail.content;
+                editor.commands.insertContentAt(editor.state.doc.content.size - 1, content);
                 const stateAfter = editor.getHTML();
 
                 if (customEvent.detail.refsStructured && customEvent.detail.refsStructured.length) {
@@ -270,11 +326,15 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             if (customEvent.detail.nodeId === activeTabId && editor) {
                 const stateBefore = editor.getHTML();
 
+                const scaffoldId = uuidv4();
+                const content = customEvent.detail.scaffoldType
+                    ? tagContent(customEvent.detail.content, customEvent.detail.scaffoldType, scaffoldId)
+                    : customEvent.detail.content;
                 editor.chain()
                     .focus()
                     .insertContentAt(
                         { from: editor.state.selection.from, to: editor.state.selection.to },
-                        customEvent.detail.content
+                        content
                     )
                     .run();
 
@@ -313,9 +373,13 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 // so content is inserted as a new paragraph, not appended inline.
                 const insertPos = editor.state.selection.$to.after();
 
+                const scaffoldId = uuidv4();
+                const content = customEvent.detail.scaffoldType
+                    ? tagContent(customEvent.detail.content, customEvent.detail.scaffoldType, scaffoldId)
+                    : customEvent.detail.content;
                 editor.chain()
                     .focus()
-                    .insertContentAt(insertPos, customEvent.detail.content)
+                    .insertContentAt(insertPos, content)
                     .run();
 
                 const stateAfter = editor.getHTML();
@@ -398,7 +462,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const hasTextSelected = Boolean(localSelectedText && localSelectedText.trim() !== '');
 
     return (
-        <div className="document-editor-container">
+        <div className={`document-editor-container${trajectoryMarkersVisible ? ' trajectory-mode' : ''}`}>
             {/* Tab Navigation */}
             <div className="editor-tabs-bar">
                 {tabs.map((tab) => (
@@ -453,6 +517,9 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                         </button>
                         <button onClick={() => editor.chain().focus().toggleItalic().run()} className={editor.isActive('italic') ? 'is-active' : ''} title="Italic">
                             <Italic size={16} />
+                        </button>
+                        <button onClick={() => editor.chain().focus().toggleUnderline().run()} className={editor.isActive('underline') ? 'is-active' : ''} title="Underline">
+                            <UnderlineIcon size={16} />
                         </button>
                         <div className="toolbar-divider" />
                         <button onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={editor.isActive('heading', { level: 1 }) ? 'is-active' : ''} title="Heading 1">
