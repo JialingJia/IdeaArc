@@ -1,12 +1,12 @@
-import startVideo from './tutorials/Start.mov';
-import frameVideo from './tutorials/Frame.mov';
-import distillVideo from './tutorials/Distill.mov';
-import elaborateVideo from './tutorials/Elaborate.mov';
-import synthesizeVideo from './tutorials/Synthesis.mov';
-import inferVideo from './tutorials/Infer.mov';
-import critiqueVideo from './tutorials/Critique.mov';
-import pipelineVideo from './tutorials/Pipeline.mov';
-import suggestVideo from './tutorials/Suggest.mov';
+import startVideo from './tutorials/Start.mp4';
+import frameVideo from './tutorials/Frame.mp4';
+import distillVideo from './tutorials/Distill.mp4';
+import elaborateVideo from './tutorials/Elaborate.mp4';
+import synthesizeVideo from './tutorials/Synthesis.mp4';
+import inferVideo from './tutorials/Infer.mp4';
+import critiqueVideo from './tutorials/Critique.mp4';
+import pipelineVideo from './tutorials/Pipeline.mp4';
+import suggestVideo from './tutorials/Suggest.mp4';
 
 const functions = [
     {
