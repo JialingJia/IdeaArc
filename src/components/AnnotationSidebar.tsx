@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Plus, Trash2, Search, X, GripVertical, Circle, CheckCircle2, Loader2, BookOpen } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Plus, Trash2, Search, X, GripVertical, Circle, CheckCircle2, Loader2, BookOpen, ExternalLink } from 'lucide-react';
 import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useUiStore } from '../store/useUiStore';
 import { usePipelineRunner } from '../hooks/usePipelineRunner';
@@ -247,26 +247,61 @@ function DistillConfig({ annotation }: { annotation: Annotation }) {
 function ElaborateConfig({ annotation }: { annotation: Annotation }) {
     const updateAnnotationConfig = useAnnotationStore(s => s.updateAnnotationConfig);
     const cfg = annotation.config as Extract<AnnotationConfig, { type: 'elaborate' }>;
+    const PAGE_SIZE = 10;
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState<any[]>([]);
     const [isSearching, setIsSearching] = useState(false);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const [hasMore, setHasMore] = useState(false);
     const [sortBy, setSortBy] = useState<'relevance' | 'citations'>('relevance');
+    const nextOffsetRef = useRef(0);
+    const activeQueryRef = useRef('');
+
+    const fetchPage = async (offset: number): Promise<any[]> => {
+        const res = await apiFetch('/api/academic-search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: activeQueryRef.current, offset, sort_by: sortBy }),
+        });
+        const data = await res.json();
+        return (data.results || []) as any[];
+    };
 
     const handleSearch = async () => {
         if (!searchQuery.trim()) return;
+        activeQueryRef.current = searchQuery.trim();
         setIsSearching(true);
+        setHasMore(false);
         try {
-            const res = await apiFetch('/api/academic-search', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ query: searchQuery, offset: 0, sort_by: sortBy }),
-            });
-            const data = await res.json();
-            const results = data.results || [];
+            const results = await fetchPage(0);
             const existingIds = new Set(cfg.paperIds);
             setSearchResults(results.filter((r: any) => !existingIds.has(r.id)));
+            nextOffsetRef.current = PAGE_SIZE;
+            setHasMore(results.length > 0);
         } catch (e) { console.error(e); }
         finally { setIsSearching(false); }
+    };
+
+    const loadMore = async () => {
+        if (isLoadingMore || isSearching || !hasMore || !activeQueryRef.current) return;
+        setIsLoadingMore(true);
+        try {
+            const results = await fetchPage(nextOffsetRef.current);
+            nextOffsetRef.current += PAGE_SIZE;
+            setHasMore(results.length > 0);
+            const existingIds = new Set(cfg.paperIds);
+            setSearchResults(prev => {
+                const seen = new Set(prev.map(p => p.id));
+                const fresh = results.filter((r: any) => !existingIds.has(r.id) && !seen.has(r.id));
+                return [...prev, ...fresh];
+            });
+        } catch (e) { console.error(e); }
+        finally { setIsLoadingMore(false); }
+    };
+
+    const handleResultsScroll = (e: React.UIEvent<HTMLDivElement>) => {
+        const el = e.currentTarget;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) loadMore();
     };
 
     const addPaper = (paper: any) => {
@@ -323,13 +358,37 @@ function ElaborateConfig({ annotation }: { annotation: Annotation }) {
                 </button>
             </div>
             {searchResults.length > 0 && (
-                <div className="search-results">
+                <div className="search-results" onScroll={handleResultsScroll}>
                     {searchResults.map((r: any) => (
                         <div key={r.id} className="search-result-item" onClick={() => addPaper(r)}>
                             <div className="result-title">{r.title}</div>
                             <div className="result-meta">{r.authors?.[0]} {r.year && `(${r.year})`} · {r.cited_by_count || 0} citations</div>
+                            {(r.venue || r.url) && (
+                                <div className="result-venue-row">
+                                    {r.venue && <span className="result-venue">{r.venue}</span>}
+                                    {r.url && (
+                                        <a
+                                            className="result-link"
+                                            href={r.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={e => e.stopPropagation()}
+                                        >
+                                            <ExternalLink size={11} /> Link
+                                        </a>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     ))}
+                    {isLoadingMore && (
+                        <div className="search-results-footer">
+                            <Loader2 size={12} className="spin" /> Loading more…
+                        </div>
+                    )}
+                    {!isLoadingMore && !hasMore && (
+                        <div className="search-results-footer muted">No more results</div>
+                    )}
                 </div>
             )}
         </div>
@@ -486,6 +545,43 @@ function FrameConfig({ annotation }: { annotation: Annotation }) {
 }
 
 // ---------------------------------------------------------------------------
+// Direction input (shared by Synthesize & Infer) — with an "Applied" state
+// on the Set button so the user knows their direction has taken effect.
+// ---------------------------------------------------------------------------
+function DirectionInput({ annotation, placeholder }: { annotation: Annotation; placeholder: string }) {
+    const updateAnnotationConfig = useAnnotationStore(s => s.updateAnnotationConfig);
+    const cfg = annotation.config as Extract<AnnotationConfig, { type: 'synthesize' | 'infer' }>;
+    const direction = cfg.direction ?? '';
+    // Seed as "applied" if a direction was already saved when the panel opens.
+    const [appliedValue, setAppliedValue] = useState<string | null>(direction.trim() ? direction : null);
+    const isApplied = direction.trim() !== '' && direction === appliedValue;
+
+    const apply = () => {
+        if (!direction.trim()) return;
+        updateAnnotationConfig(annotation.id, { direction } as any);
+        setAppliedValue(direction);
+    };
+
+    return (
+        <div className="more-domain-row">
+            <input
+                className="input-sm"
+                placeholder={placeholder}
+                value={direction}
+                onChange={e => updateAnnotationConfig(annotation.id, { direction: e.target.value } as any)}
+                onKeyDown={e => { if (e.key === 'Enter') apply(); }}
+            />
+            <button
+                className={`btn-sm${isApplied ? ' applied' : ''}`}
+                onClick={apply}
+                disabled={!direction.trim()}>
+                {isApplied ? <><CheckCircle2 size={12} /> Applied</> : 'Set'}
+            </button>
+        </div>
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Synthesize Config
 // ---------------------------------------------------------------------------
 function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotation; allAnnotations: Annotation[] }) {
@@ -526,7 +622,7 @@ function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotati
                     const summary = getAnnotationSummary(a);
                     return (
                         <label key={a.id}
-                            className={`concept-chip ${isSelected ? 'selected' : ''}`}
+                            className={`concept-chip synthesize-chip ${isSelected ? 'selected' : ''}`}
                             style={{
                                 display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px',
                                 borderRadius: 8, marginBottom: 6, width: '100%', boxSizing: 'border-box',
@@ -562,23 +658,8 @@ function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotati
                 <p className="selection-summary" style={{ color: '#ec4899' }}>{cfg.selectedAnnotationIds.length} annotation(s) selected</p>
             )}
             <div style={{ marginTop: 10 }}>
-                <p className="config-label" style={{ marginBottom: 6 }}>Optional direction:</p>
-                <div className="more-domain-row">
-                    <input
-                        className="input-sm"
-                        placeholder="Focus the synthesis on..."
-                        value={cfg.direction}
-                        onChange={e => updateAnnotationConfig(annotation.id, { direction: e.target.value } as any)}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter') updateAnnotationConfig(annotation.id, { direction: cfg.direction } as any);
-                        }}
-                    />
-                    <button className="btn-sm"
-                        onClick={() => updateAnnotationConfig(annotation.id, { direction: cfg.direction } as any)}
-                        disabled={!cfg.direction?.trim()}>
-                        Set
-                    </button>
-                </div>
+                <p className="config-label" style={{ marginBottom: 6 }}>Direction (Optional):</p>
+                <DirectionInput annotation={annotation} placeholder="Focus the synthesis on..." />
             </div>
         </div>
     );
@@ -640,22 +721,7 @@ function InferConfig({ annotation }: { annotation: Annotation }) {
             )}
             <div style={{ marginTop: 12 }}>
                 <p className="config-label" style={{ marginBottom: 6 }}>Direction (optional):</p>
-                <div className="more-domain-row">
-                    <input
-                        className="input-sm"
-                        placeholder="Focus on computational aspects..."
-                        value={cfg.direction}
-                        onChange={e => updateAnnotationConfig(annotation.id, { direction: e.target.value } as any)}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter') updateAnnotationConfig(annotation.id, { direction: cfg.direction } as any);
-                        }}
-                    />
-                    <button className="btn-sm"
-                        onClick={() => updateAnnotationConfig(annotation.id, { direction: cfg.direction } as any)}
-                        disabled={!cfg.direction?.trim()}>
-                        Set
-                    </button>
-                </div>
+                <DirectionInput annotation={annotation} placeholder="Focus on computational aspects..." />
             </div>
         </div>
     );

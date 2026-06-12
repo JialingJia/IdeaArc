@@ -143,12 +143,36 @@ body {
 }
 
 /* Scaffold badge colors — one per current FunctionType */
-.scaffold-badge.type-distill    { color: #8b5cf6; }  /* violet  */
-.scaffold-badge.type-frame      { color: #f59e0b; }  /* amber   */
-.scaffold-badge.type-elaborate  { color: #10b981; }  /* emerald */
-.scaffold-badge.type-synthesize { color: #ec4899; }  /* pink    */
-.scaffold-badge.type-critique   { color: #ef4444; }  /* red     */
-.scaffold-badge.type-infer      { color: #0891b2; }  /* cyan    */
+.scaffold-badge.type-distill {
+    color: #8b5cf6;
+}
+
+/* violet  */
+.scaffold-badge.type-frame {
+    color: #f59e0b;
+}
+
+/* amber   */
+.scaffold-badge.type-elaborate {
+    color: #10b981;
+}
+
+/* emerald */
+.scaffold-badge.type-synthesize {
+    color: #ec4899;
+}
+
+/* pink    */
+.scaffold-badge.type-critique {
+    color: #ef4444;
+}
+
+/* red     */
+.scaffold-badge.type-infer {
+    color: #0891b2;
+}
+
+/* cyan    */
 
 /* -----------------------------------------------------------------------
    References block — appended to AI-generated nodes
@@ -2498,12 +2522,12 @@ cite.inline-citation:focus {
 }
 
 .tutorial-inner {
-    max-width: 720px;
+    max-width: 800px;
     margin: 0 auto;
 }
 
 .tutorial-section-title {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 700;
     color: var(--text-color, #1e293b);
     margin: 0 0 16px;
@@ -2525,6 +2549,62 @@ cite.inline-citation:focus {
     margin-bottom: 32px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
     display: block;
+    background: #0f172a;
+}
+
+/* ─── Walkthrough (step-by-step videos) ──────────────────────────────────── */
+.tutorial-walkthrough {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    counter-reset: none;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}
+
+.tutorial-step {
+    margin: 0;
+    padding: 0;
+}
+
+.tutorial-step-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.tutorial-step-num {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--primary-color, #3b82f6);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tutorial-step-name {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-color, #1e293b);
+}
+
+.tutorial-step-text {
+    margin: 0 0 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #475569;
+}
+
+.tutorial-step .tutorial-video {
+    margin-bottom: 0;
 }
 
 .tutorial-intro {
@@ -2650,20 +2730,60 @@ cite.inline-citation:focus {
 }
 
 /* Per-function badge colors (background + text) — one per current FunctionType */
-.trajectory-mode [data-scaffold-type="distill"]::after    { background: #f5f3ff; color: #6d28d9; }
-.trajectory-mode [data-scaffold-type="frame"]::after      { background: #fffbeb; color: #b45309; }
-.trajectory-mode [data-scaffold-type="elaborate"]::after  { background: #f0fdf4; color: #166534; }
-.trajectory-mode [data-scaffold-type="synthesize"]::after { background: #fdf2f8; color: #9d174d; }
-.trajectory-mode [data-scaffold-type="critique"]::after   { background: #fef2f2; color: #be123c; }
-.trajectory-mode [data-scaffold-type="infer"]::after      { background: #ecfeff; color: #164e63; }
+.trajectory-mode [data-scaffold-type="distill"]::after {
+    background: #f5f3ff;
+    color: #6d28d9;
+}
+
+.trajectory-mode [data-scaffold-type="frame"]::after {
+    background: #fffbeb;
+    color: #b45309;
+}
+
+.trajectory-mode [data-scaffold-type="elaborate"]::after {
+    background: #f0fdf4;
+    color: #166534;
+}
+
+.trajectory-mode [data-scaffold-type="synthesize"]::after {
+    background: #fdf2f8;
+    color: #9d174d;
+}
+
+.trajectory-mode [data-scaffold-type="critique"]::after {
+    background: #fef2f2;
+    color: #be123c;
+}
+
+.trajectory-mode [data-scaffold-type="infer"]::after {
+    background: #ecfeff;
+    color: #164e63;
+}
 
 /* Per-function vertical bar colors — always painted; opacity is what toggles */
-.trajectory-mode [data-scaffold-type="distill"]::before    { background: #8b5cf6; }
-.trajectory-mode [data-scaffold-type="frame"]::before      { background: #f59e0b; }
-.trajectory-mode [data-scaffold-type="elaborate"]::before  { background: #10b981; }
-.trajectory-mode [data-scaffold-type="synthesize"]::before { background: #ec4899; }
-.trajectory-mode [data-scaffold-type="critique"]::before   { background: #ef4444; }
-.trajectory-mode [data-scaffold-type="infer"]::before      { background: #0891b2; }
+.trajectory-mode [data-scaffold-type="distill"]::before {
+    background: #8b5cf6;
+}
+
+.trajectory-mode [data-scaffold-type="frame"]::before {
+    background: #f59e0b;
+}
+
+.trajectory-mode [data-scaffold-type="elaborate"]::before {
+    background: #10b981;
+}
+
+.trajectory-mode [data-scaffold-type="synthesize"]::before {
+    background: #ec4899;
+}
+
+.trajectory-mode [data-scaffold-type="critique"]::before {
+    background: #ef4444;
+}
+
+.trajectory-mode [data-scaffold-type="infer"]::before {
+    background: #0891b2;
+}
 
 /* ─── Trajectory actions dropdown (⋮ menu) ───────────────────────────────── */
 
@@ -3010,6 +3130,12 @@ cite.inline-citation:focus {
     background: #faf8ff;
 }
 
+/* Synthesize annotation chips use a neutral hover instead of the violet tint */
+.concept-chip.synthesize-chip:hover:not(.selected) {
+    border-color: #cbd5e1;
+    background: #f1f5f9;
+}
+
 .more-domain-row {
     display: flex;
     gap: 6px;
@@ -3132,10 +3258,25 @@ cite.inline-citation:focus {
 }
 
 .search-results {
-    max-height: 200px;
+    max-height: 500px;
     overflow-y: auto;
     border: 1px solid #e2e8f0;
     border-radius: 8px;
+}
+
+.search-results-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    font-size: 11px;
+    color: #64748b;
+    border-top: 1px solid #f1f5f9;
+}
+
+.search-results-footer.muted {
+    color: #94a3b8;
 }
 
 .search-result-item {
@@ -3164,6 +3305,38 @@ cite.inline-citation:focus {
     font-size: 11px;
     color: #94a3b8;
     margin-top: 2px;
+}
+
+.result-venue-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 3px;
+}
+
+.result-venue {
+    font-size: 11px;
+    font-style: italic;
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.result-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: #2563eb;
+    text-decoration: none;
+}
+
+.result-link:hover {
+    text-decoration: underline;
 }
 
 /* Critique */
@@ -3444,6 +3617,18 @@ cite.inline-citation:focus {
     cursor: not-allowed;
 }
 
+.btn-sm.applied {
+    background: #10b981;
+    border-color: #10b981;
+    color: #fff;
+    opacity: 1;
+    cursor: default;
+}
+
+.btn-sm.applied:hover {
+    background: #10b981;
+}
+
 .btn-sm.mt-2 {
     margin-top: 8px;
 }
@@ -3639,15 +3824,34 @@ cite.inline-citation:focus {
     cursor: pointer;
     transition: background 0.15s;
 }
+
 .suggestion-ghost:hover {
     background: rgba(0, 0, 0, 0.03);
 }
-.suggestion-frame      { text-decoration-color: #f59e0b; }
-.suggestion-distill    { text-decoration-color: #8b5cf6; }
-.suggestion-elaborate  { text-decoration-color: #10b981; }
-.suggestion-synthesize { text-decoration-color: #ec4899; }
-.suggestion-critique   { text-decoration-color: #ef4444; }
-.suggestion-infer      { text-decoration-color: #0891b2; }
+
+.suggestion-frame {
+    text-decoration-color: #f59e0b;
+}
+
+.suggestion-distill {
+    text-decoration-color: #8b5cf6;
+}
+
+.suggestion-elaborate {
+    text-decoration-color: #10b981;
+}
+
+.suggestion-synthesize {
+    text-decoration-color: #ec4899;
+}
+
+.suggestion-critique {
+    text-decoration-color: #ef4444;
+}
+
+.suggestion-infer {
+    text-decoration-color: #0891b2;
+}
 
 .suggest-btn {
     display: inline-flex;
@@ -3664,6 +3868,7 @@ cite.inline-citation:focus {
     border-bottom: 1px solid #e9d5ff;
     font-size: 13px;
 }
+
 .suggestion-bar-label {
     display: flex;
     align-items: center;
@@ -3671,10 +3876,12 @@ cite.inline-citation:focus {
     font-weight: 600;
     color: #7c3aed;
 }
+
 .suggestion-bar-actions {
     display: flex;
     gap: 6px;
 }
+
 .suggestion-bar-actions button {
     display: inline-flex;
     align-items: center;
@@ -3688,20 +3895,24 @@ cite.inline-citation:focus {
     cursor: pointer;
     transition: all 0.15s;
 }
+
 .suggestion-bar-actions button:hover:not(:disabled) {
     border-color: #c4b5fd;
     background: #faf8ff;
 }
+
 .suggestion-bar-actions button:disabled {
     opacity: 0.5;
     cursor: default;
 }
+
 .suggestion-bar-actions .suggestion-apply {
     background: #8b5cf6;
     border-color: #8b5cf6;
     color: #ffffff;
     font-weight: 600;
 }
+
 .suggestion-bar-actions .suggestion-apply:hover:not(:disabled) {
     background: #7c3aed;
     border-color: #7c3aed;

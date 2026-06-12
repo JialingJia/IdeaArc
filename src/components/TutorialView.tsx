@@ -1,3 +1,13 @@
+import startVideo from './tutorials/Start.mov';
+import frameVideo from './tutorials/Frame.mov';
+import distillVideo from './tutorials/Distill.mov';
+import elaborateVideo from './tutorials/Elaborate.mov';
+import synthesizeVideo from './tutorials/Synthesis.mov';
+import inferVideo from './tutorials/Infer.mov';
+import critiqueVideo from './tutorials/Critique.mov';
+import pipelineVideo from './tutorials/Pipeline.mov';
+import suggestVideo from './tutorials/Suggest.mov';
+
 const functions = [
     {
         name: 'Frame',
@@ -21,7 +31,55 @@ const functions = [
     },
     {
         name: 'Critique',
-        description: 'Evalute the idea based on criteria you define (e.g. novelty, feasibility, impact) and gaps in the literature.',
+        description: 'Evaluate the idea based on criteria you define (e.g. novelty, feasibility, impact) and gaps in the literature.',
+    },
+];
+
+const steps = [
+    {
+        name: 'Get started',
+        video: startVideo,
+        text: 'Write down your initial thoughts about a research idea.',
+    },
+    {
+        name: 'Frame',
+        video: frameVideo,
+        text: 'Use Frame to sharpen the problem statement. You can freely steer the problem angle — as a study gap, a tension, an anomaly, or a design problem.',
+    },
+    {
+        name: 'Distill',
+        video: distillVideo,
+        text: 'Use Distill to decompose a high-level theme or concept into sub-concepts. You can ground this decomposition in a relevant theoretical framework.',
+    },
+    {
+        name: 'Elaborate',
+        video: elaborateVideo,
+        text: 'Use Elaborate to expand a highlighted, ambiguous part with concrete detail. You can freely steer the direction of the elaboration.',
+    },
+    {
+        name: 'Synthesize',
+        video: synthesizeVideo,
+        text: 'Use Synthesize to combine annotated parts into one unified, stronger idea.',
+    },
+    {
+        name: 'Infer',
+        video: inferVideo,
+        text: 'Use Infer to generate concrete research components — research questions, methodology, contributions, and more. You can freely steer generation toward a specific direction.',
+    },
+    {
+        name: 'Critique',
+        video: critiqueVideo,
+        text: 'Use Critique to evaluate the current idea, tailoring the evaluation criteria to your specific field.',
+    },
+    {
+        name: 'Pipeline',
+        video: pipelineVideo,
+        text: 'Use Pipeline to plan how your idea iterates. You can freely reorder steps and add pauses to streamline the operations.',
+    },
+    {
+        name: 'Suggest',
+        video: suggestVideo,
+        text: 'Use Suggest to explore AI-recommended directions.',
     },
 ];
 
@@ -50,8 +108,8 @@ export function TutorialView() {
                         ground in, which critique criteria to apply).
                     </li>
                     <li>
-                        <strong>Execute</strong> — run it. The result is woven back into your document as a
-                        new version, and your idea's trajectory is recorded so you can revisit any step.
+                        <strong>Execute</strong> — run it. The result is woven back into your document
+                        as a new version, and your idea's trajectory is recorded so you can revisit any step.
                     </li>
                 </ol>
 
@@ -65,6 +123,14 @@ export function TutorialView() {
                     ))}
                 </dl>
 
+                <h2 className="tutorial-section-title">Pipeline</h2>
+                <p className="tutorial-intro">
+                    Once you've annotated several parts, the <strong>Pipeline</strong> tab turns them into an
+                    ordered plan for iterating your idea. Drag to reorder the steps, add breakpoints to pause
+                    between them, and run the whole sequence in one pass — each step's output feeds into the
+                    next, so the operations build on one another.
+                </p>
+
                 <h2 className="tutorial-section-title">Suggest</h2>
                 <p className="tutorial-intro">
                     Not sure where to apply a function? <strong>Suggest</strong> reads your whole document
@@ -73,6 +139,29 @@ export function TutorialView() {
                     ghost highlights you can hover to read; apply them all into a fresh tab to explore the
                     recommended direction, or regenerate for a different set.
                 </p>
+
+                <h2 className="tutorial-section-title">Walkthrough</h2>
+                <p className="tutorial-intro">
+                    Follow along step by step — each clip shows one move in a typical idea-development flow.
+                </p>
+                <ol className="tutorial-walkthrough">
+                    {steps.map((step, i) => (
+                        <li key={step.name} className="tutorial-step">
+                            <div className="tutorial-step-head">
+                                <span className="tutorial-step-num">{i + 1}</span>
+                                <h3 className="tutorial-step-name">{step.name}</h3>
+                            </div>
+                            <p className="tutorial-step-text">{step.text}</p>
+                            <video
+                                src={step.video}
+                                controls
+                                preload="metadata"
+                                playsInline
+                                className="tutorial-video"
+                            />
+                        </li>
+                    ))}
+                </ol>
             </div>
         </div>
     );
