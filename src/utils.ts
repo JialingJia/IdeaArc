@@ -1,9 +1,46 @@
 import type { RefEntry } from './types';
 
+/** Escape a string for safe use inside an HTML attribute value. */
+function escapeAttr(s: string): string {
+    return s
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+/**
+ * Convert inline markdown — bold, italic, and LaTeX math — to HTML.
+ *
+ * Math regions ($…$ and $$…$$) are stashed as placeholders first so that
+ * LaTeX characters like * or _ are never mis-parsed as emphasis markers.
+ * After bold/italic substitution the placeholders are restored as the
+ * <span data-type="inlineMath"> nodes that @aarkue/tiptap-math-extension expects.
+ */
+function inlineToHtml(text: string): string {
+    const stash: string[] = [];
+    // Stash math spans — longest delimiter ($$) first to avoid partial matches
+    let out = text.replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+?)\$/g, (_m, block, inline) => {
+        const latex = (block ?? inline).trim();
+        const display = block !== undefined ? 'yes' : 'no';
+        stash.push(
+            `<span data-type="inlineMath" data-latex="${escapeAttr(latex)}" data-evaluate="no" data-display="${display}"></span>`
+        );
+        return `\x00${stash.length - 1}\x00`;
+    });
+    // Safe to apply bold / italic now that math is protected
+    out = out
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>');
+    // Restore math nodes
+    return out.replace(/\x00(\d+)\x00/g, (_, i) => stash[+i]);
+}
+
 /**
  * Converts a small subset of markdown used by AI text operations into HTML
  * so Tiptap (which only accepts HTML) renders it correctly.
- * Handles: **bold**, *italic*, ## headings, bullet lists, and paragraph breaks.
+ * Handles: **bold**, *italic*, $math$, $$math$$, ## headings,
+ *          bullet lists, numbered lists, GFM pipe tables, and paragraph breaks.
  */
 export function markdownToHtml(md: string): string {
     return md
@@ -14,10 +51,7 @@ export function markdownToHtml(md: string): string {
             // Headings
             if (/^#{1,6}\s/.test(block)) {
                 const level = block.match(/^(#{1,6})/)![1].length;
-                const text = block
-                    .replace(/^#{1,6}\s+/, '')
-                    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                    .replace(/\*(.*?)\*/g, '<em>$1</em>');
+                const text = inlineToHtml(block.replace(/^#{1,6}\s+/, ''));
                 return `<h${level}>${text}</h${level}>`;
             }
             // GFM pipe table: every non-empty line starts and ends with |
@@ -36,9 +70,9 @@ export function markdownToHtml(md: string): string {
                     else { rows.push(cells); }
                 }
                 if (!headerRow) return `<p>${block}</p>`;
-                const ths = headerRow.map(h => `<th>${h}</th>`).join('');
+                const ths = headerRow.map(h => `<th>${inlineToHtml(h)}</th>`).join('');
                 const trs = rows.map(r =>
-                    `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`
+                    `<tr>${r.map(c => `<td>${inlineToHtml(c)}</td>`).join('')}</tr>`
                 ).join('');
                 return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
             }
@@ -47,19 +81,18 @@ export function markdownToHtml(md: string): string {
             if (lines.every(l => /^\s*[-*]\s/.test(l) || l.trim() === '')) {
                 const items = lines
                     .filter(l => /^\s*[-*]\s/.test(l))
-                    .map(l => {
-                        const text = l.replace(/^\s*[-*]\s+/, '')
-                            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                            .replace(/\*(.*?)\*/g, '<em>$1</em>');
-                        return `<li>${text}</li>`;
-                    });
+                    .map(l => `<li>${inlineToHtml(l.replace(/^\s*[-*]\s+/, ''))}</li>`);
                 return `<ul>${items.join('')}</ul>`;
             }
-            // Normal paragraph — inline bold/italic, preserve single newlines as <br>
-            const html = block
-                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                .replace(/\*(.*?)\*/g, '<em>$1</em>')
-                .replace(/\n/g, '<br>');
+            // Numbered list block — each line starting with "1. " "2. " etc.
+            if (lines.every(l => /^\s*\d+\.\s/.test(l) || l.trim() === '')) {
+                const items = lines
+                    .filter(l => /^\s*\d+\.\s/.test(l))
+                    .map(l => `<li>${inlineToHtml(l.replace(/^\s*\d+\.\s+/, ''))}</li>`);
+                return `<ol>${items.join('')}</ol>`;
+            }
+            // Normal paragraph — inline formatting, preserve single newlines as <br>
+            const html = inlineToHtml(block).replace(/\n/g, '<br>');
             return `<p>${html}</p>`;
         })
         .join('');
@@ -137,24 +170,25 @@ export function stripCitationTags(text: string): string {
 
 /**
  * Convert LLM output containing author-date citations with hidden
- * [PAPER:<id>] trailers into clickable inline <cite> marks.
+ * [PAPER:<id>] trailers into compact numbered <cite> marks.
  *
  *   Example input : "...caching (Smith et al., 2024)[PAPER:p_abc] adjusts..."
  *   Example output: "...caching <cite class=\"inline-citation\"
  *                    data-paper-id=\"p_abc\" role=\"button\"
- *                    tabindex=\"0\">(Smith et al., 2024)</cite> adjusts..."
+ *                    tabindex=\"0\">[1]</cite> adjusts..."
+ *
+ * The number is the 1-based index of the paper in the `refs` array, which
+ * matches the numbered list shown in the References panel. Indices are stable
+ * because mergeReferences always appends new entries without reordering.
  *
  * If a [PAPER:<id>] token has no matching entry in `refs`, the visible
- * author-date text is left as plain text (no mark) and the trailer is
- * stripped. Also strips any orphaned [PAPER:<id>] tokens.
- *
- * Legacy numeric `[N]` markers that follow a paragraph-ending refs block
- * are handled by stripLegacyRefsBlocks; this function leaves inline `[N]`
- * in body text untouched (not clickable, but not destructive).
+ * author-date text is left as plain text and the trailer is stripped.
+ * Orphaned [PAPER:<id>] tokens are also stripped.
  */
 export function transformCitations(rawHtml: string, refs: RefEntry[]): string {
     if (!rawHtml) return rawHtml;
-    const known = new Set((refs || []).map(r => r.paperId).filter(Boolean));
+    const indexMap = new Map<string, number>();
+    (refs || []).forEach((r, i) => { if (r?.paperId) indexMap.set(r.paperId, i + 1); });
 
     // Match: optional visible text like "(Smith et al., 2024)" immediately
     // followed by [PAPER:<id>]. The visible-text group is optional so we
@@ -164,13 +198,13 @@ export function transformCitations(rawHtml: string, refs: RefEntry[]): string {
     return rawHtml.replace(re, (_match, visible: string | undefined, paperId: string) => {
         const pid = (paperId || '').trim();
         if (!pid) return visible || '';
-        if (!known.has(pid)) {
-            // Strip the trailer; keep visible text if present (degrades gracefully).
-            return visible || '';
+        const refNum = indexMap.get(pid);
+        if (refNum === undefined) {
+            // Unknown ref — strip entirely (visible text may be hallucinated placeholder).
+            return '';
         }
-        const safeVisible = visible ? visible : `(${pid})`;
         const safeId = pid.replace(/"/g, '&quot;');
-        return `<cite class="inline-citation" data-paper-id="${safeId}" role="button" tabindex="0">${safeVisible}</cite>`;
+        return `<cite class="inline-citation" data-paper-id="${safeId}" role="button" tabindex="0">[${refNum}]</cite>`;
     });
 }
 

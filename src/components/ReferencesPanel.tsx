@@ -83,7 +83,7 @@ export function ReferencesPanel() {
                     </div>
                     {count === 0 ? (
                         <div style={{ padding: '16px', color: '#64748b', fontSize: 13 }}>
-                            No references yet. Run an Elaborate / Reframe / Critique / Distill / Associate op — cited papers will appear here.
+                            No references yet. Run a Frame / Distill / Elaborate / Critique / Infer step — cited papers will appear here.
                         </div>
                     ) : (
                     <ol className="refs-floating-list" ref={listRef}>

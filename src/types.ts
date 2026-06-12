@@ -89,6 +89,57 @@ export type TrajectoryNode = {
     version: string;
 }
 
+// ---------------------------------------------------------------------------
+// Annotation + Pipeline types (new interaction model)
+// ---------------------------------------------------------------------------
+export type FunctionType =
+    | 'distill' | 'elaborate' | 'critique'
+    | 'frame' | 'synthesize' | 'infer';
+
+// Concise, usage-guiding descriptions for each scaffolding function.
+// Shown as tooltips in the annotation menu and as guidance in the Configure panel.
+export const FUNCTION_DESCRIPTIONS: Record<FunctionType, string> = {
+    frame: 'Turn a vague observation into a sharp problem statement.',
+    distill: 'Unpack a broad concept into sharper, more specific sub-concepts.',
+    elaborate: 'Expand a part with concrete detail, grounded in references you attach.',
+    synthesize: 'Combine several annotated parts into one unified, stronger idea.',
+    infer: 'Derive research questions, hypotheses, methods, or contributions from the idea.',
+    critique: 'Stress-test the idea against your criteria and gaps in the literature.',
+};
+
+export type InferenceType = 'research_questions' | 'hypotheses' | 'methodology' | 'contributions';
+
+export type AnnotationConfig =
+    | { type: 'distill'; selectedConcepts: string[]; appendExplanations: boolean }
+    | { type: 'elaborate'; motivation: string; paperIds: string[]; paperObjects: any[] }
+    | { type: 'critique'; criteria: { name: string; description: string }[] }
+    | { type: 'frame'; selectedIndex: number; refinement: string }
+    | { type: 'synthesize'; selectedAnnotationIds: string[]; direction: string }
+    | { type: 'infer'; inferenceTypes: InferenceType[]; direction: string }
+
+export interface Annotation {
+    id: string;
+    tabId: string;
+    functionType: FunctionType;
+    selectedText: string;
+    loadingState: 'idle' | 'loading' | 'ready' | 'error';
+    options: any;
+    refsStructured?: RefEntry[];
+    theoreticalFrameworks?: Record<string, string[]>;
+    config: AnnotationConfig;
+}
+
+export interface Suggestion {
+    id: string;
+    tabId: string;
+    selectedText: string;
+    functionType: FunctionType;
+    rationale: string;
+}
+
+export type PipelineRunState = 'idle' | 'running' | 'paused' | 'done' | 'error';
+export type StepProgress = 'pending' | 'running' | 'done' | 'error';
+
 export interface EditorState {
     activeTabId: string | null;
     tabs: EditorTab[];

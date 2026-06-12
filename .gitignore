@@ -1,50 +1,48 @@
-# Dependencies
+# ─── Dependencies ────────────────────────────────────────────────────────────
 node_modules/
+
+# ─── Build output ────────────────────────────────────────────────────────────
 dist/
+build/
 
-# TypeScript build cache (auto-generated, not source)
+# ─── Build / tooling caches (auto-generated) ─────────────────────────────────
 *.tsbuildinfo
-
+.vite/
 # Compiled vite config outputs (generated from vite.config.ts)
 vite.config.js
 vite.config.d.ts
 
-# Python virtual environment & cache
+# ─── Python ──────────────────────────────────────────────────────────────────
 backend/venv/
-backend/__pycache__/
-backend/*.pyc
-backend/*.pyo
 **/__pycache__/
 *.py[cod]
-.claude/
 
-# Environment variables (never commit secrets!)
+# ─── Environment & secrets (never commit secrets!) ───────────────────────────
 .env
-backend/.env
-.env.local
 .env.*
 *.env
-
-# Firebase credentials and specific backend folders
+backend/.env
 backend/firebase-service-account.json
+# ...but keep the example template tracked
+!.env.example
+
+# ─── Backend local data / dev artifacts ──────────────────────────────────────
 backend/user_graphs/
 backend/scratch/
+backend/eval/
 
-# macOS
-.DS_Store
-.AppleDouble
+# ─── Firebase ────────────────────────────────────────────────────────────────
+.firebase/
 
-# Editor
-.vscode/
-.idea/
-
-# Logs
+# ─── Logs ────────────────────────────────────────────────────────────────────
 *.log
 npm-debug.log*
 
-# Build output
-dist/
-build/
+# ─── Editor / tooling ────────────────────────────────────────────────────────
+.vscode/
+.idea/
+.claude/
 
-# eval results
-backend/eval/
+# ─── OS junk ─────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble

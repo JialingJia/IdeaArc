@@ -122,14 +122,13 @@ def unified_agent():
 
 
 # ===========================================================================
-# STREAMING DIALOGUE ENDPOINT
+# STREAMING ENDPOINT
 # ===========================================================================
 
 @agent_bp.route('/stream', methods=['POST'])
 def agent_stream():
     """
-    SSE streaming endpoint for associate and think-outside-the-box dialogue turns.
-    Also handles the dialogue synthesize conclusion.
+    SSE streaming endpoint for baseline chat turns.
     """
     uid = _get_uid()
     

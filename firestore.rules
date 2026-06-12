@@ -17,6 +17,11 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
+    // Annotation + pipeline state is per-user
+    match /annotation_state/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
     // Canvas state (nodes, edges) is per-user
     match /canvas_state/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;

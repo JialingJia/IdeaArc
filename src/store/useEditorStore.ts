@@ -1,67 +1,12 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage, StateStorage } from 'zustand/middleware';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import { EditorState } from '../types';
 import { v4 as uuidv4 } from 'uuid';
-import { db, auth } from '../services/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { createFirestoreStorage } from './firestoreStorage';
+import { syncAnnotationsWithCloud, clearAnnotationData } from './useAnnotationStore';
 
-// --- CUSTOM FIRESTORE STORAGE ---
-// Stores the full Zustand persist envelope (including {state, version}) as a
-// single string field in Firestore. This guarantees getItem returns exactly
-// what setItem wrote, preserving the roundtrip contract.
-//
-// Firestore writes are debounced (2s) so rapid state changes (e.g. typing)
-// don't spam the API. localStorage is always updated immediately for
-// offline / guest mode.
-
-let _firestoreSaveTimeout: ReturnType<typeof setTimeout> | null = null;
-
-const firestoreStorage: StateStorage = {
-    getItem: async (name: string): Promise<string | null> => {
-        const user = auth?.currentUser;
-        if (user && db) {
-            try {
-                const docRef = doc(db!, 'editor_state', user.uid);
-                const docSnap = await getDoc(docRef);
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    // Return the raw Zustand envelope string
-                    if (data._zustand) {
-                        return data._zustand as string;
-                    }
-                }
-            } catch (err) {
-                console.error('Firestore load error:', err);
-            }
-        }
-        // Fallback to localStorage (guest mode or first-time cloud user)
-        return localStorage.getItem(name);
-    },
-
-    setItem: async (name: string, value: string): Promise<void> => {
-        // Always update localStorage immediately (instant offline backup)
-        localStorage.setItem(name, value);
-
-        // Debounced Firestore write — at most once every 2 seconds
-        const user = auth?.currentUser;
-        if (user && db) {
-            if (_firestoreSaveTimeout) clearTimeout(_firestoreSaveTimeout);
-            _firestoreSaveTimeout = setTimeout(async () => {
-                try {
-                    const docRef = doc(db!, 'editor_state', user.uid);
-                    // Store the full Zustand envelope as a single string field
-                    await setDoc(docRef, { _zustand: value });
-                } catch (err) {
-                    console.error('Firestore save error:', err);
-                }
-            }, 2000);
-        }
-    },
-
-    removeItem: async (name: string): Promise<void> => {
-        localStorage.removeItem(name);
-    },
-};
+// Per-user Firestore-backed storage for the editor state (see firestoreStorage.ts).
+const firestoreStorage = createFirestoreStorage('editor_state');
 
 export const useEditorStore = create<EditorState>()(
     persist(
@@ -219,7 +164,10 @@ export const useEditorStore = create<EditorState>()(
  * This should be called by the AuthGate or top-level component.
  */
 export async function syncTrajectoryWithCloud() {
-    await useEditorStore.persist.rehydrate();
+    await Promise.all([
+        useEditorStore.persist.rehydrate(),
+        syncAnnotationsWithCloud(),
+    ]);
 }
 
 /**
@@ -234,4 +182,6 @@ export function clearLocalData() {
 
     // Reset in-memory store so the UI empties immediately
     useEditorStore.getState().resetSession();
+    // Also clear annotations + pipeline state
+    clearAnnotationData();
 }

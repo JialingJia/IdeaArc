@@ -5,10 +5,9 @@ import { v4 as uuidv4 } from 'uuid';
 import '@xyflow/react/dist/style.css';
 import { useStore } from './store/useStore';
 import { IdeaNode } from './components/canvas_board/IdeaNode';
-import { GlobalModals } from './components/Modals';
 import { HistoryTracker } from './components/canvas_board/HistoryTracker';
 import { useUiStore } from './store/useUiStore';
-import { Trash2, StickyNote, MessageSquareShare } from 'lucide-react';
+import { Trash2, StickyNote } from 'lucide-react';
 
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { KnowledgeGraphExplorer } from './components/canvas_board/KnowledgeGraphExplorer';
@@ -177,27 +176,6 @@ function TrackerCanvas() {
                         <Trash2 size={18} />
                     </button>
 
-                    {/* Import ChatGPT */}
-                    <button
-                        onClick={() => useUiStore.getState().openModal('chatgpt-import')}
-                        style={{
-                            padding: '8px',
-                            background: '#ffffff',
-                            color: '#0ea5e9',
-                            border: '1px solid #e0f2fe',
-                            borderRadius: '8px',
-                            cursor: 'pointer',
-                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            transition: 'all 0.2s'
-                        }}
-                        title="Import ChatGPT Conversation"
-                    >
-                        <MessageSquareShare size={18} />
-                    </button>
-
                     {/* Sticky Memo */}
                     <button
                         onClick={() => {
@@ -246,17 +224,18 @@ function TrackerCanvas() {
 }
 
 import { DocumentEditor } from './components/DocumentEditor';
-import { IdeaTrajectory } from './components/IdeaTrajectory';
+import { AnnotationSidebar } from './components/AnnotationSidebar';
 import { BaselineChat } from './components/BaselineChat';
 import { ReferencesPanel } from './components/ReferencesPanel';
 import { Link } from 'react-router-dom';
+import { useEditorStore } from './store/useEditorStore';
 
 function EditorWorkspace() {
+    const activeTabId = useEditorStore(state => state.activeTabId);
     return (
         <div className="app-container">
             <DocumentEditor />
-            <IdeaTrajectory />
-            <GlobalModals />
+            <AnnotationSidebar activeTabId={activeTabId} />
         </div>
     );
 }
@@ -280,7 +259,6 @@ export default function App() {
                 <Route path="/canvas" element={
                     <ReactFlowProvider>
                         <TrackerCanvas />
-                        <GlobalModals />
                         <div style={{ position: 'absolute', bottom: 20, left: 20, zIndex: 100 }}>
                             <Link to="/" style={{ background: '#3b82f6', color: 'white', padding: '8px 16px', borderRadius: '8px', textDecoration: 'none', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)' }}>
                                 Back to Editor

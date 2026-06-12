@@ -52,6 +52,16 @@ def _apa_author_string(authors: list) -> str:
     return f"{_last(authors[0])} et al."
 
 
+def _strip_cite_tags(text: str) -> str:
+    """Strip <cite> HTML elements but keep their visible text.
+    Prevents LLMs from seeing data-paper-id attributes and reproducing
+    citation IDs for papers absent from their provided literature context.
+    """
+    if not text:
+        return text
+    return re.sub(r'<cite[^>]*>(.*?)</cite>', r'\1', text, flags=re.DOTALL)
+
+
 def _parse_paper_block(block: str) -> dict:
     """Parse a search_papers tool output block into a dict.
 
@@ -153,11 +163,11 @@ def _gap_aware_enrich(graph, node_id_or_list, idea_title: str, idea_description:
     
     existing_text = "\n\n---\n\n".join(formatted_existing) if formatted_existing else "None"
 
-    prompt = f"""You are an expert academic researcher. 
+    prompt = f"""You are an expert academic researcher.
 Your goal is to carefully review existing literature and determine if we need to search for new academic papers to support a specific task.
 You are evaluating papers for this new idea:
 Title: {idea_title}
-Description: {idea_description}
+Description: {_strip_cite_tags(idea_description)}
 
 Task Context: {task_context}
 
@@ -215,7 +225,7 @@ If no relevant papers can be found, return an empty list: [].
     # ROBUST FALLBACK: if the agent couldn't pick any papers AND the graph had
     # no existing papers for this node, do a single direct hybrid_search so we
     # always return *some* grounded literature for the LLM to cite.
-    # This keeps reframe / elaborate / critique / etc. from silently rendering
+    # This keeps frame / elaborate / critique / infer / etc. from silently rendering
     # zero citations on cold-start nodes whenever the ReAct agent stalls.
     if not selected_ids and not existing_papers:
         try:
@@ -343,6 +353,46 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         session_id: Session/node ID.
     """
     # -----------------------------------------------------------------------
+    # SUGGEST — propose scaffolding annotations across the document
+    # -----------------------------------------------------------------------
+    if operation == "suggest_scaffolds":
+        valid_types = {"frame", "distill", "elaborate", "synthesize", "critique", "infer"}
+        document = node_content.get("description", "") or selected_text
+        exclude_texts = user_input.get("excludeTexts", []) if isinstance(user_input, dict) else []
+
+        prompt = f"Document:\n{document}\n\n"
+        if exclude_texts:
+            prompt += (
+                "AVOID suggesting these spans (already shown). Find DIFFERENT opportunities:\n"
+                f"{json.dumps(exclude_texts)}\n\n"
+            )
+        prompt += "Return the JSON array of suggestions now."
+
+        result = _run_chain(cfg["persona"], prompt)
+        try:
+            items = json.loads(clean_json_string(result))
+            if not isinstance(items, list):
+                items = []
+        except Exception as e:
+            print(f"[suggest_scaffolds] JSON parse failed: {e}")
+            items = []
+
+        suggestions = []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            text = (it.get("selectedText") or "").strip()
+            ftype = (it.get("functionType") or "").strip().lower()
+            rationale = (it.get("rationale") or "").strip()
+            if text and ftype in valid_types:
+                suggestions.append({
+                    "selectedText": text,
+                    "functionType": ftype,
+                    "rationale": rationale,
+                })
+        return {"output": suggestions, "refs": "", "paperIds": []}
+
+    # -----------------------------------------------------------------------
     # TEXT operations — distill, elevate, revise
     # -----------------------------------------------------------------------
     if operation == "distill":
@@ -367,6 +417,27 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             # Lazy Loading: Return domains immediately without fetching literature
             return {"output": result_map, "refs": "", "paperIds": []}
 
+        elif sub_op == "theoretical_taxonomy":
+            taxonomy_persona = (
+                "You are an expert in academic research frameworks and theoretical literature. "
+                "Given a concept or term, identify whether well-established, peer-reviewed theoretical "
+                "taxonomies or classification frameworks exist for it. "
+                "Return a JSON object where each key is 'Framework Name (Author(s), Year)' and the value "
+                "is an array of the named sub-types or categories defined by that framework. "
+                "Only include frameworks that are genuinely well-known and cited in the literature. "
+                "If no well-known theoretical taxonomy exists for this concept, return an empty JSON object {}. "
+                "Return ONLY the JSON object — no markdown, no preamble, no explanation."
+            )
+            result = _run_chain(taxonomy_persona, f"Concept: {selected_text}")
+            try:
+                result_map = json.loads(clean_json_string(result))
+                if not isinstance(result_map, dict):
+                    result_map = {}
+            except Exception as e:
+                print(f"[distill/theoretical_taxonomy] JSON parse failed: {e}")
+                result_map = {}
+            return {"output": result_map, "refs": "", "paperIds": []}
+
         elif sub_op == "more_domains":
             existing_domains = user_input.get("existingDomains", [])
             new_domains = user_input.get("newDomains", "")
@@ -376,10 +447,10 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 f"And the existing distillation domains: {json.dumps(existing_domains)}\n"
             )
             if new_domains:
-                prompt += f"The user has specifically requested to explore these domain(s): {new_domains}. You MUST include these requested domains as keys in your response.\n"
+                prompt += f"The user has specifically requested to explore this domain: {new_domains}. You MUST include this requested domain as a key in your response.\n"
             
             prompt += (
-                "Suggest 2-3 total NEW distinct research domains (prioritizing the requested ones) and 3 concepts for each. "
+                "Suggest 3 sub-concepts under user suggested domain. "
                 "CRITICAL: Do NOT include any of the existing domains listed above as keys. Only output NEW domain keys. "
                 "Output ONLY a strict JSON object with domain keys and concept array values."
             )
@@ -398,7 +469,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             prompt = (
                 f"Based on the text: {selected_text}\n"
                 f"The domain '{target_domain}' already has these concepts: {json.dumps(existing_concepts)}.\n"
-                f"Suggest 3 MORE concise concepts for this domain that are DIFFERENT from the existing ones. "
+                f"Suggest 3 MORE sub-concepts for this domain that are DIFFERENT from the existing ones. "
                 "Output ONLY a flat JSON array of 3 strings."
             )
             result = _run_chain(cfg["persona"], prompt)
@@ -412,8 +483,18 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         elif sub_op == "finalize":
             selected_concepts = user_input.get("selectedConcepts", [])
             append_explanations = user_input.get("appendExplanations", False)
-            
-            # Target literature search only for the selected concepts
+            theoretical_frameworks = user_input.get("theoreticalFrameworks", {})
+
+            # Separate theory-grounded concepts from LLM-suggested ones
+            concept_to_framework: dict[str, str] = {}
+            for framework_name, subtypes in theoretical_frameworks.items():
+                for subtype in subtypes:
+                    if subtype in selected_concepts:
+                        concept_to_framework[subtype] = framework_name
+            theory_concepts = [c for c in selected_concepts if c in concept_to_framework]
+            regular_concepts = [c for c in selected_concepts if c not in concept_to_framework]
+
+            # Literature enrichment (used for regular concepts' explanations)
             task_context_str = ", ".join(selected_concepts)
             abs_ctx, refs, p_ids, refs_structured = _gap_aware_enrich(
                 graph,
@@ -423,121 +504,74 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 task_context=f"Grounding these specific extracted concepts: {task_context_str}. Source text: {selected_text}",
                 recursion_limit=7
             )
-            
+
             # Link all selected concepts to the KG safely
             for concept in selected_concepts[:10]:
                 graph.add_idea_node(node_id)
                 concept_id = graph.add_concept(concept[:120])
                 graph.link(node_id, "has_concept", concept_id)
-            
-            # Fetch explanations if requested
+
+            from config.operations import OPERATION_CONFIG as _OP_CFG
             explanations = {}
+
             if append_explanations:
-                paper_section = _build_paper_section(abs_ctx)
-                extra_format_rules = (
-                    "\n\nADDITIONAL RULES for explanations:\n"
-                    "  - Copy the citation format EXACTLY from the 'Cite as:' hint (1 author: 'Smith'; 2 authors: 'Smith & Jones'; 3+: 'Smith et al.').\n"
-                    "  - Do NOT wrap citations in bold/italic/markdown (no `**`, no `_`, no `<b>`).\n"
-                    "  - Each explanation must be ONE sentence only."
-                )
-                prompt = (
-                    f"Based on the context of '{node_content.get('title')}', "
-                    f"provide a one-sentence academic explanation for each of the following concepts: "
-                    f"{', '.join(selected_concepts)}."
-                    f"{paper_section}{extra_format_rules}\n\n"
-                    "Return ONLY a strict JSON object where keys are the concepts and values are the explanation strings."
-                )
-                from config.operations import OPERATION_CONFIG as _OP_CFG
-                result = _run_chain(_OP_CFG["distill-explain"]["persona"], prompt)
-                try:
-                    explanations = json.loads(clean_json_string(result))
-                except:
-                    explanations = {term: "" for term in selected_concepts}
-            
+                # Theory-grounded concepts: return canonical definitions from the framework
+                if theory_concepts:
+                    lines = [
+                        "For each concept below, provide its canonical one-sentence academic definition "
+                        "exactly as established in the referenced theoretical framework. "
+                        "Do NOT situate it in any broader context — return only the definition the framework gives it. "
+                        "Return ONLY a strict JSON object mapping concept names to definition strings."
+                    ]
+                    for concept in theory_concepts:
+                        lines.append(f'- "{concept}" from {concept_to_framework[concept]}')
+                    theory_result = _run_chain(_OP_CFG["distill-explain"]["persona"], "\n".join(lines))
+                    try:
+                        explanations.update(json.loads(clean_json_string(theory_result)))
+                    except Exception:
+                        for c in theory_concepts:
+                            explanations[c] = ""
+
+                # Regular concepts: context-situated explanations grounded in literature
+                if regular_concepts:
+                    paper_section = _build_paper_section(abs_ctx)
+                    extra_format_rules = (
+                        "\n\nADDITIONAL RULES for explanations:\n"
+                        "  - Copy the citation format EXACTLY from the 'Cite as:' hint (1 author: 'Smith'; 2 authors: 'Smith & Jones'; 3+: 'Smith et al.').\n"
+                        "  - Do NOT wrap citations in bold/italic/markdown (no `**`, no `_`, no `<b>`).\n"
+                        "  - Each explanation must be ONE sentence only."
+                    )
+                    prompt = (
+                        f"Based on the context of '{node_content.get('title')}', "
+                        f"provide a one-sentence academic explanation for each of the following concepts: "
+                        f"{', '.join(regular_concepts)}."
+                        f"{paper_section}{extra_format_rules}\n\n"
+                        "Return ONLY a strict JSON object where keys are the concepts and values are the explanation strings."
+                    )
+                    result = _run_chain(_OP_CFG["distill-explain"]["persona"], prompt)
+                    try:
+                        explanations.update(json.loads(clean_json_string(result)))
+                    except Exception:
+                        for c in regular_concepts:
+                            explanations[c] = ""
+
             return {"output": {"explanations": explanations}, "refs": refs, "paperIds": p_ids, "refsStructured": refs_structured}
 
-    # ELEVATE / REVISE
-    elif operation in ("elevate", "revise"):
-        count = cfg["output_count"]
-        persona = cfg["persona"].format(count=count)
-        node_id = user_input.get("nodeId", "")
-
-        if operation == "elevate":
-            sub_op = user_input.get("subOperation", "initial")
-            existing = user_input.get("existingElevations", [])
-            
-            user_reflections = user_input.get('userReflections', '')
-            custom_direction = user_input.get('customDirection', '')
-            
-            task_ctx = f"Operation: {operation}. User reflections/goals: {json.dumps(user_reflections)}."
-            if custom_direction:
-                task_ctx += f" Custom direction provided by user: {custom_direction}."
-            task_ctx += f" Text to modify: {selected_text}"
-            
-            if sub_op == "more" and existing:
-                task_ctx += f" Avoid repeating these existing suggestions: {json.dumps(existing)}"
-
-            abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
-                graph,
-                node_id,
-                idea_title=node_content.get('title', ''),
-                idea_description=node_content.get('description', ''),
-                task_context=task_ctx,
-                start_index=len(existing) + 1 if sub_op == "more" else 1,
-                recursion_limit=7
-            )
-
-            paper_section = _build_paper_section(abstracts_ctx)
-            
-            prompt_content = f"User reflections/goals: {json.dumps(user_reflections)}\n"
-            if custom_direction:
-                prompt_content += f"User's specific direction: {custom_direction}\n"
-            lines = [l.strip() for l in selected_text.split('\n') if l.strip()]
-            if len(lines) > 1:
-                numbered = '\n'.join(f"{i+1}. {l}" for i, l in enumerate(lines))
-                prompt_content += (
-                    f"Source concepts (find the unifying thread across ALL of these — "
-                    f"do not list or concatenate them, write as cohesive academic prose):\n"
-                    f"{numbered}{paper_section}"
-                )
-            else:
-                prompt_content += f"Text to elevate: {selected_text}{paper_section}"
-            
-            if sub_op == "more" and existing:
-                prompt_content += f"\n\nCRITICAL: Provide {count} NEW suggestions that are DIFFERENT from these: {json.dumps(existing)}."
-
-            result = _run_chain(persona, prompt_content)
-            result = clean_json_string(result)
-            try:
-                parsed = json.loads(result)
-            except json.JSONDecodeError:
-                parsed = [result]
-            # Elevate now returns [{label, theme}, ...]; dedup citations only in `theme`.
-            # Fall back gracefully if the LLM still emits plain strings.
-            deduped = []
-            for item in parsed:
-                if isinstance(item, dict) and "theme" in item:
-                    deduped.append({**item, "theme": _dedup_citations(item["theme"])})
-                elif isinstance(item, str):
-                    deduped.append(_dedup_citations(item))
-                else:
-                    deduped.append(item)
-            return {"output": deduped, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
-        else:
-            # REVISE: No literature enrichment, faster response
-            # Include surrounding document content for cohesion-aware revision
-            doc_context = node_content.get('description', '')
-            doc_section = (
-                f"\n\nFull document context (for reference only — revise only the highlighted text):\n{doc_context}"
-                if doc_context and doc_context.strip() else ""
-            )
-            result = _run_chain(
-                persona,
-                f"User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}\n"
-                f"Text to strictly modify: {selected_text}{doc_section}"
-            )
-            result = clean_json_string(result)
-            return {"output": result.strip('"').strip("'"), "refs": "", "paperIds": []}
+    # REVISE — refine highlighted text, no literature enrichment
+    elif operation == "revise":
+        persona = cfg["persona"].format(count=cfg["output_count"])
+        doc_context = _strip_cite_tags(node_content.get('description', ''))
+        doc_section = (
+            f"\n\nFull document context (for reference only — revise only the highlighted text):\n{doc_context}"
+            if doc_context and doc_context.strip() else ""
+        )
+        result = _run_chain(
+            persona,
+            f"User reflections/goals: {json.dumps(user_input.get('userReflections', ''))}\n"
+            f"Text to strictly modify: {selected_text}{doc_section}"
+        )
+        result = clean_json_string(result)
+        return {"output": result.strip('"').strip("'"), "refs": "", "paperIds": []}
 
     # -----------------------------------------------------------------------
     # REGISTER CONCEPT — write user-selected concept to graph after confirm
@@ -559,66 +593,172 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         return {"output": "ok"}
 
     # -----------------------------------------------------------------------
-    # REFRAME — stage 1: generate directions
+    # FRAME (problem construction) — pre-generate alternative framings
     # -----------------------------------------------------------------------
-    elif operation == "reframe":
+    elif operation == "frame":
         count = cfg["output_count"]
         persona = cfg["persona"].format(count=count)
         sub_op = user_input.get("subOperation", "initial")
-        existing = user_input.get("existingReframes", [])
-        new_domains = user_input.get("newDomains", "")
-        
-        prompt = f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n"
-        if new_domains:
-            prompt += f"Target Domains: {new_domains}\n"
-        else:
-            prompt += "Goal: Suggest diverse, creative repositioning directions across different fields.\n"
+        existing = user_input.get("existingFramings", [])
 
+        prompt = (
+            f"Rough research idea:\n"
+            f"Title: {node_content.get('title')}\n"
+            f"Description: {_strip_cite_tags(node_content.get('description', ''))}\n"
+        )
+        if selected_text:
+            prompt += f"Focus on this highlighted portion: {selected_text}\n"
         if sub_op == "more" and existing:
-            prompt += f"\nCRITICAL: Provide {count} NEW directions that are DIFFERENT from these: {json.dumps(existing)}."
+            prompt += f"\nCRITICAL: Provide {count} NEW framings that are DIFFERENT from these: {json.dumps(existing)}."
 
         result = _run_chain(persona, prompt)
         match = re.search(r'\[.*\]', result, re.DOTALL)
-        directions = json.loads(match.group(0) if match else clean_json_string(result))
-        return {"output": directions}
+        try:
+            framings = json.loads(match.group(0) if match else clean_json_string(result))
+        except (json.JSONDecodeError, ValueError) as e:
+            print(f"[frame] JSON parse failed: {e}")
+            return {"output": [], "refs": "", "paperIds": [], "refsStructured": []}
+        return {"output": framings, "refs": "", "paperIds": [], "refsStructured": []}
 
     # -----------------------------------------------------------------------
-    # REFRAME-FINALIZE — stage 2: full rewrite
+    # FRAME-FINALIZE — write structured problem statement from selected framing
     # -----------------------------------------------------------------------
-    elif operation in ("reframe-finalize", "reframe-structured-finalize"):
-        selected_direction = context.get("selectedDirection", "")
-        parent_id = context.get("nodeId", "") # The front-end passed the original idea ID as nodeId
+    elif operation == "frame-finalize":
+        selected_framing = context.get("selectedFraming", "")
+        framing_type = context.get("framingType", "")
+        refinement = context.get("refinement", "")
+        node_id = context.get("nodeId", "")
+        prior_outputs = user_input.get("priorStepOutputs", "").strip() if isinstance(user_input, dict) else ""
+
         abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
             graph,
-            parent_id,
+            node_id,
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
-            task_context=f"Reframing direction: {selected_direction}",
-            recursion_limit=10
+            task_context=f"Constructing a problem statement using a '{framing_type}' framing: {selected_framing}",
+            recursion_limit=7
         )
 
         paper_section = _build_paper_section(abstracts_ctx)
-        result = _run_chain(
-            cfg["persona"].format(count=1),
-            f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n"
-            f"Selected Reframing Direction: {selected_direction}{paper_section}"
+        prior_section = f"\n\nPrior Pipeline Results (additional context):\n{prior_outputs}" if prior_outputs else ""
+        refinement_section = f"\nUser refinement guidance: {refinement}" if refinement else ""
+
+        prompt = (
+            f"Idea Title: {node_content.get('title')}\n"
+            f"Idea Description: {_strip_cite_tags(node_content.get('description', ''))}\n"
+            f"Selected Problem Framing ({framing_type}): {selected_framing}"
+            f"{refinement_section}"
+            f"{prior_section}"
+            f"{paper_section}"
         )
+        result = _run_chain(cfg["persona"].format(count=1), prompt)
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = json.loads(match.group(0) if match else clean_json_string(result))
-        
-        if operation == "reframe-structured-finalize":
-            result_json = {
-                "title":             result_json.get("title", node_content.get("title", "Reframed Idea")),
-                "problem_statement": result_json.get("problem_statement", ""),
-                "related_work":      result_json.get("related_work", ""),
-                "proposed_solution": result_json.get("proposed_solution", ""),
-                "evaluation_plan":   result_json.get("evaluation_plan", ""),
-            }
-        
-        # Knowledge Graph Fix: Properly implement Idea Node Lineage
-        if session_id and parent_id:
-            create_spawned_node(graph, parent_id, session_id, result_json)
+        return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
+    # -----------------------------------------------------------------------
+    # SYNTHESIZE — combine concepts across annotations into a novel construct
+    # -----------------------------------------------------------------------
+    elif operation == "synthesize":
+        source_annotations = user_input.get("sourceAnnotations", [])
+        direction = user_input.get("direction", "")
+        prior_outputs = user_input.get("priorStepOutputs", "").strip() if isinstance(user_input, dict) else ""
+
+        # Build a human-readable description of each source annotation
+        source_blocks = []
+        for idx, src in enumerate(source_annotations, start=1):
+            ftype = src.get("functionType", "")
+            stext = src.get("selectedText", "")
+            opts = src.get("options")
+            cfg_src = src.get("config", {})
+            block = f"Source {idx} [{ftype}] on text: \"{stext}\"\n"
+            if ftype == "distill" and isinstance(opts, dict):
+                # options is a domain -> [concepts] map; prefer selected concepts if present
+                selected = cfg_src.get("selectedConcepts", []) if isinstance(cfg_src, dict) else []
+                if selected:
+                    block += f"  Selected concepts: {', '.join(selected)}\n"
+                else:
+                    for domain, concepts in list(opts.items())[:4]:
+                        if isinstance(concepts, list):
+                            block += f"  {domain}: {', '.join(concepts)}\n"
+            elif ftype == "frame" and isinstance(opts, list):
+                sel_idx = cfg_src.get("selectedIndex", 0) if isinstance(cfg_src, dict) else 0
+                if 0 <= sel_idx < len(opts):
+                    framing = opts[sel_idx].get("framing", "") if isinstance(opts[sel_idx], dict) else ""
+                    if framing:
+                        block += f"  Problem framing: {framing}\n"
+            elif ftype == "elaborate":
+                block += "  (Literature-grounded elaboration of this concept)\n"
+            elif ftype == "critique":
+                block += "  (Critical evaluation of this idea)\n"
+            source_blocks.append(block)
+
+        sources_text = "\n".join(source_blocks) if source_blocks else "None provided."
+        direction_section = f"\nSynthesis direction: {direction}" if direction else ""
+        prior_section = f"\n\nPrior Pipeline Results (additional context):\n{prior_outputs}" if prior_outputs else ""
+
+        prompt = (
+            f"Idea Title: {node_content.get('title')}\n"
+            f"Target concept to synthesize around: {selected_text}\n\n"
+            f"Source annotations to combine:\n{sources_text}"
+            f"{direction_section}"
+            f"{prior_section}"
+        )
+        result = _run_chain(cfg["persona"].format(count=1), prompt)
+        result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
+        match = re.search(r'\{.*\}', result, re.DOTALL)
+        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        return {"output": result_json, "refs": "", "paperIds": [], "refsStructured": []}
+
+    # -----------------------------------------------------------------------
+    # INFER — generate research questions / hypotheses / methodology / contributions
+    # -----------------------------------------------------------------------
+    elif operation == "infer":
+        inference_type = user_input.get("inferenceType", "research_questions")
+        direction = user_input.get("direction", "")
+        prior_outputs = user_input.get("priorStepOutputs", "").strip() if isinstance(user_input, dict) else ""
+        node_id = context.get("nodeId", "")
+
+        inference_labels = {
+            "research_questions": "3 concise, empirically addressable research questions",
+            "hypotheses": "3 concise testable hypotheses, each with a brief theoretical rationale",
+            "methodology": "a concise research methodology and study design",
+            "contributions": "the concise theoretical, empirical, and practical contributions",
+        }
+        inference_label = inference_labels.get(inference_type, inference_labels["research_questions"])
+
+        # Literature grounding only for research questions and hypotheses
+        needs_literature = inference_type in ("research_questions", "hypotheses")
+        if needs_literature:
+            abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
+                graph,
+                node_id,
+                idea_title=node_content.get('title', ''),
+                idea_description=node_content.get('description', ''),
+                task_context=f"Generating {inference_label} for this idea. {direction}",
+                recursion_limit=7
+            )
+            paper_section = _build_paper_section(abstracts_ctx)
+        else:
+            refs_text, paper_ids, refs_structured = "", [], []
+            paper_section = ""
+
+        direction_section = f"\nFocus direction: {direction}" if direction else ""
+        prior_section = f"\n\nPrior Pipeline Results (use as the primary context):\n{prior_outputs}" if prior_outputs else ""
+        target_section = f"\nFocus on this portion: {selected_text}" if selected_text else ""
+
+        prompt = (
+            f"Idea Title: {node_content.get('title')}\n"
+            f"Idea Description: {_strip_cite_tags(node_content.get('description', ''))}"
+            f"{target_section}"
+            f"{direction_section}"
+            f"{prior_section}"
+            f"{paper_section}"
+        )
+        result = _run_chain(cfg["persona"].format(inference_label=inference_label), prompt)
+        result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
+        match = re.search(r'\{.*\}', result, re.DOTALL)
+        result_json = json.loads(match.group(0) if match else clean_json_string(result))
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
@@ -655,14 +795,32 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             lines = abs_text.split("\n")
             source = lines[0].replace("Source: ", "") if lines else aid
             title = lines[1].replace("Title: ", "") if len(lines) > 1 else "Unknown Title"
+            authors = []
+            year = None
             url = ""
+            abstract_lines = []
+            in_abstract = False
             for line in lines:
-                if line.startswith("URL: "):
-                    url = line[5:]
-                    break
-            abstract_body = "\n".join(lines[2:]).replace("Abstract: ", "")
+                if in_abstract:
+                    abstract_lines.append(line)
+                elif line.startswith("Authors: "):
+                    raw = line[9:].strip()
+                    authors = [a.strip() for a in raw.split(",")] if raw else []
+                elif line.startswith("Year: "):
+                    raw = line[6:].strip()
+                    year = int(raw) if raw.isdigit() else None
+                elif line.startswith("URL: "):
+                    url = line[5:].strip()
+                elif line.startswith("Abstract: "):
+                    abstract_lines.append(line[10:])
+                    in_abstract = True
+            abstract_body = "\n".join(abstract_lines)
+
+            author_str = _apa_author_string(authors)
+            author_date = f"({author_str}, {year})" if year else f"({author_str})"
+
             abstracts.append(
-                f"[{current_idx}] PaperId: {aid} | Cite as: (Unknown)[PAPER:{aid}]\n{abs_text}"
+                f"[{current_idx}] PaperId: {aid} | Cite as: {author_date}[PAPER:{aid}]\n{abs_text}"
             )
             reference_list.append(f"[{current_idx}] {title}. {source}. {url}" if url else f"[{current_idx}] {title}. {source}.")
 
@@ -672,14 +830,14 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 "title": title,
                 "url": url,
                 "abstract": abstract_body,
-                "authors": [],
-                "year": None,
+                "authors": authors,
+                "year": year,
                 "venue": source,
             }, link_to_node=node_id if node_id else None)
             manual_refs_structured.append({
                 "paperId": aid,
-                "authors": [],
-                "year": None,
+                "authors": authors,
+                "year": year,
                 "title": title,
                 "venue": source or "",
                 "url": url or "",
@@ -715,19 +873,24 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         selected_text = user_input.get("selectedText", "").strip()
 
         # Build the human prompt, optionally anchoring on the highlighted excerpt
+        clean_desc = _strip_cite_tags(node_content.get('description', ''))
+        prior_outputs = user_input.get("priorStepOutputs", "").strip() if isinstance(user_input, dict) else ""
+        prior_section = f"\n\nPrior Pipeline Results (use as additional context for elaboration):\n{prior_outputs}" if prior_outputs else ""
         if selected_text:
             human_prompt = (
                 f"Idea Title: {node_content.get('title')}\n"
-                f"Full Idea Description (for context): {node_content.get('description')}\n"
+                f"Full Idea Description (for context): {clean_desc}\n"
                 f"Highlighted Text to Elaborate (mirror its structure): {selected_text}\n"
                 f"User Motivation: {motivation}"
+                f"{prior_section}"
                 f"{paper_section}"
             )
         else:
             human_prompt = (
                 f"Idea Title: {node_content.get('title')}\n"
-                f"Idea Description: {node_content.get('description')}\n"
+                f"Idea Description: {clean_desc}\n"
                 f"User Motivation: {motivation}"
+                f"{prior_section}"
                 f"{paper_section}"
             )
         result = _run_chain(cfg["persona"].format(count=1), human_prompt)
@@ -759,24 +922,37 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
     # CRITIQUE
     # -----------------------------------------------------------------------
     elif operation == "critique":
-        criteria = user_input  # list of {name, description}
+        # Accept criteria either as a bare list or as a dict with a 'criteria' key
+        if isinstance(user_input, dict):
+            criteria = user_input.get("criteria", [])
+            prior_outputs = user_input.get("priorStepOutputs", "").strip()
+        else:
+            criteria = user_input  # backward-compat: bare list
+            prior_outputs = ""
         node_id = context.get("nodeId", "")
-        
+
         abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
             graph,
             node_id,
             idea_title=node_content.get("title", ""),
             idea_description=node_content.get("description", ""),
-            task_context=f"Critique criteria: {json.dumps(criteria)}",
+            task_context=(
+                "Find literature that reveals the current state of the art and any open gaps "
+                "relevant to evaluating this idea against the following criteria, so we can judge "
+                f"whether the idea closes those gaps. Criteria: {json.dumps(criteria)}"
+            ),
             recursion_limit=10
         )
 
         paper_section = _build_paper_section(abstracts_ctx)
+        prior_section = f"\nPrior Pipeline Results (additional context):\n{prior_outputs}" if prior_outputs else ""
         result = _run_chain(
             cfg["persona"].format(count=1),
             f"Idea Title: {node_content.get('title')}\n"
-            f"Idea Description: {node_content.get('description')}\n"
-            f"User's Criteria:\n{json.dumps(criteria)}{paper_section}"
+            f"Idea Description: {_strip_cite_tags(node_content.get('description', ''))}\n"
+            f"User's Criteria:\n{json.dumps(criteria)}{prior_section}{paper_section}\n\n"
+            "For each criterion: first use the retrieved literature to pinpoint the relevant gap in "
+            "existing work, then assess whether this idea addresses that gap and what remains missing."
         )
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\[.*\]', result, re.DOTALL)
@@ -787,18 +963,19 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
     # CRITIQUE REVISE (iterate on idea using critique suggestions)
     # -----------------------------------------------------------------------
     elif operation == "critique-revise":
-        critique_text = node_content.get("description", "")
+        critique_text = _strip_cite_tags(node_content.get("description", ""))
         critique_node_id = context.get("nodeId", "")
         parent_id = context.get("parentId", "")
         parent_content = context.get("parentContent", {})
-        
+        clean_parent_desc = _strip_cite_tags(parent_content.get("description", ""))
+
         # Use ReAct agent to selectively pick papers and fetch new ones if needed.
         # We look at both the original parent idea's papers AND any papers attached to the critique itself.
         abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
             graph,
             [parent_id, critique_node_id],
             idea_title=parent_content.get("title", ""),
-            idea_description=parent_content.get("description", ""),
+            idea_description=clean_parent_desc,
             task_context=(
                 f"We are revising the idea based on this critique:\n{critique_text}\n"
                 f"Your goal is to evaluate existing literature from BOTH the original idea node and the critique node, "
@@ -810,7 +987,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         paper_section = _build_paper_section(abstracts_ctx)
 
         prompt = (
-            f"Original Idea: {parent_content.get('title')} - {parent_content.get('description')}\n\n"
+            f"Original Idea: {parent_content.get('title')} - {clean_parent_desc}\n\n"
             f"Critique Output to Address:\n{critique_text}\n\n"
             f"Generate an extensively updated, revised version of the Original Idea that directly addresses and resolves the critique output."
             f"{paper_section}"
@@ -829,127 +1006,6 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
-    # -----------------------------------------------------------------------
-    # DIALOGUE SYNTHESIZE (shared conclusion for associate + totb)
-    # -----------------------------------------------------------------------
-    elif operation in ("associate-synthesize", "think-outside-the-box-synthesize"):
-        history = get_session_history(session_id)
-        parent_id = session_id # Original idea node
-
-        # 1. Fetch papers ALREADY in the graph for this node (Total Recall)
-        gap_abstracts, gap_refs, gap_paper_ids, gap_refs_structured = _gap_aware_enrich(
-            graph,
-            parent_id,
-            idea_title=node_content.get('title', ''),
-            idea_description=node_content.get('description', ''),
-            task_context="Synthesizing dialogue results into a revised idea. We want to maintain grounding in existing literature.",
-            recursion_limit=10
-        )
-
-        # 2. Extract papers discussed ONLY in the chat that aren't already grouped
-        chat_abstracts_parts = []
-        chat_refs_parts = []
-        chat_paper_ids = []
-        chat_refs_structured = []
-        
-        # Start indexing after gap papers
-        paper_idx = len(gap_paper_ids)
-
-        for m in history.messages:
-            msg_type = getattr(m, "type", "")
-            if msg_type == "tool" and getattr(m, "name", "") == "search_papers":
-                for paper_block in m.content.split("\n\n---\n\n"):
-                    p = _parse_paper_block(paper_block)
-                    p_id, p_title, p_url, p_abstract = p["id"], p["title"], p["url"], p["abstract"]
-
-                    if p_id and p_id in gap_paper_ids:
-                        continue  # Already caught by gap_aware_enrich
-
-                    if p_title:
-                        paper_idx += 1
-                        norm_id = ingest_paper_unified(graph, {
-                            "id": p_id or p_url or p_title,
-                            "title": p_title,
-                            "url": p_url,
-                            "abstract": p_abstract,
-                            "authors": [],
-                            "venue": "Academic Search"
-                        })
-                        # Prefer the pre-built Cite as hint; fall back to
-                        # reconstructing from authors/year; final fallback is (Unknown).
-                        p_cite_as = p.get("cite_as", "")
-                        if not p_cite_as:
-                            p_authors = p.get("authors") or []
-                            p_year = p.get("year")
-                            author_token = _apa_author_string(p_authors) if p_authors else "Unknown"
-                            p_cite_as = (
-                                f"({author_token}, {p_year})[PAPER:{norm_id}]"
-                                if p_year else f"({author_token})[PAPER:{norm_id}]"
-                            )
-                        elif f"[PAPER:{norm_id}]" not in p_cite_as:
-                            # Cite as line uses the original ID; patch to norm_id
-                            p_cite_as = re.sub(r'\[PAPER:[^\]]+\]', f'[PAPER:{norm_id}]', p_cite_as)
-                        chat_abstracts_parts.append(
-                            f"[{paper_idx}] PaperId: {norm_id} | Cite as: {p_cite_as}\nTitle: {p_title}\nAbstract: {p_abstract[:600]}"
-                        )
-                        chat_refs_parts.append(f"[{paper_idx}] {p_title}. Academic Search. {p_url}" if p_url else f"[{paper_idx}] {p_title}. Academic Search.")
-                        chat_refs_structured.append({
-                            "paperId": norm_id,
-                            "authors": p.get("authors") or [],
-                            "year": p.get("year"),
-                            "title": p_title,
-                            "venue": p.get("venue") or "Academic Search",
-                            "url": p_url or "",
-                        })
-                        if norm_id not in chat_paper_ids:
-                            chat_paper_ids.append(norm_id)
-
-        # 3. Combine everything
-        full_abstracts_ctx = (gap_abstracts + "\n\n" + "\n\n".join(chat_abstracts_parts)).strip()
-        full_refs_text = (gap_refs + "\n" + "\n".join(chat_refs_parts)).strip()
-        all_paper_ids = list(set(gap_paper_ids + chat_paper_ids))
-
-        formatted_messages = []
-        for m in history.messages:
-            if getattr(m, "type", "") in ("human", "ai"):
-                content = m.content if isinstance(m.content, str) else ""
-                content = content.replace("<think>", "").replace("</think>", "").strip()
-                if content:
-                    formatted_messages.append(f"{m.type}: {content}")
-
-        formatted_chat = "\n".join(formatted_messages)
-        paper_section = _build_paper_section(full_abstracts_ctx)
-
-        result = _run_chain(
-            "You are an expert academic writer tasked with producing a HEAVILY REVISED version of an original idea "
-            "by deeply integrating the key insights, themes, and directions that emerged from a dialogue. "
-            "RULES:\n"
-            "1. The dialogue is the PRIMARY source of transformation. Mine it for new angles, cross-disciplinary connections, and concrete directions.\n"
-            "2. Do NOT simply paraphrase the original idea. The final description must substantively reflect what was explored in the conversation.\n"
-            "3. Write the description using simple, clear, and easy-to-understand language into paragraphs.\n"
-            "4. Follow the literature/citation instructions that appear in the prompt below (they differ depending on whether any papers were retrieved).\n"
-            "5. Return a strict JSON object with 'title' and 'description' keys ONLY. Do NOT include markdown fences.",
-            f"Original Idea: {node_content.get('title')} - {node_content.get('description')}\n\n"
-            f"Dialogue History (use these insights heavily to revise the idea):\n{formatted_chat}{paper_section}"
-        )
-        
-        print(f"[associate-synthesize] raw LLM result (first 500 chars): {result[:500]}")
-        # Strip <think>...</think> blocks before JSON extraction, as Qwen3 may embed them
-        result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
-        match = re.search(r'\{.*\}', result, re.DOTALL)
-        try:
-            result_json = json.loads(match.group(0) if match else clean_json_string(result))
-        except (json.JSONDecodeError, ValueError) as e:
-            print(f"[associate-synthesize] JSON parse failed: {e}\nRaw result: {result}")
-            raise ValueError(f"Synthesis produced invalid JSON. Raw output: {result[:300]}")
-        print(f"[associate-synthesize] parsed result_json: {result_json}")
-        
-        # Lineage
-        if session_id and parent_id:
-            create_spawned_node(graph, parent_id, session_id, result_json)
-        
-        combined_refs_structured = list(gap_refs_structured) + chat_refs_structured
-        return {"output": result_json, "refs": full_refs_text, "paperIds": all_paper_ids, "refsStructured": combined_refs_structured}
     # -----------------------------------------------------------------------
     # DISTILL-EXPLAIN — generate concise definitions for selected concepts
     # -----------------------------------------------------------------------
@@ -971,27 +1027,5 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             explanations = {term: "" for term in concept_terms}
         
         return {"output": explanations}
-    elif operation in ("associate-seed", "think-outside-the-box-seed"):
-        existing_seeds = user_input.get("existingSeeds", []) if isinstance(user_input, dict) else []
-        prompt = (
-            f"Original Idea: {node_content.get('title')}\n"
-            f"Description: {node_content.get('description')}\n"
-        )
-        if existing_seeds:
-            prompt += (
-                f"CRITICAL: The following suggestions have already been shown to the user. "
-                f"You MUST NOT repeat or rephrase any of them. Provide 3 completely different suggestions:\n"
-                + "\n".join(f"- {s}" for s in existing_seeds) + "\n"
-            )
-        result = _run_chain(cfg["persona"], prompt)
-        try:
-            seeds = json.loads(clean_json_string(result))
-        except:
-            # LLM sometimes returns one JSON array per line instead of a single combined array.
-            # Extract every quoted string from any JSON array found in the result.
-            seeds = re.findall(r'"((?:[^"\\]|\\.)*)"', result)
-            if not seeds:
-                seeds = ["Could this be applied to a completely different domain?", "What is the most fragile assumption here?", "How would a non-expert perceive this problem?"]
-        return {"output": seeds}
     else:
         raise ValueError(f"No dispatch handler for operation: {operation}")

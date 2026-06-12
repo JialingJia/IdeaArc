@@ -177,7 +177,10 @@ def fetch_article_abstract(identifier: str, graph=None) -> str:
                     title = node.get("title", identifier)
                     url = node.get("url", "")
                     venue = node.get("venue", "KnowledgeGraph")
-                    return f"Source: {venue}\nTitle: {title}\nURL: {url}\nAbstract: {cached_abstract}"
+                    authors = node.get("authors") or []
+                    year = node.get("year") or ""
+                    authors_str = ", ".join(authors) if authors else ""
+                    return f"Source: {venue}\nTitle: {title}\nAuthors: {authors_str}\nYear: {year}\nURL: {url}\nAbstract: {cached_abstract}"
         except Exception:
             pass  # Proceed to API if KG lookup fails
 
@@ -191,32 +194,35 @@ def fetch_article_abstract(identifier: str, graph=None) -> str:
             title = r.title
             url = r.entry_id
             abstract = r.summary
-            return f"Source: ArXiv\nTitle: {title}\nURL: {url}\nAbstract: {abstract}"
+            authors_list = [str(a) for a in (r.authors or [])]
+            year_val = r.published.year if hasattr(r, 'published') and r.published else ""
+            authors_str = ", ".join(authors_list)
+            return f"Source: ArXiv\nTitle: {title}\nAuthors: {authors_str}\nYear: {year_val}\nURL: {url}\nAbstract: {abstract}"
         except Exception as e:
-            return f"Source: ArXiv\nTitle: {identifier}\nURL: N/A\nAbstract: (Error fetching ArXiv content: {e})"
-            
+            return f"Source: ArXiv\nTitle: {identifier}\nAuthors: \nYear: \nURL: N/A\nAbstract: (Error fetching ArXiv content: {e})"
+
     # 2. Default to OpenAlex
     oa_id = identifier.replace("openalex:", "").replace("s2:", "") # Cleanup old s2 references if any
     url = f"https://api.openalex.org/works/{oa_id}"
     params = {}
     if OPENALEX_KEY:
         params["api_key"] = OPENALEX_KEY
-        
+
     headers = {"mailto": "ideatracker@example.com"}
-        
+
     try:
         response = requests.get(url, params=params, headers=headers, timeout=10)
         response.raise_for_status()
         data = response.json()
-        
+
         title = data.get("title", identifier)
         abstract_inv = data.get("abstract_inverted_index", {})
         abstract = reconstruct_abstract(abstract_inv) or "(No abstract available)"
-        
+
         paper_url = data.get("doi")
         if not paper_url and data.get("primary_location"):
             paper_url = data.get("primary_location").get("landing_page_url", "")
-            
+
         venue = "OpenAlex"
         if data.get("primary_location"):
             source = data.get("primary_location").get("source")
@@ -224,8 +230,17 @@ def fetch_article_abstract(identifier: str, graph=None) -> str:
                 venue = source.get("display_name", "OpenAlex")
             if not venue or venue == "OpenAlex":
                 venue = data.get("primary_location").get("raw_source_name", "OpenAlex")
-            
-        return f"Source: {venue}\nTitle: {title}\nURL: {paper_url}\nAbstract: {abstract}"
+
+        authorships = data.get("authorships", [])
+        authors_list = [
+            a.get("author", {}).get("display_name", "")
+            for a in authorships
+            if a.get("author", {}).get("display_name")
+        ]
+        year_val = data.get("publication_year") or ""
+        authors_str = ", ".join(authors_list)
+
+        return f"Source: {venue}\nTitle: {title}\nAuthors: {authors_str}\nYear: {year_val}\nURL: {paper_url}\nAbstract: {abstract}"
     except Exception as e:
         print(f"Error fetching article abstract for {identifier}: {e}")
-        return f"Source: OpenAlex\nTitle: {identifier}\nURL: N/A\nAbstract: (Content unavailable)"
+        return f"Source: OpenAlex\nTitle: {identifier}\nAuthors: \nYear: \nURL: N/A\nAbstract: (Content unavailable)"

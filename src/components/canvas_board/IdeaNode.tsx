@@ -8,10 +8,7 @@ import { useStore } from '../../store/useStore';
 import { Handle, Position, NodeToolbar, NodeResizer } from '@xyflow/react';
 import { IdeaNodeType } from '../../types';
 import { useUiStore } from '../../store/useUiStore';
-import {
-    Wand2, ArrowUpCircle, Edit3,
-    GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb, RefreshCw
-} from 'lucide-react';
+import { RefreshCw, Wand2 } from 'lucide-react';
 import { transformCitations, mergeReferences, stripLegacyRefsBlocks } from '../../utils';
 import { CitationMark } from '../../tiptap/CitationMark';
 import type { RefEntry } from '../../types';
@@ -22,7 +19,6 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
     const updateNodeData = useStore(state => state.updateNodeData);
     const toggleNodeExpansion = useStore(state => state.toggleNodeExpansion);
     const edges = useStore(state => state.edges);
-    const openModal = useUiStore(state => state.openModal);
     const setGraphDelta = useUiStore(state => state.setGraphDelta);
 
     const [localSelectedText, setLocalSelectedText] = useState('');
@@ -391,7 +387,6 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
         }
     };
 
-    const hasDescription = editor ? editor.getText().length > 0 : false;
     const hasTextSelected = Boolean(localSelectedText && localSelectedText.trim() !== '');
 
     const descendantsCount = useMemo(() => {
@@ -452,27 +447,7 @@ export function IdeaNode({ id, data, selected }: { id: string, data: IdeaNodeTyp
                                 {isRefreshing ? 'Revising...' : 'Apply Critique & Revise'}
                             </button>
                         </div>
-                    ) : (
-                        <>
-                            {hasTextSelected ? (
-                                <div className="toolbar-group text-toolbar">
-                                    <span className="toolbar-label">Text:</span>
-                                    <button onClick={() => openModal('distill', id, localSelectedText)} title="Distill"><Wand2 size={14} /> Distill</button>
-                                    <button onClick={() => openModal('elevate', id, localSelectedText)} title="Elevate"><ArrowUpCircle size={14} /> Elevate</button>
-                                    <button onClick={() => openModal('revise', id, localSelectedText)} title="Revise"><Edit3 size={14} /> Revise</button>
-                                </div>
-                            ) : (
-                                <div className="toolbar-group node-toolbar-inner">
-                                    <span className="toolbar-label">Idea:</span>
-                                    <button onClick={() => openModal('elaborate', id)} title="Elaborate"><PlusCircle size={14} /> Elaborate</button>
-                                    <button onClick={() => openModal('reframe', id)} title="Reframe"><GitMerge size={14} /> Reframe</button>
-                                    <button disabled={!hasDescription} onClick={() => openModal('critique', id)} title="Critique (requires description)"><CheckSquare size={14} /> Critique</button>
-                                    <button disabled={!hasDescription} onClick={() => openModal('associate', id)} title="Associate (requires description)"><LinkIcon size={14} /> Associate</button>
-                                    <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', id)} title="Think Outside the Box (requires description)"><Lightbulb size={14} /> Outside Box</button>
-                                </div>
-                            )}
-                        </>
-                    )}
+                    ) : null}
                 </div>
             </NodeToolbar>
 

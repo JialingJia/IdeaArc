@@ -10,21 +10,29 @@ import { TableCell } from '@tiptap/extension-table-cell';
 import { MathExtension } from '@aarkue/tiptap-math-extension';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
+import { useAnnotationStore } from '../store/useAnnotationStore';
 import { v4 as uuidv4 } from 'uuid';
 import {
-    Wand2, ArrowUpCircle, Edit3,
-    GitMerge, PlusCircle, CheckSquare, Link as LinkIcon, Lightbulb,
     Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
-    X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, Download
+    List, ListOrdered,
+    X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, Download, PlusCircle, Trash2,
+    Sparkles, Loader2, RefreshCw, Check
 } from 'lucide-react';
 import { TutorialView } from './TutorialView';
+import { FloatingAnnotationMenu } from './FloatingAnnotationMenu';
 
 import { apiFetch } from '../services/api';
 import { AuthButton } from './AuthGate';
 import { stripLegacyRefsBlocks, mergeReferences, tagContent } from '../utils';
 import { CitationMark } from '../tiptap/CitationMark';
+import { AnnotationMark } from '../tiptap/AnnotationMark';
 import { ScaffoldAttributeExtension } from '../tiptap/ScaffoldAttributeExtension';
-import type { RefEntry } from '../types';
+import { HeadingFoldExtension, foldKey } from '../tiptap/HeadingFoldExtension';
+import { SuggestionGhostExtension, suggestionKey } from '../tiptap/SuggestionGhostExtension';
+import { findTextRange } from '../tiptap/findTextRange';
+import { useSuggestionStore } from '../store/useSuggestionStore';
+import { applyAnnotationMark, pregenerateAnnotation } from '../annotationActions';
+import type { RefEntry, Suggestion } from '../types';
 
 export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
     const activeTabId = useEditorStore(state => state.activeTabId);
@@ -37,15 +45,21 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const setActiveTab = useEditorStore(state => state.setActiveTab);
     const addTrajectoryEvent = useEditorStore(state => state.addTrajectoryEvent);
 
-    const openModal = useUiStore(state => state.openModal);
     const trajectoryMarkersVisible = useUiStore(state => state.trajectoryMarkersVisible);
     const openTutorialTab = useEditorStore(state => state.openTutorialTab);
+    const setActiveAnnotationId = useAnnotationStore(state => state.setActiveAnnotationId);
 
-    const [localSelectedText, setLocalSelectedText] = useState('');
+    const [_localSelectedText, setLocalSelectedText] = useState('');
     const [showExportMenu, setShowExportMenu] = useState(false);
     const exportMenuRef = useRef<HTMLDivElement>(null);
     const contentOnFocus = useRef<string>('');
     const lastEmitTime = useRef(0);
+
+    // Scaffolding suggestions
+    const suggestions = useSuggestionStore(state => state.suggestions);
+    const suggestionsLoading = useSuggestionStore(state => state.loading);
+    const tabSuggestions = suggestions.filter(s => s.tabId === activeTabId);
+    const [tooltip, setTooltip] = useState<{ top: number; left: number; text: string } | null>(null);
 
     const activeTab = tabs.find(t => t.id === activeTabId);
 
@@ -105,7 +119,10 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             MathExtension.configure({ evaluation: false }),
             Link.configure({ openOnClick: true, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),
             CitationMark,
+            AnnotationMark,
             ScaffoldAttributeExtension,
+            HeadingFoldExtension,
+            SuggestionGhostExtension,
             Underline,
             Table.configure({ resizable: false }),
             TableRow,
@@ -179,10 +196,28 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     });
 
     // Sync editor content when active tab changes — always force-set to avoid stale content.
-    // Strip any legacy references block from stored HTML before rendering.
+    // Strip legacy refs blocks AND only *dangling* annotation marks (ids with no backing
+    // store data for this tab). Marks that still have a live annotation are preserved so
+    // annotations don't disappear when switching tabs.
     useEffect(() => {
         if (editor && activeTab && !activeTab.isTutorial) {
-            editor.commands.setContent(stripLegacyRefsBlocks(activeTab.content || ''));
+            const validIds = new Set(
+                useAnnotationStore.getState().annotations
+                    .filter(a => a.tabId === activeTabId)
+                    .map(a => a.id)
+            );
+            const stripped = stripLegacyRefsBlocks(activeTab.content || '')
+                .replace(/<span[^>]+data-annotation-id="([^"]*)"[^>]*>(.*?)<\/span>/gs,
+                    (match, id, inner) => (validIds.has(id) ? match : inner));
+            editor.commands.setContent(stripped);
+
+            // If this tab was just forked via "Apply All", convert the pending
+            // suggestions into real annotations now that its content is loaded.
+            const pending = useSuggestionStore.getState().pendingApply;
+            if (pending && pending.tabId === activeTabId) {
+                applyPendingSuggestions(pending.suggestions, activeTabId);
+                useSuggestionStore.getState().clearPendingApply();
+            }
         }
     }, [activeTabId, editor]);
 
@@ -211,6 +246,229 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         root.addEventListener('click', onClick);
         return () => { root?.removeEventListener('click', onClick); };
     }, [editor]);
+
+    // Delegated click handler: open annotation config panel in sidebar when user clicks an annotated span.
+    useEffect(() => {
+        if (!editor || editor.isDestroyed) return;
+        let root: HTMLElement | null = null;
+        try { root = editor.view?.dom as HTMLElement | null; } catch { root = null; }
+        if (!root) return;
+        const onClick = (e: Event) => {
+            const target = e.target as HTMLElement | null;
+            if (!target) return;
+            const span = target.closest('span.annotation-mark') as HTMLElement | null;
+            if (!span) return;
+            const annotationId = span.getAttribute('data-annotation-id');
+            if (!annotationId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setActiveAnnotationId(annotationId);
+        };
+        root.addEventListener('click', onClick);
+        return () => { root?.removeEventListener('click', onClick); };
+    }, [editor, setActiveAnnotationId]);
+
+    // Fix 1: Clear entire session — editor content, annotations, references, backend KG
+    const handleClearSession = async () => {
+        if (!activeTabId || !editor) return;
+        if (!window.confirm('Clear this session? This will erase the editor content, all annotations, and the knowledge graph.')) return;
+
+        const blank = '<h1>Start your research here...</h1><p></p>';
+        editor.commands.setContent(blank);
+        updateTabContent(activeTabId, blank, 'Untitled Document');
+        updateTabReferences(activeTabId, []);
+        setActiveReferences([]);
+        useAnnotationStore.getState().removeAnnotationsForTab(activeTabId);
+        useAnnotationStore.getState().resetPipelineState();
+        try {
+            await apiFetch('/api/graph/clear', { method: 'POST' });
+        } catch (e) {
+            console.warn('Graph clear failed:', e);
+        }
+    };
+
+    // --- Scaffolding suggestions ---
+    const fetchSuggestions = async (excludeTexts: string[] = []) => {
+        if (!activeTabId || !editor) return;
+        const { setSuggestions, setLoading, clearSuggestions } = useSuggestionStore.getState();
+        const html = editor.getHTML();
+        const titleMatch = html.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
+        const itemTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled';
+        const itemDesc = editor.getText(); // plain text → reliable verbatim matching
+
+        setLoading(true);
+        try {
+            const res = await apiFetch('/api/agent', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    operation: 'suggest_scaffolds',
+                    nodeContent: { title: itemTitle, description: itemDesc },
+                    userInput: { nodeId: activeTabId, excludeTexts },
+                }),
+            });
+            const data = await res.json();
+            const items: any[] = data.payload?.output || [];
+            const mapped: Suggestion[] = items.map(it => ({
+                id: uuidv4(),
+                tabId: activeTabId,
+                selectedText: it.selectedText,
+                functionType: it.functionType,
+                rationale: it.rationale || '',
+            }));
+            setSuggestions(mapped);
+        } catch (e) {
+            console.error('Suggest failed:', e);
+            clearSuggestions();
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleApplyAll = () => {
+        if (!activeTabId || !editor || tabSuggestions.length === 0) return;
+        const { setPendingApply, clearSuggestions } = useSuggestionStore.getState();
+        const sourceTab = tabs.find(t => t.id === activeTabId);
+        const newId = uuidv4();
+        const baseTitle = sourceTab?.title || 'Untitled';
+        const sourceContent = sourceTab?.content || editor.getHTML();
+        // Append "(suggested)" to the forked heading so the new tab stays
+        // distinguishable — the editor derives the tab title from the first <h1>,
+        // which would otherwise overwrite a title-only suffix.
+        const forkedContent = /<h1[^>]*>.*?<\/h1>/s.test(sourceContent)
+            ? sourceContent.replace(/(<h1[^>]*>)([\s\S]*?)(<\/h1>)/, (_m, open, inner, close) => `${open}${inner} (suggested)${close}`)
+            : `<h1>${baseTitle} (suggested)</h1>${sourceContent}`;
+        // Fork a new tab; addTab also sets it active, which triggers the
+        // tab-switch effect → setContent → applyPendingSuggestions.
+        setPendingApply({ tabId: newId, suggestions: tabSuggestions });
+        addTab({
+            id: newId,
+            title: `${baseTitle} (suggested)`,
+            content: forkedContent,
+            historyCursor: null,
+        });
+        clearSuggestions();
+    };
+
+    // Convert pending suggestions into real annotations on the (already active) tab.
+    const applyPendingSuggestions = (sugs: Suggestion[], tabId: string) => {
+        if (!editor) return;
+        const html = editor.getHTML();
+        const titleMatch = html.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
+        const itemTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled';
+        const addAnnotation = useAnnotationStore.getState().addAnnotation;
+        for (const s of sugs) {
+            const range = findTextRange(editor.state.doc, s.selectedText);
+            if (!range) continue;
+            const annotationId = uuidv4();
+            applyAnnotationMark(editor, range.from, range.to, annotationId, s.functionType);
+            addAnnotation({
+                id: annotationId,
+                tabId,
+                functionType: s.functionType,
+                selectedText: s.selectedText,
+                loadingState: 'idle',
+                options: null,
+            });
+            pregenerateAnnotation({
+                annotationId,
+                functionType: s.functionType,
+                selectedText: s.selectedText,
+                tabId,
+                title: itemTitle,
+                description: html,
+            });
+        }
+    };
+
+    // Push suggestions into the ghost-decoration plugin whenever they change.
+    useEffect(() => {
+        if (!editor || editor.isDestroyed) return;
+        const list = suggestions.filter(s => s.tabId === activeTabId);
+        editor.view.dispatch(editor.state.tr.setMeta(suggestionKey, list));
+    }, [editor, suggestions, activeTabId]);
+
+    // Hover a ghost underline → floating rationale tooltip.
+    useEffect(() => {
+        if (!editor || editor.isDestroyed) return;
+        const root = editor.view?.dom as HTMLElement | null;
+        if (!root) return;
+        const onOver = (e: Event) => {
+            const target = e.target as HTMLElement | null;
+            const ghost = target?.closest('.suggestion-ghost') as HTMLElement | null;
+            if (!ghost) return;
+            const id = ghost.getAttribute('data-suggestion-id');
+            if (!id) return;
+            const sug = useSuggestionStore.getState().suggestions.find(s => s.id === id);
+            if (!sug) return;
+            const rect = ghost.getBoundingClientRect();
+            setTooltip({ top: rect.top - 8, left: rect.left + rect.width / 2, text: sug.rationale });
+        };
+        const onOut = (e: Event) => {
+            const related = (e as MouseEvent).relatedTarget as HTMLElement | null;
+            if (related?.closest('.suggestion-ghost')) return;
+            setTooltip(null);
+        };
+        root.addEventListener('mouseover', onOver);
+        root.addEventListener('mouseout', onOut);
+        return () => {
+            root.removeEventListener('mouseover', onOver);
+            root.removeEventListener('mouseout', onOut);
+        };
+    }, [editor]);
+
+    // Fix 4: Remove annotation marks using ProseMirror transactions for attribute-precise removal
+    useEffect(() => {
+        const removeMarksById = (annotationId: string) => {
+            if (!editor || editor.isDestroyed) return;
+            editor.chain().command(({ tr, state }) => {
+                const markType = state.schema.marks.annotation;
+                if (!markType) return false;
+                state.doc.descendants((node, pos) => {
+                    node.marks.forEach(mark => {
+                        if (mark.type === markType && mark.attrs.annotationId === annotationId) {
+                            tr.removeMark(pos, pos + node.nodeSize, mark);
+                        }
+                    });
+                });
+                return true;
+            }).run();
+        };
+
+        const removeMarksByType = (functionType: string) => {
+            if (!editor || editor.isDestroyed) return;
+            editor.chain().command(({ tr, state }) => {
+                const markType = state.schema.marks.annotation;
+                if (!markType) return false;
+                state.doc.descendants((node, pos) => {
+                    node.marks.forEach(mark => {
+                        if (mark.type === markType && mark.attrs.functionType === functionType) {
+                            tr.removeMark(pos, pos + node.nodeSize, mark);
+                        }
+                    });
+                });
+                return true;
+            }).run();
+        };
+
+        const handleAnnotationRemove = (e: Event) => {
+            const { annotationId } = (e as CustomEvent<{ annotationId: string }>).detail;
+            removeMarksById(annotationId);
+        };
+
+        const handleRemoveType = (e: Event) => {
+            const { tabId, functionType } = (e as CustomEvent<{ tabId: string; functionType: string }>).detail;
+            if (tabId !== activeTabId) return;
+            removeMarksByType(functionType);
+        };
+
+        window.addEventListener('annotation:remove', handleAnnotationRemove);
+        window.addEventListener('annotations:remove-type', handleRemoveType);
+        return () => {
+            window.removeEventListener('annotation:remove', handleAnnotationRemove);
+            window.removeEventListener('annotations:remove-type', handleRemoveType);
+        };
+    }, [editor, activeTabId]);
 
     // Scaffold hover effect: highlight all paragraphs from the same operation.
     // We reveal the group's vertical bars by injecting a stylesheet rule keyed
@@ -296,6 +554,23 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                     ? tagContent(customEvent.detail.content, customEvent.detail.scaffoldType, scaffoldId)
                     : customEvent.detail.content;
                 editor.commands.insertContentAt(editor.state.doc.content.size - 1, content);
+
+                // Auto-collapse the newly appended scaffold section
+                if (customEvent.detail.scaffoldType) {
+                    const { doc } = editor.state;
+                    let lastScaffoldHeadingPos = -1;
+                    doc.forEach((node, offset) => {
+                        if (node.type.name === 'heading' && node.attrs.scaffoldType) {
+                            lastScaffoldHeadingPos = offset;
+                        }
+                    });
+                    if (lastScaffoldHeadingPos >= 0) {
+                        const current = new Set(foldKey.getState(editor.state) ?? []);
+                        current.add(lastScaffoldHeadingPos);
+                        editor.view.dispatch(editor.state.tr.setMeta(foldKey, current));
+                    }
+                }
+
                 const stateAfter = editor.getHTML();
 
                 if (customEvent.detail.refsStructured && customEvent.detail.refsStructured.length) {
@@ -458,9 +733,6 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         return <div className="document-editor empty">Loading editor...</div>;
     }
 
-    const hasDescription = editor.getText().length > 0;
-    const hasTextSelected = Boolean(localSelectedText && localSelectedText.trim() !== '');
-
     return (
         <div className={`document-editor-container${trajectoryMarkersVisible ? ' trajectory-mode' : ''}`}>
             {/* Tab Navigation */}
@@ -532,6 +804,13 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                             <Heading3 size={16} />
                         </button>
                         <div className="toolbar-divider" />
+                        <button onClick={() => editor.chain().focus().toggleBulletList().run()} className={editor.isActive('bulletList') ? 'is-active' : ''} title="Bullet List">
+                            <List size={16} />
+                        </button>
+                        <button onClick={() => editor.chain().focus().toggleOrderedList().run()} className={editor.isActive('orderedList') ? 'is-active' : ''} title="Numbered List">
+                            <ListOrdered size={16} />
+                        </button>
+                        <div className="toolbar-divider" />
                         <button onClick={() => editor.chain().focus().insertContent('$$E=mc^2$$').run()} title="Insert Math Block">
                             <Sigma size={16} />
                         </button>
@@ -562,39 +841,69 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                 </div>
                             )}
                         </div>
+                        {!isBaseline && (
+                            <>
+                                <div className="toolbar-divider" />
+                                <button
+                                    onClick={() => fetchSuggestions()}
+                                    disabled={suggestionsLoading}
+                                    title="Suggest scaffolding functions for this document"
+                                    className="suggest-btn"
+                                >
+                                    {suggestionsLoading ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />} Suggest
+                                </button>
+                            </>
+                        )}
+                        <div className="toolbar-divider" />
+                        <button
+                            onClick={handleClearSession}
+                            title="Clear session (editor, annotations, knowledge graph)"
+                            style={{ color: '#ef4444' }}
+                        >
+                            <Trash2 size={16} />
+                        </button>
                     </div>
 
-                    {!isBaseline && (
-                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-                            <div className="toolbar-divider ai-divider-main" />
-
-                            {/* AI Text Formatting */}
-                            <div className={`toolbar-group ai-group ${!hasTextSelected ? 'disabled' : ''}`}>
-                                <span className="toolbar-label">Concept</span>
-                                <button disabled={!hasTextSelected} onClick={() => openModal('distill', activeTabId, localSelectedText)} title="Distill selected text"><Wand2 size={16} /> Distill</button>
-                                <button disabled={!hasTextSelected} onClick={() => openModal('elevate', activeTabId, localSelectedText)} title="Elevate selected text"><ArrowUpCircle size={16} /> Elevate</button>
-                                <button disabled={!hasTextSelected} onClick={() => openModal('revise', activeTabId, localSelectedText)} title="Revise selected text"><Edit3 size={16} /> Revise</button>
-                            </div>
-
-                            <div className="toolbar-divider" />
-
-                            {/* AI Document Operations */}
-                            <div className={`toolbar-group ai-group ${!hasDescription ? 'disabled' : ''}`}>
-                                <span className="toolbar-label">Idea</span>
-                                <button disabled={!hasDescription} onClick={() => openModal('elaborate', activeTabId)} title="Elaborate Document"><PlusCircle size={16} /> Elaborate</button>
-                                <button disabled={!hasDescription} onClick={() => openModal('reframe', activeTabId)} title="Reframe Document"><GitMerge size={16} /> Reframe</button>
-                                <button disabled={!hasDescription} onClick={() => openModal('critique', activeTabId)} title="Critique Document"><CheckSquare size={16} /> Critique</button>
-                                <button disabled={!hasDescription} onClick={() => openModal('associate', activeTabId)} title="Associate/Dialogue"><LinkIcon size={16} /> Associate</button>
-                                <button disabled={!hasDescription} onClick={() => openModal('think-outside-the-box', activeTabId)} title="Think Outside the Box"><Lightbulb size={16} /> Outside Box</button>
-                            </div>
-                        </div>
-                    )}
                 </div>
+
+                {/* Suggestion bar */}
+                {!isBaseline && tabSuggestions.length > 0 && (
+                    <div className="suggestion-bar">
+                        <span className="suggestion-bar-label">
+                            <Sparkles size={13} /> {tabSuggestions.length} suggestion{tabSuggestions.length === 1 ? '' : 's'}
+                        </span>
+                        <div className="suggestion-bar-actions">
+                            <button
+                                onClick={() => fetchSuggestions(tabSuggestions.map(s => s.selectedText))}
+                                disabled={suggestionsLoading}
+                                title="Get a different set of suggestions"
+                            >
+                                {suggestionsLoading ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />} Regenerate
+                            </button>
+                            <button className="suggestion-apply" onClick={handleApplyAll} title="Apply all suggestions in a new tab">
+                                <Check size={13} /> Apply All
+                            </button>
+                            <button onClick={() => useSuggestionStore.getState().clearSuggestions()} title="Dismiss suggestions">
+                                <XIcon size={13} /> Dismiss
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {/* Editor Canvas */}
-                <div className="editor-canvas">
+                <div className="editor-canvas" style={{ position: 'relative' }}>
+                    {!isBaseline && <FloatingAnnotationMenu editor={editor} activeTabId={activeTabId} />}
                     <EditorContent editor={editor} className="tiptap-document" />
                 </div>
+
+                {tooltip && (
+                    <div
+                        className="suggestion-tooltip"
+                        style={{ top: tooltip.top, left: tooltip.left }}
+                    >
+                        {tooltip.text}
+                    </div>
+                )}
 
             </>}
         </div>

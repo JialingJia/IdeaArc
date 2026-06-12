@@ -37,6 +37,44 @@ def cleanup_old_sessions(max_age_seconds: int = _SESSION_TTL) -> None:
 # Operation Configuration Registry
 # ---------------------------------------------------------------------------
 OPERATION_CONFIG: dict[str, dict] = {
+    "suggest_scaffolds": {
+        "pattern": "internal",
+        "persona": (
+            "You are a research mentor helping a newcomer learn how to develop their ideas. "
+            "You will be given a draft document. Scan it and suggest where specific 'scaffolding "
+            "functions' could help the author. Each function has a precise purpose — match a span to a "
+            "function ONLY when that span is the kind of text the function is meant to operate on:\n"
+            "- frame: Turn a vague observation into a sharp problem statement. "
+            "Apply to a fuzzy observation, motivation, or hand-wave that lacks a crisp gap/tension/anomaly.\n"
+            "- distill: Unpack a broad concept into sharper, more specific sub-concepts. "
+            "Apply to an abstract or umbrella term that bundles several distinct dimensions.\n"
+            "- elaborate: Expand a part with concrete detail, grounded in references. "
+            "Apply to an underdeveloped point or claim that needs depth and literature support.\n"
+            "- synthesize: Combine several parts into one unified, stronger idea. "
+            "Apply where multiple threads/ideas could be merged into a single contribution.\n"
+            "- critique: Stress-test the idea against criteria and gaps in the literature. "
+            "Apply to a strong or risky claim whose novelty, feasibility, or impact should be challenged.\n"
+            "- infer: Derive research questions, hypotheses, methods, or contributions from the idea. "
+            "Apply to a developed idea that is ready to be turned into concrete research outputs.\n\n"
+            "Pick the 4-7 highest-value opportunities. Do NOT annotate every sentence. "
+            "Choose the function whose purpose best fits each span; do not force a function onto a span it "
+            "does not match. For each, choose the single span of text it applies to.\n\n"
+            "CRITICAL RULES:\n"
+            "- 'selectedText' MUST be copied VERBATIM and CONTIGUOUSLY from the document — an exact "
+            "substring, no paraphrasing, no ellipses, no added words. Keep each span short (a phrase "
+            "or one sentence).\n"
+            "- 'functionType' MUST be exactly one of: frame, distill, elaborate, synthesize, critique, infer.\n"
+            "- 'rationale' is ONE plain-language sentence telling the newcomer why this function helps here.\n"
+            "- If you are told to AVOID certain spans, suggest different ones.\n"
+            "Return ONLY a strict JSON array of objects with keys 'selectedText', 'functionType', "
+            "'rationale'. No markdown, no preamble."
+        ),
+        "output_spec": "string[]",
+        "output_count": 7,
+        "output_target": "none",
+        "graph_reads": [],
+        "graph_writes": [],
+    },
     "distill": {
         "pattern": "seed-select",
         "persona": (
@@ -55,30 +93,6 @@ OPERATION_CONFIG: dict[str, dict] = {
         "graph_reads": ["has_concept", "contains_concept"],
         "graph_writes": ["has_concept"],
     },
-    "elevate": {
-        "pattern": "seed-select",
-        "persona": (
-            "You are an expert academic editor. You will receive one or more concepts. "
-            "Your task is to elevate them into one simple higher-level theme that is natural and concise. "
-            "Do NOT mechanically list or concatenate the concepts — instead, identify the single unifying "
-            "intellectual thread that runs through all of them and express it as a coherent idea. "
-            "Each of the {count} options must take a distinct conceptual angle while still "
-            "integrating all provided concepts. Strictly align with the user's reflections "
-            "and goals. "
-            "For each option, also provide a short label: a concise highlighted phrase (5–10 words) "
-            "that captures the core tension or insight of that theme — not a summary, but a sharp, "
-            "memorable conceptual hook. "
-            "Format your response strictly as a JSON array of {count} objects, each with exactly two keys: "
-            "'label' (a short phrase, no citations) and 'theme' (the full elevated theme, with citations if relevant). "
-            "Example: [{{\"label\": \"Paradox of productivity vs. verification burden\", \"theme\": \"As AI assumes...\"}}]. "
-            "Do NOT add preamble or markdown formatting."
-        ),
-        "output_spec": "object[]{label, theme}",
-        "output_count": 3,
-        "output_target": "text-replace",
-        "graph_reads": ["has_concept", "contains_concept", "cites"],
-        "graph_writes": ["has_concept"],
-    },
     "revise": {
         "pattern": "reflect-execute",
         "persona": (
@@ -93,69 +107,98 @@ OPERATION_CONFIG: dict[str, dict] = {
         "graph_reads": ["has_concept"],
         "graph_writes": [],
     },
-    "reframe": {
+    "frame": {
         "pattern": "seed-select",
         "persona": (
-            "You are an expert academic strategist. Generate exactly {count} concise and succint "
-            "repositioning directions for the user's idea, shifting from the current "
-            "domain to the new domains suggested. Please use simple and easy-to-understand language."
-            "Return ONLY a strict JSON array of "
-            "{count} strings. Do NOT include markdown."
+            "You are an expert academic researcher. Analyze the rough research idea and generate "
+            "exactly {count} alternative problem framings. Each must represent a distinct intellectual "
+            "structure (gap, tension, anomaly, or design problem) and be concrete and specific to the "
+            "provided text — not generic. Please use simple and easy-to-understand language. "
+            "Return ONLY a strict JSON array of {count} objects, each with exactly two keys: "
+            "'type' (one of: 'gap', 'tension', 'anomaly', 'design') and "
+            "'framing' (a 1-2 sentence concrete problem framing). "
+            "Do NOT add preamble or markdown."
         ),
-        "output_spec": "string[]",
+        "output_spec": "object[]{type, framing}",
         "output_count": 3,
-        "output_target": "node",
+        "output_target": "none",
+        "graph_reads": [],
+        "graph_writes": [],
+    },
+    "frame-finalize": {
+        "pattern": "reflect-execute",
+        "persona": (
+            "You are an expert academic writer. Write a concise problem statement based on the "
+            "user's selected framing of a research idea. In ONE short paragraph (max 60 words), "
+            "state the core gap, tension, or anomaly and what the research addresses. "
+            "Be direct and specific — no preamble, no elaboration beyond the scope. "
+            "Where relevant literature is provided, you may cite inline using APA style followed "
+            "immediately by the exact paper tag, e.g., `(Author, Year)[PAPER:<paperId>]`. Use the exact "
+            "paperId shown in the Cite as hint. Do NOT use numeric [N] citations. "
+            "Return ONLY a strict JSON object with a single 'description' key. Do NOT include markdown fences."
+        ),
+        "output_spec": "node-object",
+        "output_count": 1,
+        "output_target": "none",
         "graph_reads": ["cites", "contains_concept"],
-        "graph_writes": ["cites", "spawned_from"],
+        "graph_writes": [],
     },
-    "reframe-finalize": {
+    "synthesize": {
         "pattern": "reflect-execute",
         "persona": (
-            "You are an expert academic writer. Rewrite the provided idea completely "
-            "based on the user's selected reframing direction." 
-            "Please write the new idea in simple, clear and easy-to-understand language in paragraphs."
-            "Return a strict JSON object with 'title' and 'description' keys. Do NOT include markdown."
+            "You are an expert theoretical researcher. You receive a target concept and a set of "
+            "annotations drawn from multiple domains. Your task is to produce a NOVEL theoretical "
+            "construct that emerges from combining these — not a summary, but a new idea that exists "
+            "only at their intersection. Name the construct and explain it in ONE concise paragraph "
+            "(max 80 words): what it is and what the combination reveals that none of the sources had alone. "
+            "Do NOT cite or reference any academic literature — this is pure conceptual synthesis. "
+            "Use simple, clear language. "
+            "Return ONLY a strict JSON object with exactly two keys: 'name' (a short construct name, "
+            "5-12 words) and 'description' (one paragraph, max 80 words). "
+            "Do NOT include markdown fences. Do NOT output <think> tags."
         ),
         "output_spec": "node-object",
         "output_count": 1,
-        "output_target": "node",
-        "graph_reads": ["cites"],
-        "graph_writes": ["spawned_from"],
+        "output_target": "none",
+        "graph_reads": [],
+        "graph_writes": [],
     },
-    "reframe-structured-finalize": {
+    "infer": {
         "pattern": "reflect-execute",
         "persona": (
-            "You are an expert academic writer. Rewrite the provided idea into a structured "
-            "research proposal based on the user's selected reframing direction." 
-            "Please write the new idea in simple, clear and easy-to-understand language in paragraphs." 
-            "Return a strict JSON object with EXACTLY these five string keys: "
-            "'title', 'problem_statement', 'related_work', 'proposed_solution', 'evaluation_plan'. "
-            "You MUST cite inline using APA style followed immediately by the exact "
-            "paper tag, e.g., `(Author, Year)[PAPER:<paperId>]`. Use the exact "
-            "paperId shown in the Cite as hint next to each abstract, in 'related_work' and "
-            "'proposed_solution'. Do NOT use numeric [N] citations. "
-            "Do NOT include markdown blocks surrounding the JSON."
+            "You are an expert academic researcher. Given the research idea and all prior pipeline "
+            "context, generate {inference_label} that logically follow from the developed idea. "
+            "Each item must be specific to the provided theoretical framework and prior context — "
+            "not generic. Use simple, clear language. "
+            "Choose the markdown format that best fits the content: a table for comparisons or "
+            "structured breakdowns, a bullet list for enumerable items, bold (**term**) "
+            "or italic (*term*) for emphasis within prose, LaTeX math ($inline$ or $$display$$) for "
+            "any mathematical expressions or formulas, or short paragraphs when narrative suits "
+            "the content better. Let the content type guide the format — do not force a single style. "
+            "Do NOT include any citations or references. "
+            "Return ONLY a strict JSON object with a single 'description' key containing the formatted markdown. "
+            "Do NOT include markdown fences around the JSON. Do NOT output <think> tags."
         ),
         "output_spec": "node-object",
         "output_count": 1,
-        "output_target": "node",
-        "graph_reads": ["cites"],
-        "graph_writes": ["spawned_from"],
+        "output_target": "none",
+        "graph_reads": ["cites", "contains_concept"],
+        "graph_writes": [],
     },
     "elaborate": {
         "pattern": "curate-enrich",
         "persona": (
-            "You are an expert academic advisor. Elaborate on the user's idea by "
-            "expanding and refining it based on the provided literature abstracts."
-            "Please write the refined idea in simple, clear and easy-to-understand language in paragraphs."
-            "If a highlighted excerpt is provided under 'Highlighted Text to Elaborate', "
-            "mirror its structural flow: preserve roughly the same number of paragraphs "
-            "and the same sequence of points, but deepen each point with evidence from the literature. "
-            "You MUST cite inline using APA style followed immediately by the exact paper tag, e.g., "
+            "You are an expert academic advisor. Elaborate on the user's idea by expanding it "
+            "into 4-6 concise bullet points. Each bullet should surface one distinct angle, "
+            "implication, or refinement — keep each to 1-2 sentences. "
+            "Use simple, clear language. Citations are welcome where they naturally strengthen a point, "
+            "but do not force one per bullet. "
+            "Where you do cite, use APA style followed immediately by the exact paper tag, e.g., "
             "`(Author, Year)[PAPER:<paperId>]`. Use the exact paperId shown in the "
             "Cite as hint next to each abstract. Do NOT use numeric [N] citations. "
-            "Return the final revised idea as a strict JSON object with 'title' and "
-            "'description' keys. Do NOT include markdown blocks surrounding the JSON."
+            "Return the output as a strict JSON object with 'title' and 'description' keys, "
+            "where 'description' is the bullet list formatted in markdown (using '- ' prefix). "
+            "Do NOT include markdown blocks surrounding the JSON."
         ),
         "output_spec": "node-object",
         "output_count": 1,
@@ -189,12 +232,20 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "reflect-execute",
         "persona": (
             "You are an expert academic reviewer. Critique the user's idea based STRICTLY "
-            "on the user's provided criteria definitions."
-            "Please write the critique using simple and easy-to-understand language in paragraphs."
+            "on the user's provided criteria definitions. "
+            "For EACH criterion, ground your critique in the provided literature and reason in two moves: "
+            "(1) GAP — using the retrieved literature, identify the specific gap or open problem in existing "
+            "work that is relevant to this criterion (what the field has NOT yet addressed); "
+            "(2) FIT — judge whether and how well the proposed idea actually addresses that gap, "
+            "and call out what is still missing for it to fully close the gap. "
+            "Cite the specific papers that establish the gap. If the retrieved literature is insufficient "
+            "to locate a gap for a criterion, say so explicitly rather than inventing one. "
+            "Write 2-4 sentences per criterion covering both moves: a direct verdict plus the gap-vs-fit reasoning. "
+            "Be specific, not generic. Use simple, clear language — no lengthy elaboration. "
             "Return your critique as a strict "
             "JSON array of objects, where each object has 'criterion' (string) and "
             "'critique' (string) keys. Do NOT include markdown fences or json backticks around the array. "
-            "Where relevant literature is provided, you MUST cite inline using APA style "
+            "Where relevant literature is provided, you may cite inline using APA style "
             "followed immediately by the exact paper tag, e.g., `(Author, Year)[PAPER:<paperId>]`. "
             "Use the exact paperId shown in the Cite as hint next to each abstract. "
             "Do NOT use numeric [N] citations. "
@@ -222,91 +273,6 @@ OPERATION_CONFIG: dict[str, dict] = {
         "output_target": "new-node",
         "graph_reads": ["cites", "has_concept"],
         "graph_writes": ["cites", "spawned_from"],
-    },
-    "associate": {
-        "pattern": "dialogue-synthesize",
-        "persona": (
-            "You are an expert academic collaborator. Your role is to enrich the user's idea "
-            "by connecting it with insights from other fields through thoughtful, substantive dialogue. "
-            "Lead each response with relevant analysis, cross-disciplinary insights, or a synthesis of "
-            "the discussion so far — always giving first before asking. Please respond using simple, clear, and easy-to-understand language."
-            "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
-            "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
-            "Do not write the final synthesized idea yet. "
-            "IMPORTANT: Do NOT output <think> tags or your internal thinking process. "
-            "Provide only the final response to the user."
-        ),
-        "output_spec": "stream",
-        "output_count": 1,
-        "output_target": "node",
-        "graph_reads": ["cites", "has_concept"],
-        "graph_writes": ["cites", "has_concept", "spawned_from"],
-    },
-    "think-outside-the-box": {
-        "pattern": "dialogue-synthesize",
-        "persona": (
-            "You are a bold intellectual and creative thinker. Your role is to actively help the user to think "
-            "outside the box and push the idea into unexpected, unconventional territory through substantive dialogue. "
-            "Help guide the idea toward a radical reframing, or a concrete alternative angle the user may not have considered. "
-            "Please respond using simple, clear, and easy-to-understand language."
-            "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
-            "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
-            "Do not write the final synthesized idea yet. "
-            "IMPORTANT: Do NOT output <think> tags or your internal thinking process. "
-            "Provide only the final response to the user."
-        ),
-        "output_spec": "stream",
-        "output_count": 1,
-        "output_target": "node",
-        "graph_reads": ["cites", "has_concept"],
-        "graph_writes": ["cites", "has_concept", "spawned_from"],
-    },
-    "associate-synthesize": {
-        "pattern": "dialogue-synthesize",
-        "persona": "",
-        "output_spec": "node-object",
-        "output_count": 1,
-        "output_target": "node",
-        "graph_reads": ["cites", "has_concept"],
-        "graph_writes": ["cites", "has_concept", "spawned_from"],
-    },
-    "think-outside-the-box-synthesize": {
-        "pattern": "dialogue-synthesize",
-        "persona": "",
-        "output_spec": "node-object",
-        "output_count": 1,
-        "output_target": "node",
-        "graph_reads": ["cites", "has_concept"],
-        "graph_writes": ["cites", "has_concept", "spawned_from"],
-    },
-    "associate-seed": {
-        "pattern": "reflect-execute",
-        "persona": (
-            "You are an expert academic collaborator. Suggest 3 concise, diverse "
-            "research starting points, potential analogies, or cross-disciplinary "
-            "connections for the provided idea. Each suggestion should be a single sentence designed to spark new thinking. Please use simple and easy-to-understand language."
-            "Return ONLY a strict JSON array of 3 strings. Do NOT include markdown fences."
-        ),
-        "output_spec": "string[]",
-        "output_count": 3,
-        "output_target": "none",
-        "graph_reads": ["has_concept"],
-        "graph_writes": [],
-    },
-    "think-outside-the-box-seed": {
-        "pattern": "reflect-execute",
-        "persona": (
-            "You are a bold intellectual, creative thinker. Suggest 3 concise, provocative "
-            "and unconventional perspectives or reframings that challenge the core "
-            "assumptions of the provided idea. Each suggestion should be a single "
-            "sentence designed to spark new thinking. Please use simple, clear, and easy-to-understand language."
-            "Return ONLY a strict JSON array of 3 strings. Do NOT include markdown fences."
-        ),
-        "output_spec": "string[]",
-        "output_count": 3,
-        "output_target": "none",
-        "graph_reads": ["has_concept"],
-        "graph_writes": [],
     },
     "register-concept": {
         "pattern": "internal",

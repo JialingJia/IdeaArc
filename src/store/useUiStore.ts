@@ -1,10 +1,6 @@
 import { create } from 'zustand';
 import type { RefEntry } from '../types';
 
-// Actions
-export type TextAction = 'distill' | 'elevate' | 'revise';
-export type NodeAction = 'reframe' | 'elaborate' | 'critique' | 'associate' | 'think-outside-the-box' | 'chatgpt-import';
-
 export interface ChatMessage {
     id: string;
     role: 'user' | 'assistant';
@@ -14,14 +10,8 @@ export interface ChatMessage {
 }
 
 interface UiState {
-    activeModal: {
-        type: TextAction | NodeAction | null;
-        nodeId: string | null;
-        selectedText: string | null;
-    };
+    // Baseline chat history (baseline route only)
     chatHistory: ChatMessage[];
-    openModal: (type: TextAction | NodeAction, nodeId?: string | null, selectedText?: string | null) => void;
-    closeModal: () => void;
     addChatMessage: (role: 'user' | 'assistant', content: string, id?: string) => void;
     updateChatMessage: (id: string, content: string, refsStructured?: RefEntry[]) => void;
     removeChatMessage: (id: string) => void;
@@ -43,24 +33,7 @@ interface UiState {
 }
 
 export const useUiStore = create<UiState>((set) => ({
-    activeModal: {
-        type: null,
-        nodeId: null,
-        selectedText: null,
-    },
     chatHistory: [],
-    openModal: (type, nodeId = null, selectedText = null) => {
-        set({
-            activeModal: { type, nodeId, selectedText },
-            chatHistory: [] // Clear chat when opening a new modal
-        });
-    },
-    closeModal: () => {
-        set({
-            activeModal: { type: null, nodeId: null, selectedText: null },
-            chatHistory: [] // Clear chat when closing
-        });
-    },
     addChatMessage: (role, content, id) => {
         set((state) => ({
             chatHistory: [
