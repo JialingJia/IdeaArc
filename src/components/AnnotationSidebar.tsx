@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Plus, Trash2, Search, X, GripVertical, Circle, CheckCircle2, Loader2, BookOpen, ExternalLink } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Play, Pause, RotateCcw, Plus, Trash2, Search, X, GripVertical, Circle, CheckCircle2, Loader2, BookOpen, ExternalLink, Sparkles } from 'lucide-react';
 import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useUiStore } from '../store/useUiStore';
 import { usePipelineRunner } from '../hooks/usePipelineRunner';
@@ -794,6 +794,87 @@ function ConfigureTab({ activeAnnotationId, annotations }: { activeAnnotationId:
 }
 
 // ---------------------------------------------------------------------------
+// Agent (LLM-driven) pipeline controls — lets an LLM auto-develop the idea by
+// selecting/configuring/ordering scaffolding functions itself. Dispatches a window
+// event consumed by useAgentPipeline (instantiated in DocumentEditor), which drives
+// this same Pipeline UI live from the backend SSE stream.
+// ---------------------------------------------------------------------------
+const PLANNER_OPTIONS = [
+    { value: '', label: 'Default (Qwen)' },
+    { value: 'claude-haiku', label: 'Claude Haiku' },
+    { value: 'deepseek', label: 'DeepSeek' },
+    { value: 'gpt-oss', label: 'GPT-OSS' },
+    { value: 'minimax', label: 'MiniMax' },
+];
+
+function AgentPipelineControls() {
+    const runState = useAnnotationStore(s => s.runState);
+    const [mode, setMode] = useState<'plan' | 'iterative'>('plan');
+    const [plannerModel, setPlannerModel] = useState('');
+    const [collapsed, setCollapsed] = useState(true);
+    const isRunning = runState === 'running';
+
+    const launch = () => {
+        if (isRunning) return;
+        window.dispatchEvent(new CustomEvent('agent-pipeline:start', {
+            detail: { mode, plannerModel },
+        }));
+    };
+
+    return (
+        <div className="agent-pipeline-controls">
+            <button
+                className="agent-pipeline-header"
+                onClick={() => setCollapsed(c => !c)}
+                aria-expanded={!collapsed}
+            >
+                <Sparkles size={13} />
+                <span>Auto-develop with an AI agent</span>
+                {collapsed
+                    ? <ChevronRight size={14} className="agent-collapse-chevron" />
+                    : <ChevronDown size={14} className="agent-collapse-chevron" />}
+            </button>
+            {!collapsed && (
+                <div className="agent-pipeline-body">
+                    <div className="agent-mode-toggle">
+                        <button
+                            className={`agent-mode-btn ${mode === 'plan' ? 'active' : ''}`}
+                            onClick={() => setMode('plan')}
+                            disabled={isRunning}
+                            title="Plan the whole pipeline up front over the original idea"
+                        >
+                            Plan-first
+                        </button>
+                        <button
+                            className={`agent-mode-btn ${mode === 'iterative' ? 'active' : ''}`}
+                            onClick={() => setMode('iterative')}
+                            disabled={isRunning}
+                            title="Decide each step after seeing the previous output (can build on generated text)"
+                        >
+                            Step-by-step
+                        </button>
+                    </div>
+                    <select
+                        className="agent-planner-select"
+                        value={plannerModel}
+                        onChange={e => setPlannerModel(e.target.value)}
+                        disabled={isRunning}
+                        title="Planner model (the executor stays Qwen)"
+                    >
+                        {PLANNER_OPTIONS.map(o => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                        ))}
+                    </select>
+                    <button className="btn-run agent-run-btn" onClick={launch} disabled={isRunning}>
+                        <Sparkles size={14} /> {isRunning ? 'Agent running…' : 'Auto-develop'}
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Pipeline Tab — each step is one annotation (annotation ID as step key)
 // ---------------------------------------------------------------------------
 function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
@@ -827,6 +908,8 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
             <div className="pipeline-empty">
                 <p>Annotate text to build your pipeline.</p>
                 <p className="pipeline-empty-hint">Each annotation becomes its own step.</p>
+                <div className="pipeline-empty-divider"><span>or</span></div>
+                <AgentPipelineControls />
             </div>
         );
     }
@@ -969,6 +1052,8 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
                     </button>
                 )}
             </div>
+
+            {!isRunning && !isPaused && <AgentPipelineControls />}
         </div>
     );
 }

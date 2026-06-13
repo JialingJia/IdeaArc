@@ -1,11 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2, MessageSquare, History, ChevronLeft } from 'lucide-react';
+import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2, MessageSquare, ChevronLeft } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useEditorStore } from '../store/useEditorStore';
 import { markdownToHtml, transformCitations, transformCitationsToMarkdownLinks, stripLegacyRefsBlocks, filterCitedReferences } from '../utils';
 import type { RefEntry } from '../types';
-import { IdeaTrajectory } from './IdeaTrajectory';
 import { useUiStore } from '../store/useUiStore';
 import { apiFetch } from '../services/api';
 
@@ -39,7 +38,6 @@ export function BaselineChat() {
     const [appliedId, setAppliedId] = useState<string | null>(null);
     const [isBackendWaiting, setIsBackendWaiting] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
-    const [activeView, setActiveView] = useState<'chat' | 'trajectory'>('chat');
 
     const sidebarCollapsed = useUiStore(state => state.sidebarCollapsed);
     const setSidebarCollapsed = useUiStore(state => state.setSidebarCollapsed);
@@ -265,22 +263,14 @@ export function BaselineChat() {
             {/* Main content — hidden when collapsed */}
             {!sidebarCollapsed && (
                 <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#fff', borderLeft: '1px solid #e2e8f0' }}>
-                    {/* Header with view toggle tabs */}
+                    {/* Header */}
                     <div style={{ padding: '0 12px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, height: '41px' }}>
-                        <div style={{ display: 'flex', gap: '2px' }}>
-                            <button
-                                className={`baseline-view-tab${activeView === 'chat' ? ' active' : ''}`}
-                                onClick={() => setActiveView('chat')}
-                            >
-                                <MessageSquare size={13} /> Chat
-                            </button>
-                            <button
-                                className={`baseline-view-tab${activeView === 'trajectory' ? ' active' : ''}`}
-                                onClick={() => setActiveView('trajectory')}
-                            >
-                                <History size={13} /> Trajectory
-                            </button>
-                        </div>
+                        <button
+                            className="baseline-view-tab active"
+                            style={{ cursor: 'default' }}
+                        >
+                            <MessageSquare size={13} /> Chat
+                        </button>
                         <div style={{ display: 'flex', gap: '8px' }}>
                             <button
                                 onClick={() => setIsExpanded(!isExpanded)}
@@ -290,19 +280,16 @@ export function BaselineChat() {
                                 {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
                                 {isExpanded ? "Collapse" : "Expand"}
                             </button>
-                            {activeView === 'chat' && (
-                                <button
-                                    onClick={handleClearChat}
-                                    style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}
-                                >
-                                    Clear History
-                                </button>
-                            )}
+                            <button
+                                onClick={handleClearChat}
+                                style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 8px', fontSize: '12px', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}
+                            >
+                                Clear History
+                            </button>
                         </div>
                     </div>
 
-                    {activeView === 'chat' ? (
-                        <>
+                    <>
                             {/* Bug 2: Match the same chat-history / chat-message-row / chat-bubble
                                       class structure used in the Associate / Think OTB dialogues */}
                             <div className="chat-history" style={{ padding: '24px' }}>
@@ -449,11 +436,6 @@ export function BaselineChat() {
                                 </div>
                             </div>
                         </>
-                    ) : (
-                        <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                            <IdeaTrajectory isBaseline={true} />
-                        </div>
-                    )}
                 </div>
             )}
         </div>

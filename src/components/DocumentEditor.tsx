@@ -32,6 +32,7 @@ import { SuggestionGhostExtension, suggestionKey } from '../tiptap/SuggestionGho
 import { findTextRange } from '../tiptap/findTextRange';
 import { useSuggestionStore } from '../store/useSuggestionStore';
 import { applyAnnotationMark, pregenerateAnnotation } from '../annotationActions';
+import { useAgentPipeline } from '../hooks/useAgentPipeline';
 import type { RefEntry, Suggestion } from '../types';
 
 export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
@@ -194,6 +195,11 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             setLocalSelectedText(text);
         }
     });
+
+    // Live visualizer for the autonomous (LLM-driven) scaffolding pipeline. Listens for
+    // the 'agent-pipeline:start' window event (dispatched by the sidebar Auto-develop
+    // button) and drives the existing annotation/pipeline UI from the backend SSE stream.
+    useAgentPipeline(editor, activeTabId);
 
     // Sync editor content when active tab changes — always force-set to avoid stale content.
     // Strip legacy refs blocks AND only *dangling* annotation marks (ids with no backing
@@ -770,9 +776,11 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 }}>
                     <PlusCircle size={16} />
                 </button>
-                <button className="add-tab-btn" onClick={openTutorialTab} title="Open Tutorial">
-                    <HelpCircle size={16} />
-                </button>
+                {!isBaseline && (
+                    <button className="add-tab-btn" onClick={openTutorialTab} title="Open Tutorial">
+                        <HelpCircle size={16} />
+                    </button>
+                )}
                 {/* Spacer to push auth button to the right */}
                 <div style={{ flex: 1 }} />
                 <AuthButton />

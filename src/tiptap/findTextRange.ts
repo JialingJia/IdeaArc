@@ -69,13 +69,41 @@ export function findTextRange(doc: ProseMirrorNode, query: string): TextRange | 
         }
     }
 
-    const rawStart = normToRaw[idx];
-    const rawEndExclusive = idx + needleNorm.length <= normToRaw.length
-        ? (normToRaw[idx + needleNorm.length - 1] ?? flat.length - 1)
-        : flat.length - 1;
+    if (idx >= 0) {
+        const rawStart = normToRaw[idx];
+        const rawEndExclusive = idx + needleNorm.length <= normToRaw.length
+            ? (normToRaw[idx + needleNorm.length - 1] ?? flat.length - 1)
+            : flat.length - 1;
 
+        const from = positions[rawStart];
+        const to = positions[rawEndExclusive] + 1;
+        if (from !== undefined && to !== undefined) return { from, to };
+    }
+
+    // Tier 3: whitespace-INSENSITIVE match. Spans copied from a server-side text
+    // rendering (e.g. the autonomous pipeline controller targeting generated text)
+    // can differ from the editor's text by spaces introduced around inline marks —
+    // e.g. "<strong>Heuristic processing</strong>: ..." becomes "Heuristic processing : ..."
+    // when tags are stripped to spaces, which whitespace-collapse alone won't reconcile.
+    // Comparing with all whitespace removed makes anchoring resilient to that.
+    const stripped: string[] = [];
+    const noWsToRaw: number[] = []; // noWsToRaw[k] = raw flat index of the k-th non-space char
+    for (let i = 0; i < flat.length; i++) {
+        if (!/\s/.test(flat[i])) {
+            stripped.push(flat[i]);
+            noWsToRaw.push(i);
+        }
+    }
+    const flatNoWs = stripped.join('');
+    const needleNoWs = needle.replace(/\s/g, '');
+    if (!needleNoWs) return null;
+    const nIdx = flatNoWs.indexOf(needleNoWs);
+    if (nIdx < 0) return null;
+    const rawStart = noWsToRaw[nIdx];
+    const rawEnd = noWsToRaw[nIdx + needleNoWs.length - 1];
+    if (rawStart === undefined || rawEnd === undefined) return null;
     const from = positions[rawStart];
-    const to = positions[rawEndExclusive] + 1;
+    const to = positions[rawEnd] + 1;
     if (from === undefined || to === undefined) return null;
     return { from, to };
 }

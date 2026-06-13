@@ -66,6 +66,57 @@ export async function apiGet(path: string): Promise<Response> {
 }
 
 /**
+ * POST a JSON body and consume a Server-Sent Events stream, invoking `onEvent`
+ * with each parsed `data:` payload. Used for endpoints that stream JSON frames
+ * (e.g. the autonomous pipeline /api/pipeline/auto). Mirrors the reader loop in
+ * BaselineChat. Resolves when the stream closes; `signal` can abort it early.
+ */
+export async function apiPostSSE(
+  path: string,
+  body: unknown,
+  onEvent: (event: any) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await apiFetch(path, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`SSE request failed: ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const flush = (chunk: string) => {
+    let dataStr = '';
+    for (const line of chunk.split('\n')) {
+      if (line.startsWith('data: ')) dataStr += line.slice(6);
+      else if (line.startsWith('data:')) dataStr += line.slice(5);
+    }
+    if (!dataStr) return;
+    try { onEvent(JSON.parse(dataStr)); } catch { /* ignore partial/non-JSON */ }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      if (buffer.trim()) flush(buffer);
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    // SSE frames are separated by a blank line.
+    let sep;
+    while ((sep = buffer.indexOf('\n\n')) >= 0) {
+      const frame = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      flush(frame);
+    }
+  }
+}
+
+/**
  * Build a full URL for SSE EventSource connections.
  * Note: EventSource doesn't support custom headers, so for authenticated
  * SSE we'd need to pass the token as a query param. For now, this just

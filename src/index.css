@@ -2875,6 +2875,23 @@ cite.inline-citation:focus {
     background: rgba(8, 145, 178, 0.06);
 }
 
+/* When two (or more) functions annotate the SAME span, ProseMirror nests the
+   annotation marks. Without offsetting, every underline sits on the same
+   baseline and only the outermost color is visible (e.g. infer hidden under
+   synthesize). Push each nested mark's underline progressively lower so all
+   colors stack and stay visible. */
+.annotation-mark .annotation-mark {
+    padding-bottom: 4px;
+}
+
+.annotation-mark .annotation-mark .annotation-mark {
+    padding-bottom: 7px;
+}
+
+.annotation-mark .annotation-mark .annotation-mark .annotation-mark {
+    padding-bottom: 10px;
+}
+
 /* Floating annotation function menu */
 .floating-annotation-menu {
     position: fixed;
@@ -3591,6 +3608,124 @@ cite.inline-citation:focus {
 
 .btn-run.primary:hover {
     background: #059669;
+}
+
+/* --- Agent (LLM-driven) pipeline controls --- */
+.agent-pipeline-controls {
+    display: flex;
+    flex-direction: column;
+    margin-top: 14px;
+    padding: 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.agent-pipeline-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+}
+
+.agent-pipeline-header > span {
+    flex: 1;
+}
+
+.agent-collapse-chevron {
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+
+.agent-pipeline-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 6px 6px 4px;
+}
+
+.agent-mode-toggle {
+    display: flex;
+    gap: 4px;
+}
+
+.agent-mode-btn {
+    flex: 1;
+    padding: 5px 8px;
+    font-size: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #475569;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+/* Hover only on the non-active, enabled tab (active tab is a fixed selected state). */
+.agent-mode-btn:hover:not(:disabled):not(.active) {
+    background: #f1f5f9;
+}
+
+.agent-mode-btn.active {
+    background: #475569;
+    border-color: #475569;
+    color: #fff;
+    cursor: default;
+}
+
+.agent-mode-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.agent-planner-select {
+    width: 100%;
+    padding: 5px 8px;
+    font-size: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #334155;
+    cursor: pointer;
+}
+
+.btn-run.agent-run-btn {
+    background: #475569;
+    justify-content: center;
+}
+
+.btn-run.agent-run-btn:hover:not(:disabled) {
+    background: #334155;
+}
+
+.pipeline-empty-divider {
+    display: flex;
+    align-items: center;
+    margin: 16px 0 4px;
+    color: #cbd5e1;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.pipeline-empty-divider::before,
+.pipeline-empty-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: #e2e8f0;
+}
+
+.pipeline-empty-divider span {
+    padding: 0 10px;
 }
 
 .btn-sm {
