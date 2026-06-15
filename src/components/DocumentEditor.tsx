@@ -115,7 +115,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const editor = useEditor({
         extensions: [
             StarterKit.configure({
-                heading: { levels: [1, 2, 3] }
+                heading: { levels: [1, 2, 3, 4] }
             }),
             MathExtension.configure({ evaluation: false }),
             Link.configure({ openOnClick: true, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } }),

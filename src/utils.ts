@@ -95,6 +95,23 @@ export function markdownToHtml(md: string): string {
             const html = inlineToHtml(block).replace(/\n/g, '<br>');
             return `<p>${html}</p>`;
         })
+        // Merge adjacent same-type list blocks. The LLM often emits "loose"
+        // lists (a blank line between items), which split('\n\n') turns into
+        // one single-item <ul>/<ol> per item. Collapse those back into one
+        // list so loose and tight lists render identically.
+        .reduce<string[]>((acc, html) => {
+            const prev = acc[acc.length - 1];
+            const mergeTag = (tag: 'ul' | 'ol') =>
+                prev?.endsWith(`</${tag}>`) && html.startsWith(`<${tag}>`);
+            if (mergeTag('ul') || mergeTag('ol')) {
+                const tag = html.slice(1, 3) as 'ul' | 'ol';
+                acc[acc.length - 1] =
+                    prev.slice(0, -`</${tag}>`.length) + html.slice(`<${tag}>`.length);
+            } else {
+                acc.push(html);
+            }
+            return acc;
+        }, [])
         .join('');
 }
 

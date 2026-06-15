@@ -799,6 +799,10 @@ function ConfigureTab({ activeAnnotationId, annotations }: { activeAnnotationId:
 // event consumed by useAgentPipeline (instantiated in DocumentEditor), which drives
 // this same Pipeline UI live from the backend SSE stream.
 // ---------------------------------------------------------------------------
+// Feature flag: "Auto-develop with an AI agent" is hidden for now.
+// Flip to true to restore the agent pipeline controls in the Pipeline tab.
+const SHOW_AGENT_PIPELINE = false;
+
 const PLANNER_OPTIONS = [
     { value: '', label: 'Default (Qwen)' },
     { value: 'claude-haiku', label: 'Claude Haiku' },
@@ -908,8 +912,12 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
             <div className="pipeline-empty">
                 <p>Annotate text to build your pipeline.</p>
                 <p className="pipeline-empty-hint">Each annotation becomes its own step.</p>
-                <div className="pipeline-empty-divider"><span>or</span></div>
-                <AgentPipelineControls />
+                {SHOW_AGENT_PIPELINE && (
+                    <>
+                        <div className="pipeline-empty-divider"><span>or</span></div>
+                        <AgentPipelineControls />
+                    </>
+                )}
             </div>
         );
     }
@@ -1053,7 +1061,7 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
                 )}
             </div>
 
-            {!isRunning && !isPaused && <AgentPipelineControls />}
+            {SHOW_AGENT_PIPELINE && !isRunning && !isPaused && <AgentPipelineControls />}
         </div>
     );
 }

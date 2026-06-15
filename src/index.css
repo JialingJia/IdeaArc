@@ -1575,6 +1575,23 @@ body {
     margin-top: 32px;
 }
 
+.tiptap-document .ProseMirror h3 {
+    font-size: 19px;
+    font-weight: 700;
+    color: #1e293b;
+    margin-top: 28px;
+}
+
+/* Sub-section titles — e.g. Infer's Research Questions / Hypotheses /
+   Methodology / Contributions labels under a function section. */
+.tiptap-document .ProseMirror h4 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #334155;
+    margin-top: 20px;
+    margin-bottom: 8px;
+}
+
 /* Bullet and numbered lists in the document editor */
 .tiptap-document .ProseMirror ul,
 .tiptap-document .ProseMirror ol {
@@ -2687,7 +2704,8 @@ cite.inline-citation:focus {
 .trajectory-mode .tiptap-document .ProseMirror p,
 .trajectory-mode .tiptap-document .ProseMirror h1,
 .trajectory-mode .tiptap-document .ProseMirror h2,
-.trajectory-mode .tiptap-document .ProseMirror h3 {
+.trajectory-mode .tiptap-document .ProseMirror h3,
+.trajectory-mode .tiptap-document .ProseMirror h4 {
     position: relative;
 }
 

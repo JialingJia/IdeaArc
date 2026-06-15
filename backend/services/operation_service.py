@@ -720,8 +720,20 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         node_id = context.get("nodeId", "")
 
         inference_labels = {
-            "research_questions": "3 concise, empirically addressable research questions",
-            "hypotheses": "3 concise testable hypotheses, each with a brief theoretical rationale",
+            "research_questions": (
+                "exactly 3 research questions, numbered RQ1-RQ3. Each MUST be a single "
+                "interrogative sentence ending in '?', empirically answerable, naming the "
+                "specific variables or relationship under study. You MAY open with 1-2 "
+                "sentences of grounding context (especially if the idea is underspecified), "
+                "but the three questions are the required output and must always appear"
+            ),
+            "hypotheses": (
+                "exactly 3 hypotheses, numbered H1-H3. Each MUST be a declarative, falsifiable "
+                "prediction stating a directional relationship between an independent and a "
+                "dependent variable (e.g., 'X increases/reduces Y'), followed by one sentence "
+                "of rationale. You MAY open with 1-2 sentences of grounding context, but the "
+                "three hypotheses are the required output and must always appear"
+            ),
             "methodology": "a concise research methodology and study design",
             "contributions": "the concise theoretical, empirical, and practical contributions",
         }

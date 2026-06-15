@@ -167,9 +167,11 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "reflect-execute",
         "persona": (
             "You are an expert academic researcher. Given the research idea and all prior pipeline "
-            "context, generate {inference_label} that logically follow from the developed idea. "
-            "Each item must be specific to the provided theoretical framework and prior context — "
-            "not generic. Use simple, clear language. "
+            "context, generate {inference_label}. "
+            "Each item must be specific to the prior context — not generic."
+            "However, if prior context is optional and brief, elaborate it at most a short grounding lead-in. "
+            "The required deliverable described above must always be produced in its specified form "
+            "Use simple, clear language. "
             "Choose the markdown format that best fits the content: a table for comparisons or "
             "structured breakdowns, a bullet list for enumerable items, bold (**term**) "
             "or italic (*term*) for emphasis within prose, LaTeX math ($inline$ or $$display$$) for "
