@@ -26,6 +26,8 @@ function defaultConfig(type: FunctionType): AnnotationConfig {
 interface AnnotationStoreState {
     annotations: Annotation[];
     activeAnnotationId: string | null;
+    /** Annotation IDs sharing the clicked span, for the Configure pager. */
+    overlapGroup: string[];
     activeSidebarTab: 'configure' | 'pipeline';
     // pipeline — all keyed by annotation ID (string), not FunctionType
     userOrder: string[];
@@ -44,6 +46,7 @@ interface AnnotationStoreState {
     removeAnnotationsForTab: (tabId: string) => void;
     removeAnnotationsByType: (tabId: string, functionType: FunctionType) => void;
     setActiveAnnotationId: (id: string | null) => void;
+    setOverlapGroup: (ids: string[]) => void;
     setActiveSidebarTab: (tab: 'configure' | 'pipeline') => void;
 
     // pipeline controls
@@ -65,6 +68,7 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
     (set, get) => ({
     annotations: [],
     activeAnnotationId: null,
+    overlapGroup: [],
     activeSidebarTab: 'configure',
     userOrder: [],
     breakpoints: new Set(),
@@ -154,6 +158,8 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
 
     setActiveAnnotationId: (id) =>
         set({ activeAnnotationId: id, activeSidebarTab: 'configure' }),
+
+    setOverlapGroup: (ids) => set({ overlapGroup: ids }),
 
     setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
 

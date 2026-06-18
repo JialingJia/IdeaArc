@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
@@ -16,7 +16,7 @@ import {
     Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
     List, ListOrdered,
     X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, Download, PlusCircle, Trash2,
-    Sparkles, Loader2, RefreshCw, Check
+    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { TutorialView } from './TutorialView';
 import { FloatingAnnotationMenu } from './FloatingAnnotationMenu';
@@ -107,8 +107,15 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const suggestionsLoading = useSuggestionStore(state => state.loading);
     const tabSuggestions = suggestions.filter(s => s.tabId === activeTabId);
     // Interactive hover card over a suggested span (rationale + outcome + Apply).
-    const [hoverSug, setHoverSug] = useState<{ top: number; left: number; sug: Suggestion } | null>(null);
+    // `list` holds every suggestion overlapping the hovered point so the user can
+    // page through them; `index` is the one currently shown. A layout effect
+    // measures the rendered card to flip it above/below the span as needed.
+    const [hoverSug, setHoverSug] = useState<{
+        anchorTop: number; anchorBottom: number; left: number;
+        top: number; placement: 'top' | 'bottom'; list: Suggestion[]; index: number;
+    } | null>(null);
     const hoverCloseTimer = useRef<number | null>(null);
+    const hoverModalRef = useRef<HTMLDivElement | null>(null);
 
     const activeTab = tabs.find(t => t.id === activeTabId);
 
@@ -308,6 +315,13 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             if (!annotationId) return;
             e.preventDefault();
             e.stopPropagation();
+            // Build the overlap group at the click point so the Configure pager can
+            // step through all annotations stacked on the same span.
+            const me = e as MouseEvent;
+            const coords = editor.view.posAtCoords({ left: me.clientX, top: me.clientY });
+            let group = coords ? annotationGroupAt(coords.pos) : [];
+            if (!group.includes(annotationId)) group = [annotationId];
+            useAnnotationStore.getState().setOverlapGroup(group);
             setActiveAnnotationId(annotationId);
         };
         root.addEventListener('click', onClick);
@@ -377,6 +391,20 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     // Apply a SINGLE suggestion: turn it into a real annotation on the current
     // tab, drop its ghost, then select it and open the Configure sidebar so the
     // user is guided straight into configuring this scaffolding function.
+    // Annotation IDs whose span covers a given doc position (overlap group). Used
+    // to build the Configure pager when several annotations share one sentence.
+    const annotationGroupAt = (pos: number): string[] => {
+        if (!editor) return [];
+        const tabId = useEditorStore.getState().activeTabId;
+        return useAnnotationStore.getState().annotations
+            .filter(a => a.tabId === tabId)
+            .filter(a => {
+                const r = findTextRange(editor.state.doc, a.selectedText);
+                return r && pos >= r.from && pos <= r.to;
+            })
+            .map(a => a.id);
+    };
+
     const applySingleSuggestion = (s: Suggestion) => {
         if (!editor || !activeTabId) return;
         const html = editor.getHTML();
@@ -410,6 +438,8 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         });
         useSuggestionStore.getState().removeSuggestion(s.id);
         setActiveAnnotationId(annotationId);
+        // Let the Configure pager page through every annotation now on this span.
+        useAnnotationStore.getState().setOverlapGroup(annotationGroupAt(range.from));
         setActiveSidebarTab('configure');
     };
 
@@ -444,11 +474,41 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             if (!ghost) return;
             const id = ghost.getAttribute('data-suggestion-id');
             if (!id) return;
-            const sug = useSuggestionStore.getState().suggestions.find(s => s.id === id);
-            if (!sug) return;
+            const all = useSuggestionStore.getState().suggestions.filter(s => s.tabId === activeTabId);
+            // Collect every suggestion overlapping the hovered point so stacked
+            // suggestions on one sentence can be paged through, not just the top one.
+            const me = e as MouseEvent;
+            const coords = editor!.view.posAtCoords({ left: me.clientX, top: me.clientY });
+            let list = coords
+                ? all.filter(s => {
+                    const r = findTextRange(editor!.state.doc, s.selectedText);
+                    return r && coords.pos >= r.from && coords.pos <= r.to;
+                })
+                : [];
+            if (list.length === 0) {
+                const fallback = all.find(s => s.id === id);
+                list = fallback ? [fallback] : [];
+            }
+            if (list.length === 0) return;
+            list.sort((a, b) => a.priority - b.priority);
             cancelHoverClose();
             const rect = ghost.getBoundingClientRect();
-            setHoverSug({ top: rect.top - 8, left: rect.left + rect.width / 2, sug });
+            const sig = list.map(s => s.id).join('|');
+            // Provisional: render above the span. A layout effect measures the real
+            // card height and flips it below if it would overflow the viewport top.
+            setHoverSug(prev => {
+                // Keep the current page/position while hovering the same group.
+                if (prev && prev.list.map(s => s.id).join('|') === sig) return prev;
+                return {
+                    anchorTop: rect.top,
+                    anchorBottom: rect.bottom,
+                    left: rect.left + rect.width / 2,
+                    top: rect.top - 8,
+                    placement: 'top',
+                    list,
+                    index: 0,
+                };
+            });
         };
         const onOut = (e: Event) => {
             const related = (e as MouseEvent).relatedTarget as HTMLElement | null;
@@ -463,6 +523,20 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             cancelHoverClose();
         };
     }, [editor]);
+
+    // After the hover card renders, measure it and flip above/below the span based
+    // on real height so it never gets clipped by the top (or bottom) of the viewport.
+    useLayoutEffect(() => {
+        if (!hoverSug || !hoverModalRef.current) return;
+        const h = hoverModalRef.current.offsetHeight;
+        const GAP = 8;
+        const fitsAbove = hoverSug.anchorTop - GAP - h >= GAP;
+        const placement: 'top' | 'bottom' = fitsAbove ? 'top' : 'bottom';
+        const top = placement === 'top' ? hoverSug.anchorTop - GAP : hoverSug.anchorBottom + GAP;
+        if (placement !== hoverSug.placement || Math.abs(top - hoverSug.top) > 1) {
+            setHoverSug(prev => (prev ? { ...prev, placement, top } : prev));
+        }
+    }, [hoverSug?.list.map(s => s.id).join('|'), hoverSug?.index, hoverSug?.anchorTop]);
 
     // Fix 4: Remove annotation marks using ProseMirror transactions for attribute-precise removal
     useEffect(() => {
@@ -942,37 +1016,66 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                     <EditorContent editor={editor} className="tiptap-document" />
                 </div>
 
-                {hoverSug && (
+                {hoverSug && (() => {
+                    const cur = hoverSug.list[hoverSug.index];
+                    if (!cur) return null;
+                    const total = hoverSug.list.length;
+                    const step = (delta: number) => setHoverSug(prev => prev
+                        ? { ...prev, index: (prev.index + delta + prev.list.length) % prev.list.length }
+                        : prev);
+                    const applyCurrent = () => {
+                        applySingleSuggestion(cur);
+                        setHoverSug(prev => {
+                            if (!prev) return null;
+                            const next = prev.list.filter(s => s.id !== cur.id);
+                            if (next.length === 0) return null;
+                            return { ...prev, list: next, index: Math.min(prev.index, next.length - 1) };
+                        });
+                    };
+                    return (
                     <div
-                        className="suggestion-apply-modal"
+                        ref={hoverModalRef}
+                        className={`suggestion-apply-modal placement-${hoverSug.placement}`}
                         style={{ top: hoverSug.top, left: hoverSug.left }}
                         onMouseEnter={cancelHoverClose}
                         onMouseLeave={scheduleHoverClose}
                     >
+                        {total > 1 && (
+                            <div className="suggestion-apply-modal-pager">
+                                <button className="suggestion-apply-modal-pager-btn" onClick={() => step(-1)} title="Previous suggestion on this span">
+                                    <ChevronLeft size={14} />
+                                </button>
+                                <span className="suggestion-apply-modal-pager-count">{hoverSug.index + 1} of {total} here</span>
+                                <button className="suggestion-apply-modal-pager-btn" onClick={() => step(1)} title="Next suggestion on this span">
+                                    <ChevronRight size={14} />
+                                </button>
+                            </div>
+                        )}
                         <div className="suggestion-apply-modal-head">
                             <span
                                 className="suggestion-apply-modal-dot"
-                                style={{ background: SUGGESTION_COLORS[hoverSug.sug.functionType] }}
+                                style={{ background: SUGGESTION_COLORS[cur.functionType] }}
                             />
-                            <span className="suggestion-apply-modal-fn">{hoverSug.sug.functionType}</span>
-                            <span className={`suggestion-apply-modal-priority${hoverSug.sug.priority === 1 ? ' is-top' : ''}`}>
-                                {hoverSug.sug.priority === 1 ? '★ Start here' : `#${hoverSug.sug.priority}`}
+                            <span className="suggestion-apply-modal-fn">{cur.functionType}</span>
+                            <span className={`suggestion-apply-modal-priority${cur.priority === 1 ? ' is-top' : ''}`}>
+                                {cur.priority === 1 ? '★ Start here' : `#${cur.priority}`}
                             </span>
                         </div>
-                        {hoverSug.sug.rationale && (
-                            <p className="suggestion-apply-modal-why">{hoverSug.sug.rationale}</p>
+                        {cur.rationale && (
+                            <p className="suggestion-apply-modal-why">{cur.rationale}</p>
                         )}
-                        {hoverSug.sug.expectedOutcome && (
-                            <p className="suggestion-apply-modal-outcome">{hoverSug.sug.expectedOutcome}</p>
+                        {cur.expectedOutcome && (
+                            <p className="suggestion-apply-modal-outcome">{cur.expectedOutcome}</p>
                         )}
                         <button
                             className="suggestion-apply-modal-btn"
-                            onClick={() => { applySingleSuggestion(hoverSug.sug); setHoverSug(null); }}
+                            onClick={applyCurrent}
                         >
                             <Check size={13} /> Apply
                         </button>
                     </div>
-                )}
+                    );
+                })()}
 
             </>}
         </div>

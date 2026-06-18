@@ -733,6 +733,18 @@ function InferConfig({ annotation }: { annotation: Annotation }) {
 function ConfigureTab({ activeAnnotationId, annotations }: { activeAnnotationId: string | null; annotations: Annotation[] }) {
     const annotation = annotations.find(a => a.id === activeAnnotationId);
     const removeAnnotation = useAnnotationStore(s => s.removeAnnotation);
+    const overlapGroup = useAnnotationStore(s => s.overlapGroup);
+    const setActiveAnnotationId = useAnnotationStore(s => s.setActiveAnnotationId);
+
+    // Pager across annotations stacked on the same span (overlap group).
+    const groupIds = overlapGroup.filter(id => annotations.some(a => a.id === id));
+    const groupIdx = annotation ? groupIds.indexOf(annotation.id) : -1;
+    const inGroup = groupIds.length > 1 && groupIdx >= 0;
+    const stepGroup = (delta: number) => {
+        if (!inGroup) return;
+        const next = (groupIdx + delta + groupIds.length) % groupIds.length;
+        setActiveAnnotationId(groupIds[next]);
+    };
 
     if (!annotation) {
         return (
@@ -753,6 +765,17 @@ function ConfigureTab({ activeAnnotationId, annotations }: { activeAnnotationId:
 
     return (
         <div className="configure-tab-content">
+            {inGroup && (
+                <div className="annotation-overlap-pager">
+                    <button className="annotation-overlap-pager-btn" onClick={() => stepGroup(-1)} title="Previous annotation on this span">
+                        <ChevronLeft size={14} />
+                    </button>
+                    <span className="annotation-overlap-pager-count">{groupIdx + 1} of {groupIds.length} on this span</span>
+                    <button className="annotation-overlap-pager-btn" onClick={() => stepGroup(1)} title="Next annotation on this span">
+                        <ChevronRight size={14} />
+                    </button>
+                </div>
+            )}
             <div className="annotation-header" style={{ borderLeftColor: color }}>
                 <div className="annotation-header-top">
                     <div className="annotation-type-badge" style={{ background: color }}>
