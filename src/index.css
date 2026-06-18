@@ -3654,7 +3654,7 @@ cite.inline-citation:focus {
     text-align: left;
 }
 
-.agent-pipeline-header > span {
+.agent-pipeline-header>span {
     flex: 1;
 }
 
@@ -3982,6 +3982,15 @@ cite.inline-citation:focus {
     background: rgba(0, 0, 0, 0.03);
 }
 
+/* Priority-1 "start here" span: solid, thicker underline + subtle highlight so
+   the single most impactful move stands out from the other suggestions. */
+.suggestion-ghost.suggestion-top {
+    text-decoration-style: solid;
+    text-decoration-thickness: 3px;
+    background: rgba(245, 158, 11, 0.10);
+    border-radius: 2px;
+}
+
 .suggestion-frame {
     text-decoration-color: #f59e0b;
 }
@@ -4059,29 +4068,90 @@ cite.inline-citation:focus {
     cursor: default;
 }
 
-.suggestion-bar-actions .suggestion-apply {
-    background: #8b5cf6;
-    border-color: #8b5cf6;
-    color: #ffffff;
-    font-weight: 600;
-}
-
-.suggestion-bar-actions .suggestion-apply:hover:not(:disabled) {
-    background: #7c3aed;
-    border-color: #7c3aed;
-}
-
-.suggestion-tooltip {
+/* Interactive hover card shown over a suggested span: rationale + expected
+   outcome + Apply. Unlike the old tooltip it is pointer-interactive so the user
+   can move into it and click Apply. */
+.suggestion-apply-modal {
     position: fixed;
     transform: translate(-50%, -100%);
     z-index: 1000;
-    max-width: 280px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: #1e293b;
-    color: #f1f5f9;
-    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    width: 300px;
+    max-width: 90vw;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    font-size: 12.5px;
     line-height: 1.45;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-    pointer-events: none;
+    color: #334155;
+}
+
+.suggestion-apply-modal-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.suggestion-apply-modal-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.suggestion-apply-modal-fn {
+    font-weight: 700;
+    color: #1e293b;
+    text-transform: capitalize;
+}
+
+.suggestion-apply-modal-priority {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.suggestion-apply-modal-priority.is-top {
+    color: #b45309;
+    background: rgba(245, 158, 11, 0.14);
+    padding: 2px 7px;
+    border-radius: 999px;
+}
+
+.suggestion-apply-modal-why {
+    margin: 0 0 6px;
+}
+
+.suggestion-apply-modal-outcome {
+    margin: 0 0 10px;
+    color: #475569;
+    font-style: italic;
+    border-left: 2px solid #e2e8f0;
+    padding-left: 8px;
+}
+
+.suggestion-apply-modal-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.suggestion-apply-modal-btn:hover {
+    background: #e2e8f0;
+    border-color: #94a3b8;
 }

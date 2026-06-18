@@ -37,10 +37,20 @@ llm = ChatBedrock(
 # ---------------------------------------------------------------------------
 # Utility: run a simple (non-agent) LLM chain
 # ---------------------------------------------------------------------------
+_NO_HYPHEN_RULE = (
+    "\n\nSTYLE: Do NOT use hyphens or dashes (-, –, —) anywhere in your natural-language "
+    "writing. Rephrase hyphenated compounds as separate words or reworded phrases (e.g. "
+    "'peer reviewed' not 'peer-reviewed'; 'sub concepts' becomes 'smaller concepts'), and "
+    "replace any dash punctuation with commas, parentheses, or separate sentences. This rule "
+    "applies to prose only; leave identifiers, code, URLs, and existing reference/paper IDs unchanged."
+)
+
+
 def _run_chain(system_prompt: str, human_prompt: str, **kwargs) -> str:
     # Use message objects directly — avoids ChatPromptTemplate parsing
     # `{key}` in human_prompt as template variables (breaks when human_prompt
     # contains JSON with curly braces like {"name": ...}).
+    system_prompt = f"{system_prompt}{_NO_HYPHEN_RULE}"
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
     result = llm.invoke(messages)
     raw_content = StrOutputParser().invoke(result)

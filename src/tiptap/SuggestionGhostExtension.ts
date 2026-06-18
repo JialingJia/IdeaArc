@@ -39,10 +39,12 @@ export const SuggestionGhostExtension = Extension.create({
                         for (const s of suggestions) {
                             const range = findTextRange(state.doc, s.selectedText);
                             if (!range) continue;
+                            const isTop = s.priority === 1;
                             decorations.push(
                                 Decoration.inline(range.from, range.to, {
-                                    class: `suggestion-ghost suggestion-${s.functionType}`,
+                                    class: `suggestion-ghost suggestion-${s.functionType}${isTop ? ' suggestion-top' : ''}`,
                                     'data-suggestion-id': s.id,
+                                    'data-priority': String(s.priority),
                                 })
                             );
                         }

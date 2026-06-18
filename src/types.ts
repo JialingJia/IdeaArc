@@ -135,6 +135,12 @@ export interface Suggestion {
     selectedText: string;
     functionType: FunctionType;
     rationale: string;
+    expectedOutcome: string;
+    /** Rank assigned by the model; 1 = highest-value "start here" move. */
+    priority: number;
+    /** Pre-configuration the model derived from its rationale (function-specific
+        keys, e.g. motivation/refinement/direction/inferenceTypes/criteria). */
+    config: Record<string, any>;
 }
 
 export type PipelineRunState = 'idle' | 'running' | 'paused' | 'done' | 'error';

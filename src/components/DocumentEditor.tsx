@@ -33,7 +33,52 @@ import { findTextRange } from '../tiptap/findTextRange';
 import { useSuggestionStore } from '../store/useSuggestionStore';
 import { applyAnnotationMark, pregenerateAnnotation } from '../annotationActions';
 import { useAgentPipeline } from '../hooks/useAgentPipeline';
-import type { RefEntry, Suggestion } from '../types';
+import type { RefEntry, Suggestion, FunctionType, AnnotationConfig } from '../types';
+
+// Underline/dot colors per scaffolding function (mirrors AnnotationSidebar + ghost CSS).
+const SUGGESTION_COLORS: Record<FunctionType, string> = {
+    frame: '#f59e0b',
+    distill: '#8b5cf6',
+    elaborate: '#10b981',
+    synthesize: '#ec4899',
+    critique: '#ef4444',
+    infer: '#0891b2',
+};
+
+const VALID_INFERENCE_TYPES = ['research_questions', 'hypotheses', 'methodology', 'contributions'];
+
+// Translate the model's per-suggestion `config` (from suggest_scaffolds) into the
+// AnnotationConfig shape the Configure tab renders. Only options-independent fields
+// are seeded here; distill concepts / frame framing are chosen after pre-generation.
+function mapSuggestionConfig(functionType: FunctionType, cfg: Record<string, any>): Partial<AnnotationConfig> {
+    cfg = cfg || {};
+    switch (functionType) {
+        case 'frame':
+            return typeof cfg.refinement === 'string' && cfg.refinement.trim()
+                ? { refinement: cfg.refinement.trim() } : {};
+        case 'elaborate':
+            return typeof cfg.motivation === 'string' && cfg.motivation.trim()
+                ? { motivation: cfg.motivation.trim() } : {};
+        case 'synthesize':
+            return typeof cfg.direction === 'string' && cfg.direction.trim()
+                ? { direction: cfg.direction.trim() } : {};
+        case 'infer': {
+            const types = Array.isArray(cfg.inferenceTypes)
+                ? cfg.inferenceTypes.filter((t: any) => VALID_INFERENCE_TYPES.includes(t))
+                : [];
+            return {
+                ...(types.length ? { inferenceTypes: types } : {}),
+                ...(typeof cfg.direction === 'string' && cfg.direction.trim() ? { direction: cfg.direction.trim() } : {}),
+            };
+        }
+        case 'critique':
+            return Array.isArray(cfg.criteria) && cfg.criteria.length
+                ? { criteria: cfg.criteria.filter((c: any) => c && c.name) } : {};
+        case 'distill':
+        default:
+            return {};
+    }
+}
 
 export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
     const activeTabId = useEditorStore(state => state.activeTabId);
@@ -49,6 +94,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const trajectoryMarkersVisible = useUiStore(state => state.trajectoryMarkersVisible);
     const openTutorialTab = useEditorStore(state => state.openTutorialTab);
     const setActiveAnnotationId = useAnnotationStore(state => state.setActiveAnnotationId);
+    const setActiveSidebarTab = useAnnotationStore(state => state.setActiveSidebarTab);
 
     const [_localSelectedText, setLocalSelectedText] = useState('');
     const [showExportMenu, setShowExportMenu] = useState(false);
@@ -60,7 +106,9 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const suggestions = useSuggestionStore(state => state.suggestions);
     const suggestionsLoading = useSuggestionStore(state => state.loading);
     const tabSuggestions = suggestions.filter(s => s.tabId === activeTabId);
-    const [tooltip, setTooltip] = useState<{ top: number; left: number; text: string } | null>(null);
+    // Interactive hover card over a suggested span (rationale + outcome + Apply).
+    const [hoverSug, setHoverSug] = useState<{ top: number; left: number; sug: Suggestion } | null>(null);
+    const hoverCloseTimer = useRef<number | null>(null);
 
     const activeTab = tabs.find(t => t.id === activeTabId);
 
@@ -216,14 +264,6 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 .replace(/<span[^>]+data-annotation-id="([^"]*)"[^>]*>(.*?)<\/span>/gs,
                     (match, id, inner) => (validIds.has(id) ? match : inner));
             editor.commands.setContent(stripped);
-
-            // If this tab was just forked via "Apply All", convert the pending
-            // suggestions into real annotations now that its content is loaded.
-            const pending = useSuggestionStore.getState().pendingApply;
-            if (pending && pending.tabId === activeTabId) {
-                applyPendingSuggestions(pending.suggestions, activeTabId);
-                useSuggestionStore.getState().clearPendingApply();
-            }
         }
     }, [activeTabId, editor]);
 
@@ -315,12 +355,15 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             });
             const data = await res.json();
             const items: any[] = data.payload?.output || [];
-            const mapped: Suggestion[] = items.map(it => ({
+            const mapped: Suggestion[] = items.map((it, idx) => ({
                 id: uuidv4(),
                 tabId: activeTabId,
                 selectedText: it.selectedText,
                 functionType: it.functionType,
                 rationale: it.rationale || '',
+                expectedOutcome: it.expectedOutcome || '',
+                priority: typeof it.priority === 'number' ? it.priority : idx + 1,
+                config: (it.config && typeof it.config === 'object') ? it.config : {},
             }));
             setSuggestions(mapped);
         } catch (e) {
@@ -331,60 +374,43 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         }
     };
 
-    const handleApplyAll = () => {
-        if (!activeTabId || !editor || tabSuggestions.length === 0) return;
-        const { setPendingApply, clearSuggestions } = useSuggestionStore.getState();
-        const sourceTab = tabs.find(t => t.id === activeTabId);
-        const newId = uuidv4();
-        const baseTitle = sourceTab?.title || 'Untitled';
-        const sourceContent = sourceTab?.content || editor.getHTML();
-        // Append "(suggested)" to the forked heading so the new tab stays
-        // distinguishable — the editor derives the tab title from the first <h1>,
-        // which would otherwise overwrite a title-only suffix.
-        const forkedContent = /<h1[^>]*>.*?<\/h1>/s.test(sourceContent)
-            ? sourceContent.replace(/(<h1[^>]*>)([\s\S]*?)(<\/h1>)/, (_m, open, inner, close) => `${open}${inner} (suggested)${close}`)
-            : `<h1>${baseTitle} (suggested)</h1>${sourceContent}`;
-        // Fork a new tab; addTab also sets it active, which triggers the
-        // tab-switch effect → setContent → applyPendingSuggestions.
-        setPendingApply({ tabId: newId, suggestions: tabSuggestions });
-        addTab({
-            id: newId,
-            title: `${baseTitle} (suggested)`,
-            content: forkedContent,
-            historyCursor: null,
-        });
-        clearSuggestions();
-    };
-
-    // Convert pending suggestions into real annotations on the (already active) tab.
-    const applyPendingSuggestions = (sugs: Suggestion[], tabId: string) => {
-        if (!editor) return;
+    // Apply a SINGLE suggestion: turn it into a real annotation on the current
+    // tab, drop its ghost, then select it and open the Configure sidebar so the
+    // user is guided straight into configuring this scaffolding function.
+    const applySingleSuggestion = (s: Suggestion) => {
+        if (!editor || !activeTabId) return;
         const html = editor.getHTML();
         const titleMatch = html.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
         const itemTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled';
-        const addAnnotation = useAnnotationStore.getState().addAnnotation;
-        for (const s of sugs) {
-            const range = findTextRange(editor.state.doc, s.selectedText);
-            if (!range) continue;
-            const annotationId = uuidv4();
-            applyAnnotationMark(editor, range.from, range.to, annotationId, s.functionType);
-            addAnnotation({
-                id: annotationId,
-                tabId,
-                functionType: s.functionType,
-                selectedText: s.selectedText,
-                loadingState: 'idle',
-                options: null,
-            });
-            pregenerateAnnotation({
-                annotationId,
-                functionType: s.functionType,
-                selectedText: s.selectedText,
-                tabId,
-                title: itemTitle,
-                description: html,
-            });
+        const range = findTextRange(editor.state.doc, s.selectedText);
+        if (!range) return;
+        const annotationId = uuidv4();
+        applyAnnotationMark(editor, range.from, range.to, annotationId, s.functionType);
+        useAnnotationStore.getState().addAnnotation({
+            id: annotationId,
+            tabId: activeTabId,
+            functionType: s.functionType,
+            selectedText: s.selectedText,
+            loadingState: 'idle',
+            options: null,
+        });
+        // Auto-configure from the model's rationale-derived config so the user
+        // lands on a pre-filled Configure panel instead of a blank form.
+        const configPatch = mapSuggestionConfig(s.functionType, s.config);
+        if (Object.keys(configPatch).length) {
+            useAnnotationStore.getState().updateAnnotationConfig(annotationId, configPatch);
         }
+        pregenerateAnnotation({
+            annotationId,
+            functionType: s.functionType,
+            selectedText: s.selectedText,
+            tabId: activeTabId,
+            title: itemTitle,
+            description: html,
+        });
+        useSuggestionStore.getState().removeSuggestion(s.id);
+        setActiveAnnotationId(annotationId);
+        setActiveSidebarTab('configure');
     };
 
     // Push suggestions into the ghost-decoration plugin whenever they change.
@@ -394,7 +420,20 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         editor.view.dispatch(editor.state.tr.setMeta(suggestionKey, list));
     }, [editor, suggestions, activeTabId]);
 
-    // Hover a ghost underline → floating rationale tooltip.
+    // Hover a ghost underline → interactive apply card. A short close delay lets
+    // the cursor travel from the span into the card (which cancels the timer) so
+    // the user can click Apply without it vanishing.
+    const cancelHoverClose = () => {
+        if (hoverCloseTimer.current !== null) {
+            window.clearTimeout(hoverCloseTimer.current);
+            hoverCloseTimer.current = null;
+        }
+    };
+    const scheduleHoverClose = () => {
+        cancelHoverClose();
+        hoverCloseTimer.current = window.setTimeout(() => setHoverSug(null), 140);
+    };
+
     useEffect(() => {
         if (!editor || editor.isDestroyed) return;
         const root = editor.view?.dom as HTMLElement | null;
@@ -407,19 +446,21 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             if (!id) return;
             const sug = useSuggestionStore.getState().suggestions.find(s => s.id === id);
             if (!sug) return;
+            cancelHoverClose();
             const rect = ghost.getBoundingClientRect();
-            setTooltip({ top: rect.top - 8, left: rect.left + rect.width / 2, text: sug.rationale });
+            setHoverSug({ top: rect.top - 8, left: rect.left + rect.width / 2, sug });
         };
         const onOut = (e: Event) => {
             const related = (e as MouseEvent).relatedTarget as HTMLElement | null;
-            if (related?.closest('.suggestion-ghost')) return;
-            setTooltip(null);
+            if (related?.closest('.suggestion-ghost') || related?.closest('.suggestion-apply-modal')) return;
+            scheduleHoverClose();
         };
         root.addEventListener('mouseover', onOver);
         root.addEventListener('mouseout', onOut);
         return () => {
             root.removeEventListener('mouseover', onOver);
             root.removeEventListener('mouseout', onOut);
+            cancelHoverClose();
         };
     }, [editor]);
 
@@ -878,7 +919,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 {!isBaseline && tabSuggestions.length > 0 && (
                     <div className="suggestion-bar">
                         <span className="suggestion-bar-label">
-                            <Sparkles size={13} /> {tabSuggestions.length} suggestion{tabSuggestions.length === 1 ? '' : 's'}
+                            <Sparkles size={13} /> {tabSuggestions.length} suggestion{tabSuggestions.length === 1 ? '' : 's'} — hover a highlighted span to apply
                         </span>
                         <div className="suggestion-bar-actions">
                             <button
@@ -887,9 +928,6 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                 title="Get a different set of suggestions"
                             >
                                 {suggestionsLoading ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />} Regenerate
-                            </button>
-                            <button className="suggestion-apply" onClick={handleApplyAll} title="Apply all suggestions in a new tab">
-                                <Check size={13} /> Apply All
                             </button>
                             <button onClick={() => useSuggestionStore.getState().clearSuggestions()} title="Dismiss suggestions">
                                 <XIcon size={13} /> Dismiss
@@ -904,12 +942,35 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                     <EditorContent editor={editor} className="tiptap-document" />
                 </div>
 
-                {tooltip && (
+                {hoverSug && (
                     <div
-                        className="suggestion-tooltip"
-                        style={{ top: tooltip.top, left: tooltip.left }}
+                        className="suggestion-apply-modal"
+                        style={{ top: hoverSug.top, left: hoverSug.left }}
+                        onMouseEnter={cancelHoverClose}
+                        onMouseLeave={scheduleHoverClose}
                     >
-                        {tooltip.text}
+                        <div className="suggestion-apply-modal-head">
+                            <span
+                                className="suggestion-apply-modal-dot"
+                                style={{ background: SUGGESTION_COLORS[hoverSug.sug.functionType] }}
+                            />
+                            <span className="suggestion-apply-modal-fn">{hoverSug.sug.functionType}</span>
+                            <span className={`suggestion-apply-modal-priority${hoverSug.sug.priority === 1 ? ' is-top' : ''}`}>
+                                {hoverSug.sug.priority === 1 ? '★ Start here' : `#${hoverSug.sug.priority}`}
+                            </span>
+                        </div>
+                        {hoverSug.sug.rationale && (
+                            <p className="suggestion-apply-modal-why">{hoverSug.sug.rationale}</p>
+                        )}
+                        {hoverSug.sug.expectedOutcome && (
+                            <p className="suggestion-apply-modal-outcome">{hoverSug.sug.expectedOutcome}</p>
+                        )}
+                        <button
+                            className="suggestion-apply-modal-btn"
+                            onClick={() => { applySingleSuggestion(hoverSug.sug); setHoverSug(null); }}
+                        >
+                            <Check size={13} /> Apply
+                        </button>
                     </div>
                 )}
 

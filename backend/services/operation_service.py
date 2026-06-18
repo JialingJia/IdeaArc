@@ -378,18 +378,30 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             items = []
 
         suggestions = []
-        for it in items:
+        for idx, it in enumerate(items):
             if not isinstance(it, dict):
                 continue
             text = (it.get("selectedText") or "").strip()
             ftype = (it.get("functionType") or "").strip().lower()
             rationale = (it.get("rationale") or "").strip()
+            expected = (it.get("expectedOutcome") or "").strip()
+            config = it.get("config")
+            if not isinstance(config, dict):
+                config = {}
+            try:
+                priority = int(it.get("priority"))
+            except (TypeError, ValueError):
+                priority = idx + 1  # fall back to model's emission order
             if text and ftype in valid_types:
                 suggestions.append({
                     "selectedText": text,
                     "functionType": ftype,
                     "rationale": rationale,
+                    "expectedOutcome": expected,
+                    "priority": priority,
+                    "config": config,
                 })
+        suggestions.sort(key=lambda s: s["priority"])
         return {"output": suggestions, "refs": "", "paperIds": []}
 
     # -----------------------------------------------------------------------
