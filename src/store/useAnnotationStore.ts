@@ -6,20 +6,14 @@ import type { Annotation, FunctionType, AnnotationConfig, PipelineRunState, Step
 // Per-user Firestore-backed storage for annotations + pipeline state.
 const annotationFirestoreStorage = createFirestoreStorage('annotation_state');
 
-const DEFAULT_CRITIQUE_CRITERIA = [
-    { name: 'Novelty', description: 'The research idea presents a new and original contribution to the field' },
-    { name: 'Feasibility', description: 'The research can be completed with available resources and within a reasonable timeframe' },
-    { name: 'Impact', description: 'The research\'s potential to make a significant contribution to its domain' },
-];
-
 function defaultConfig(type: FunctionType): AnnotationConfig {
     switch (type) {
         case 'distill':    return { type: 'distill', selectedConcepts: [], appendExplanations: true };
         case 'elaborate':  return { type: 'elaborate', motivation: '', paperIds: [], paperObjects: [] };
-        case 'critique':   return { type: 'critique', criteria: DEFAULT_CRITIQUE_CRITERIA };
-        case 'frame':      return { type: 'frame', selectedIndex: 0, refinement: '' };
+        case 'critique':   return { type: 'critique', mode: 'direct', selectedSets: [], freeformPrompt: '' };
+        case 'frame':      return { type: 'frame', selectedIndex: -1, refinement: '' };
         case 'synthesize': return { type: 'synthesize', selectedAnnotationIds: [], direction: '' };
-        case 'infer':      return { type: 'infer', inferenceTypes: ['research_questions'], direction: '' };
+        case 'infer':      return { type: 'infer', inferenceTypes: [], direction: '' };
     }
 }
 
@@ -41,6 +35,7 @@ interface AnnotationStoreState {
     addAnnotation: (annotation: Omit<Annotation, 'config'>) => void;
     updateAnnotationOptions: (id: string, options: any, loadingState: Annotation['loadingState'], refsStructured?: Annotation['refsStructured']) => void;
     updateAnnotationConfig: (id: string, config: Partial<AnnotationConfig>) => void;
+    setAnnotationOutput: (id: string, output: string) => void;
     setAnnotationTheories: (id: string, theories: Record<string, string[]>) => void;
     removeAnnotation: (id: string) => void;
     removeAnnotationsForTab: (tabId: string) => void;
@@ -55,6 +50,7 @@ interface AnnotationStoreState {
     setRunState: (state: PipelineRunState) => void;
     setCurrentStep: (annotationId: string | null) => void;
     setStepProgress: (annotationId: string, progress: StepProgress) => void;
+    resetStep: (annotationId: string) => void;
     resetPipelineState: () => void;
 
     // derived helpers
@@ -105,6 +101,13 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
                 if (a.id !== id) return a;
                 return { ...a, config: { ...a.config, ...patch } as AnnotationConfig };
             }),
+        })),
+
+    setAnnotationOutput: (id, output) =>
+        set(state => ({
+            annotations: state.annotations.map(a =>
+                a.id === id ? { ...a, output } : a
+            ),
         })),
 
     setAnnotationTheories: (id, theories) =>
@@ -179,6 +182,19 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
         set(state => ({
             stepProgress: { ...state.stepProgress, [annotationId]: progress },
         })),
+
+    resetStep: (annotationId) =>
+        set(state => {
+            const stepProgress = { ...state.stepProgress };
+            delete stepProgress[annotationId];
+            const wasFinished = state.runState === 'done' || state.runState === 'error';
+            return {
+                stepProgress,
+                // Re-enable the Run button so the now-pending step can re-run
+                ...(wasFinished ? { runState: 'idle' as PipelineRunState, currentStep: null } : {}),
+                ...(state.currentStep === annotationId ? { currentStep: null } : {}),
+            };
+        }),
 
     resetPipelineState: () =>
         set({

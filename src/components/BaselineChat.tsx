@@ -1,12 +1,15 @@
-import { useState, useRef, useEffect } from 'react';
-import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2, MessageSquare, ChevronLeft } from 'lucide-react';
+import { useState, useRef, useEffect, useMemo } from 'react';
+import type { CSSProperties } from 'react';
+import { Send, Copy, ArrowLeftToLine, Check, Maximize2, Minimize2, MessageSquare, ChevronLeft, CheckCircle2, Circle, FileText } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useEditorStore } from '../store/useEditorStore';
-import { markdownToHtml, transformCitations, transformCitationsToMarkdownLinks, stripLegacyRefsBlocks, filterCitedReferences } from '../utils';
+import { markdownToHtml, transformCitations, transformCitationsToMarkdownLinks, stripLegacyRefsBlocks, filterCitedReferences, mergeReferences } from '../utils';
 import type { RefEntry } from '../types';
+import { CHAT_PROMPT_CONFIGS } from '../types';
 import { useUiStore } from '../store/useUiStore';
 import { apiFetch } from '../services/api';
+import { logChatMessage, logEditorSnapshot } from '../services/logger';
 
 interface ChatMessage {
     id: string;
@@ -16,21 +19,30 @@ interface ChatMessage {
     refsStructured?: RefEntry[];
 }
 
+// Chat history is stored per tab so each idea keeps its own conversation,
+// matching the backend session memory (keyed by tab id). Switching tabs swaps
+// the visible transcript instead of sharing one global thread.
+const historyKey = (tabId: string | null | undefined) => `baselineChatHistory:${tabId || ''}`;
+
+function loadHistory(tabId: string | null | undefined): ChatMessage[] {
+    if (!tabId) return [];
+    const saved = localStorage.getItem(historyKey(tabId));
+    if (!saved) return [];
+    try {
+        return JSON.parse(saved);
+    } catch {
+        return [];
+    }
+}
+
 export function BaselineChat() {
     const activeTabId = useEditorStore((state) => state.activeTabId);
     const activeTab = useEditorStore((state) => state.tabs.find(t => t.id === state.activeTabId));
 
-    const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => {
-        const saved = localStorage.getItem('baselineChatHistory');
-        if (saved) {
-            try {
-                return JSON.parse(saved);
-            } catch (e) {
-                return [];
-            }
-        }
-        return [];
-    });
+    // Tracks which tab the in-state chatHistory currently belongs to, so the save
+    // effect never writes one tab's transcript into another's key during a switch.
+    const loadedTabRef = useRef<string | null | undefined>(activeTabId);
+    const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => loadHistory(activeTabId));
 
     const [chatInput, setChatInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -38,6 +50,14 @@ export function BaselineChat() {
     const [appliedId, setAppliedId] = useState<string | null>(null);
     const [isBackendWaiting, setIsBackendWaiting] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
+    // Selected prompt configs steer every message the user sends until toggled off,
+    // so they can pick "Study Proposal" and keep chatting with that structure applied.
+    const [selectedConfigIds, setSelectedConfigIds] = useState<string[]>([]);
+
+    const toggleConfig = (id: string) =>
+        setSelectedConfigIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+        );
 
     const sidebarCollapsed = useUiStore(state => state.sidebarCollapsed);
     const setSidebarCollapsed = useUiStore(state => state.setSidebarCollapsed);
@@ -48,19 +68,49 @@ export function BaselineChat() {
     const streamIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const isStreamActiveRef = useRef(false);
 
-    // Bug 3: Store refs per assistant message id so Apply to Editor can use them
-    const pendingRefsRef = useRef<Map<string, RefEntry[]>>(new Map());
-
-    useEffect(() => {
-        localStorage.setItem('baselineChatHistory', JSON.stringify(chatHistory));
-        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Citations are resolved against the *entire session's* references, not just
+    // the message that introduced them. A follow-up like "shorten the above into
+    // one paragraph" re-cites papers without re-running search, so its own
+    // refsStructured is empty — but the paperIds still resolve from earlier
+    // messages. Merging keeps inline citations clickable in chat and intact on
+    // Apply to Editor. Derived from chatHistory so it survives reloads.
+    const sessionRefs = useMemo<RefEntry[]>(() => {
+        let acc: RefEntry[] = [];
+        for (const m of chatHistory) {
+            if (m.refsStructured && m.refsStructured.length) {
+                acc = mergeReferences(acc, m.refsStructured);
+            }
+        }
+        return acc;
     }, [chatHistory]);
 
-    const handleClearChat = () => {
+    // Swap the visible transcript when the active tab changes.
+    useEffect(() => {
+        loadedTabRef.current = activeTabId;
+        setChatHistory(loadHistory(activeTabId));
+    }, [activeTabId]);
+
+    useEffect(() => {
+        // Only persist once chatHistory belongs to the current tab, so a tab switch
+        // doesn't overwrite the new tab's stored history with the previous one.
+        if (!activeTabId || loadedTabRef.current !== activeTabId) return;
+        localStorage.setItem(historyKey(activeTabId), JSON.stringify(chatHistory));
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [chatHistory, activeTabId]);
+
+    const handleClearChat = async () => {
         if (window.confirm("Are you sure you want to clear the chat history?")) {
             setChatHistory([]);
-            localStorage.removeItem('baselineChatHistory');
-            pendingRefsRef.current.clear();
+            localStorage.removeItem(historyKey(activeTabId));
+            // Also clear the backend's in-memory session history (keyed by tab id),
+            // otherwise prior turns are still replayed to the model and resurface.
+            if (activeTabId) {
+                try {
+                    await apiFetch(`/api/agent/session/${activeTabId}`, { method: 'DELETE' });
+                } catch (err) {
+                    console.error('Failed to clear backend session:', err);
+                }
+            }
         }
     };
 
@@ -78,11 +128,14 @@ export function BaselineChat() {
     const handleApplyToEditor = (id: string, text: string) => {
         if (!activeTabId) return;
 
-        const refsStructured = pendingRefsRef.current.get(id) || [];
+        // Resolve against the whole session's refs so citations re-used from
+        // earlier messages (e.g. in a "summarize the above" reply) are not
+        // stripped on apply.
+        const refsStructured = sessionRefs;
 
         // Bug 1: Proper markdown → HTML conversion (headings, bold, italic, lists)
         // Bug 3: Transform [PAPER:id] citation markers into <cite> elements
-        let htmlContent = transformCitations(markdownToHtml(text), refsStructured);
+        let htmlContent = transformCitations(markdownToHtml(text), refsStructured, true);
         htmlContent = stripLegacyRefsBlocks(htmlContent);
         const actuallyCitedRefs = filterCitedReferences(htmlContent, refsStructured);
 
@@ -109,11 +162,24 @@ export function BaselineChat() {
     };
 
     const sendChatMessage = async () => {
-        if (!chatInput.trim() || isLoading) return;
+        const typed = chatInput.trim();
+        const activeConfigs = CHAT_PROMPT_CONFIGS.filter((c) => selectedConfigIds.includes(c.id));
+        if ((!typed && activeConfigs.length === 0) || isLoading) return;
 
-        const userText = chatInput.trim();
-        const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: userText };
+        // The bubble shows what the user typed (or the config label if they only
+        // toggled a config); the backend receives the typed text steered by the
+        // active config prompt(s) so the response follows the structure.
+        const steer = activeConfigs.map((c) => c.prompt).join('\n\n');
+        const displayText = typed || activeConfigs.map((c) => c.label).join(', ');
+        const userText = typed && steer
+            ? `${typed}\n\n---\nApply this structure to your response:\n${steer}`
+            : (typed || steer);
+
+        const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
         setChatHistory((prev) => [...prev, userMessage]);
+        // Study log: the user query + a snapshot of the editor at this moment.
+        logChatMessage(activeTabId, 'user', displayText);
+        logEditorSnapshot(activeTabId, activeTab?.title || '', activeTab?.content || '');
         setChatInput('');
         if (textareaRef.current) {
             textareaRef.current.style.height = 'auto';
@@ -191,11 +257,10 @@ export function BaselineChat() {
                     setIsBackendWaiting(false);
                     if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
 
-                    // Bug 3: Capture structured refs from the done event
+                    // Capture structured refs from the done event. Stored on the
+                    // message and merged into sessionRefs (see useMemo above) so
+                    // later messages can resolve the same citations.
                     const refsStructured: RefEntry[] = parsed.refsStructured || [];
-                    if (refsStructured.length) {
-                        pendingRefsRef.current.set(aiId, refsStructured);
-                    }
 
                     setChatHistory((prev) =>
                         prev.map((msg) =>
@@ -204,6 +269,8 @@ export function BaselineChat() {
                                 : msg
                         )
                     );
+                    // Study log: the completed assistant response.
+                    logChatMessage(activeTabId, 'assistant', currentAssistantContent);
                 }
                 if (parsed.error) {
                     console.error('SSE Error:', parsed.error);
@@ -246,6 +313,12 @@ export function BaselineChat() {
             setIsLoading(false);
         }
     };
+
+    // The empty assistant placeholder already renders a typing indicator while we
+    // wait for the first token; suppress the standalone waiting bubble in that case
+    // so only one indicator shows. The standalone bubble still covers mid-stream gaps.
+    const lastMsg = chatHistory[chatHistory.length - 1];
+    const showingPlaceholderTyping = isLoading && lastMsg?.role === 'assistant' && !lastMsg.content.trim();
 
     return (
         <div style={{ width: sidebarCollapsed ? 0 : (isExpanded ? 800 : 450), position: 'relative', height: '100%', zIndex: 50, flexShrink: 0, transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
@@ -324,7 +397,7 @@ export function BaselineChat() {
                                                             )
                                                         }}
                                                     >
-                                                        {transformCitationsToMarkdownLinks(msg.content, msg.refsStructured || [])}
+                                                        {transformCitationsToMarkdownLinks(msg.content, sessionRefs)}
                                                     </ReactMarkdown>
                                                 ) : (
                                                     msg.content
@@ -369,8 +442,9 @@ export function BaselineChat() {
                                     ))
                                 )}
 
-                                {/* Bug 2: Inter-block waiting indicator */}
-                                {isBackendWaiting && (
+                                {/* Inter-block waiting indicator — hidden while the empty
+                                    placeholder bubble is already showing its typing dots */}
+                                {isBackendWaiting && !showingPlaceholderTyping && (
                                     <div className="chat-message-row assistant" style={{ marginBottom: 0 }}>
                                         <div className="chat-bubble assistant typing-indicator">
                                             <div className="typing-dot" />
@@ -383,6 +457,36 @@ export function BaselineChat() {
                             </div>
 
                             <div style={{ padding: '16px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', flexShrink: 0 }}>
+                                {/* Prompt configs — toggle a structured prompt (e.g. Study Proposal)
+                                    to steer every message until it's switched back off. Reuses the
+                                    editor sidebar's .selectable-option style for a consistent look. */}
+                                <div style={{ marginBottom: '10px' }}>
+                                    {CHAT_PROMPT_CONFIGS.map((cfg) => {
+                                        const checked = selectedConfigIds.includes(cfg.id);
+                                        return (
+                                            <div
+                                                key={cfg.id}
+                                                role="checkbox"
+                                                aria-checked={checked}
+                                                className={`selectable-option ${checked ? 'selected' : ''}`}
+                                                style={{ '--accent': '#3b82f6', marginBottom: 0 } as CSSProperties}
+                                                onClick={() => toggleConfig(cfg.id)}
+                                                title={`Apply "${cfg.label}" structure to your messages`}
+                                            >
+                                                <div className="selectable-radio">
+                                                    {checked ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+                                                </div>
+                                                <div className="selectable-body">
+                                                    <div className="infer-custom-saved-name" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                        <FileText size={13} />
+                                                        {cfg.label}
+                                                    </div>
+                                                    <div className="option-desc">{cfg.description}</div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', position: 'relative' }}>
                                     <textarea
                                         ref={textareaRef}
@@ -412,16 +516,16 @@ export function BaselineChat() {
                                         disabled={isLoading}
                                     />
                                     <button
-                                        onClick={sendChatMessage}
-                                        disabled={!chatInput.trim() || isLoading}
+                                        onClick={() => sendChatMessage()}
+                                        disabled={(!chatInput.trim() && selectedConfigIds.length === 0) || isLoading}
                                         style={{
                                             background: '#3b82f6',
                                             color: 'white',
                                             border: 'none',
                                             borderRadius: '8px',
                                             padding: '0 16px',
-                                            cursor: (!chatInput.trim() || isLoading) ? 'not-allowed' : 'pointer',
-                                            opacity: (!chatInput.trim() || isLoading) ? 0.6 : 1,
+                                            cursor: ((!chatInput.trim() && selectedConfigIds.length === 0) || isLoading) ? 'not-allowed' : 'pointer',
+                                            opacity: ((!chatInput.trim() && selectedConfigIds.length === 0) || isLoading) ? 0.6 : 1,
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',

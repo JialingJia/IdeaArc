@@ -43,11 +43,47 @@ function inlineToHtml(text: string): string {
  *          bullet lists, numbered lists, GFM pipe tables, and paragraph breaks.
  */
 export function markdownToHtml(md: string): string {
+    // Pre-pass: convert ```mermaid fenced blocks into single-line HTML so the
+    // diagram source survives the \n\n block split and the <-passthrough below.
+    // The source (which contains newlines) is escaped into a data attribute and
+    // rendered by the MermaidExtension TipTap node.
+    md = md.replace(
+        // Tolerant fence match: ``` or ~~~, any case of "mermaid", optional
+        // surrounding spaces/tabs and CRLF — models are inconsistent about these.
+        /(?:```|~~~)[ \t]*mermaid[ \t]*\r?\n([\s\S]*?)(?:```|~~~)/gi,
+        (_m, code) => {
+            // Escape for attribute, then encode newlines as &#10; so the block
+            // contains no literal \n (and thus no \n\n that the split would break
+            // on). DOMParser decodes &#10; back to newlines when the node parses.
+            const encoded = escapeAttr(code.trim()).replace(/\n/g, '&#10;');
+            return `\n\n<div data-type="mermaid" data-source="${encoded}"></div>\n\n`;
+        }
+    );
     return md
         .split('\n\n')
         .map(block => {
+            // Skip empty/whitespace blocks (e.g. from leading/trailing \n\n around
+            // injected HTML) — otherwise they falsely match the list branches below
+            // and emit an empty <ul></ul>, which ProseMirror rejects.
+            if (!block.trim()) return '';
             // Pre-built HTML blocks — pass through unchanged
             if (block.startsWith('<')) return block;
+            // Unfenced Mermaid block. Models sometimes omit the ``` fence and emit
+            // a bare "mermaid" language line (or jump straight to the diagram
+            // keyword), which would otherwise render as a literal-text paragraph.
+            // Trigger on a leading "mermaid" line, or on an unambiguous diagram
+            // keyword (excluding English-word keywords like graph/pie/journey to
+            // avoid misreading prose). Fenced blocks are already handled above.
+            {
+                const bare = block.trim().replace(/^mermaid[ \t]*\r?\n/i, '');
+                const hadMermaidPrefix = bare !== block.trim();
+                const keyword = /^(flowchart|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|mindmap|quadrantChart|gitGraph)\b/i;
+                const ambiguousKeyword = /^(graph|pie|journey|timeline)\b/i;
+                if (keyword.test(bare) || (hadMermaidPrefix && ambiguousKeyword.test(bare))) {
+                    const encoded = escapeAttr(bare.trim()).replace(/\n/g, '&#10;');
+                    return `<div data-type="mermaid" data-source="${encoded}"></div>`;
+                }
+            }
             // Headings
             if (/^#{1,6}\s/.test(block)) {
                 const level = block.match(/^(#{1,6})/)![1].length;
@@ -78,14 +114,14 @@ export function markdownToHtml(md: string): string {
             }
             // Bullet list block — each line starting with "- " or "* "
             const lines = block.split('\n');
-            if (lines.every(l => /^\s*[-*]\s/.test(l) || l.trim() === '')) {
+            if (lines.some(l => /^\s*[-*]\s/.test(l)) && lines.every(l => /^\s*[-*]\s/.test(l) || l.trim() === '')) {
                 const items = lines
                     .filter(l => /^\s*[-*]\s/.test(l))
                     .map(l => `<li>${inlineToHtml(l.replace(/^\s*[-*]\s+/, ''))}</li>`);
                 return `<ul>${items.join('')}</ul>`;
             }
             // Numbered list block — each line starting with "1. " "2. " etc.
-            if (lines.every(l => /^\s*\d+\.\s/.test(l) || l.trim() === '')) {
+            if (lines.some(l => /^\s*\d+\.\s/.test(l)) && lines.every(l => /^\s*\d+\.\s/.test(l) || l.trim() === '')) {
                 const items = lines
                     .filter(l => /^\s*\d+\.\s/.test(l))
                     .map(l => `<li>${inlineToHtml(l.replace(/^\s*\d+\.\s+/, ''))}</li>`);
@@ -134,6 +170,16 @@ export function buildRefsHtml(_refs: string): string {
  *    the numbered `[N] Title...` lines that follow.
  *  - Bare trailing numbered `[N] Title...` lists (one or more lines).
  */
+// Plain text of the document with superseded/collapsed blocks removed — i.e. the
+// content currently VISIBLE in the editor. Used as background context for
+// generation prompts so collapsed originals/references don't leak in.
+export function visibleText(html: string): string {
+    if (!html) return '';
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('[data-superseded]').forEach(el => el.remove());
+    return (doc.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // Tag each top-level block of an HTML fragment with scaffold provenance
 // attributes (data-scaffold-type / data-scaffold-id) so the trajectory
 // annotation layer can show badges and group paragraphs by operation.
@@ -190,19 +236,24 @@ export function stripCitationTags(text: string): string {
  * [PAPER:<id>] trailers into compact numbered <cite> marks.
  *
  *   Example input : "...caching (Smith et al., 2024)[PAPER:p_abc] adjusts..."
- *   Example output: "...caching <cite class=\"inline-citation\"
- *                    data-paper-id=\"p_abc\" role=\"button\"
- *                    tabindex=\"0\">[1]</cite> adjusts..."
+ *   Example output: "...caching <cite class=\"inline-citation\" data-paper-id=\"p_abc\"
+ *                    role=\"button\" tabindex=\"0\">[1]</cite> adjusts..."
  *
- * The number is the 1-based index of the paper in the `refs` array, which
- * matches the numbered list shown in the References panel. Indices are stable
- * because mergeReferences always appends new entries without reordering.
+ * By default the visible author-date text is replaced with a compact superscript
+ * "[N]", where N is the 1-based index of the paper in the `refs` array (matching
+ * the numbered References panel). Indices are stable because mergeReferences
+ * appends without reordering. This is the format used for pipeline/scaffold output.
+ *
+ * When `preserveVisibleText` is true (baseline chat), the visible author-date text
+ * is kept inside the <cite> mark instead — e.g. "(Smith et al., 2024)" — so the
+ * prose reads fluently. Orphan [PAPER:<id>] tokens with no visible text still fall
+ * back to "[N]" in that mode.
  *
  * If a [PAPER:<id>] token has no matching entry in `refs`, the visible
  * author-date text is left as plain text and the trailer is stripped.
  * Orphaned [PAPER:<id>] tokens are also stripped.
  */
-export function transformCitations(rawHtml: string, refs: RefEntry[]): string {
+export function transformCitations(rawHtml: string, refs: RefEntry[], preserveVisibleText = false): string {
     if (!rawHtml) return rawHtml;
     const indexMap = new Map<string, number>();
     (refs || []).forEach((r, i) => { if (r?.paperId) indexMap.set(r.paperId, i + 1); });
@@ -221,6 +272,14 @@ export function transformCitations(rawHtml: string, refs: RefEntry[]): string {
             return '';
         }
         const safeId = pid.replace(/"/g, '&quot;');
+        // When `preserveVisibleText` is set (baseline chat), keep the inline
+        // author-date text (e.g. "(Smith et al., 2024)") so the citation reads
+        // fluently. Otherwise (pipeline/scaffold output) use the original compact
+        // superscript "[N]" numbered style. Orphan tags with no visible text
+        // always fall back to "[N]".
+        if (preserveVisibleText && visible) {
+            return `<cite class="inline-citation inline-citation--text" data-paper-id="${safeId}" data-variant="text" role="button" tabindex="0">${visible}</cite>`;
+        }
         return `<cite class="inline-citation" data-paper-id="${safeId}" role="button" tabindex="0">[${refNum}]</cite>`;
     });
 }

@@ -41,17 +41,29 @@ export const HeadingFoldExtension = Extension.create({
                         const decorations: Decoration[] = [];
 
                         // Collect all heading positions + levels in document order
-                        const headings: { pos: number; level: number; size: number }[] = [];
+                        const headings: { pos: number; level: number; size: number; scaffoldId: string | null }[] = [];
                         doc.forEach((node, offset) => {
                             if (node.type.name === 'heading') {
-                                headings.push({ pos: offset, level: node.attrs.level as number, size: node.nodeSize });
+                                headings.push({
+                                    pos: offset,
+                                    level: node.attrs.level as number,
+                                    size: node.nodeSize,
+                                    scaffoldId: (node.attrs.scaffoldId as string) || null,
+                                });
                             }
                         });
 
-                        headings.forEach(({ pos, level, size }, idx) => {
+                        const seenScaffold = new Set<string>();
+                        headings.forEach(({ pos, size, scaffoldId }) => {
+                            // Only scaffold output TITLES are collapsible — and only the
+                            // first heading per scaffold (the title), never the output's
+                            // own subsection headings or plain document headings.
+                            if (!scaffoldId || seenScaffold.has(scaffoldId)) return;
+                            seenScaffold.add(scaffoldId);
+
                             const isCollapsed = collapsed.has(pos);
 
-                            // Decorate the heading itself with a toggle class + data attr
+                            // Decorate the title with a toggle class + data attr
                             decorations.push(
                                 Decoration.node(pos, pos + size, {
                                     class: `heading-fold-toggle${isCollapsed ? ' is-collapsed' : ''}`,
@@ -61,20 +73,23 @@ export const HeadingFoldExtension = Extension.create({
 
                             if (!isCollapsed) return;
 
-                            // Find end of this fold group: next heading with level <= current level
-                            const nextIdx = headings.findIndex((h, i) => i > idx && h.level <= level);
-                            const groupEnd = nextIdx >= 0 ? headings[nextIdx].pos : doc.content.size;
-
-                            // Hide every node between the heading and the group end
+                            // Collapse the annotated-text reference (data-superseded
+                            // === this scaffoldId) under the title, keeping the output
+                            // body visible. Both replace and additive share this shape.
                             let cursor = pos + size;
-                            while (cursor < groupEnd) {
+                            while (cursor < doc.content.size) {
                                 const node = doc.nodeAt(cursor);
                                 if (!node) break;
-                                decorations.push(
-                                    Decoration.node(cursor, cursor + node.nodeSize, {
-                                        style: 'display:none; pointer-events:none;',
-                                    })
-                                );
+                                const isOutput = node.attrs?.scaffoldId === scaffoldId && !node.attrs?.superseded;
+                                const isOriginal = node.attrs?.superseded === scaffoldId;
+                                if (!isOutput && !isOriginal) break;
+                                if (isOriginal) {
+                                    decorations.push(
+                                        Decoration.node(cursor, cursor + node.nodeSize, {
+                                            style: 'display:none; pointer-events:none;',
+                                        })
+                                    );
+                                }
                                 cursor += node.nodeSize;
                             }
                         });

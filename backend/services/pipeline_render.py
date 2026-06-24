@@ -185,7 +185,7 @@ def merge_references(existing: list, incoming: list) -> list:
 
 
 def build_section_html(function_type: str, selected_text: str, body_html: str) -> str:
-    """Port of buildSectionHtml from usePipelineRunner.ts."""
-    label = function_type[:1].upper() + function_type[1:]
-    snippet = selected_text[:40] + "…" if len(selected_text) > 40 else selected_text
-    return f'<hr><h3 data-scaffold-type="{function_type}">{label}: {snippet}</h3>{body_html}'
+    """Returns just the output body. The collapsible title block is built by the
+    in-place replace handler in the frontend (mirrors buildSectionHtml in
+    usePipelineRunner.ts), so no <hr>/<h3> heading is emitted here."""
+    return body_html

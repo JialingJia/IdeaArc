@@ -165,6 +165,9 @@ def agent_stream():
         "- NEVER write '(Author, Year)' or 'Author (Year)' style references without an immediately-following [PAPER:<ID>] tag.\n"
         "- ONLY cite papers returned by search_papers or query_graph in this conversation. Never cite from memory.\n"
         "- A citation without a [PAPER:<ID>] tag directly after it is a hallucination — do not produce one.\n"
+        "- PLACEMENT: attach each citation to the specific claim it supports, right where that claim is made. "
+        "Do NOT pile multiple sources at the end of a sentence (e.g. 'as shown by X, Y, and Z'). "
+        "If a sentence makes several points from different papers, split it into shorter sentences so each citation sits next to its own claim.\n"
         "- Use the exact paperId from the 'Cite as:' hint in each search result."
     )
     if operation == "baseline_chat":

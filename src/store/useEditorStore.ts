@@ -4,6 +4,7 @@ import { EditorState } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { createFirestoreStorage } from './firestoreStorage';
 import { syncAnnotationsWithCloud, clearAnnotationData } from './useAnnotationStore';
+import { logScaffoldAction } from '../services/logger';
 
 // Per-user Firestore-backed storage for the editor state (see firestoreStorage.ts).
 const firestoreStorage = createFirestoreStorage('editor_state');
@@ -63,6 +64,9 @@ export const useEditorStore = create<EditorState>()(
                 }
 
                 const usedNewMajor = !parentNode || parentNode.tabId !== event.tabId;
+
+                // Study log: scaffold action with the editor content before/after.
+                logScaffoldAction(event.tabId, event.scaffoldType, event.level, event.stateBefore, event.stateAfter);
 
                 return {
                     nextMajorVersion: usedNewMajor ? state.nextMajorVersion + 1 : state.nextMajorVersion,
@@ -178,7 +182,13 @@ export async function syncTrajectoryWithCloud() {
 export function clearLocalData() {
     // Remove all persisted app keys
     localStorage.removeItem('ideatracker-editor-storage');
+    // Baseline chat history is stored per tab (baselineChatHistory:<tabId>); remove
+    // every variant plus the legacy single key.
     localStorage.removeItem('baselineChatHistory');
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('baselineChatHistory:')) localStorage.removeItem(key);
+    }
 
     // Reset in-memory store so the UI empties immediately
     useEditorStore.getState().resetSession();

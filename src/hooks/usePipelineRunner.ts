@@ -3,24 +3,15 @@ import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
 import { apiFetch } from '../services/api';
-import { transformCitations, markdownToHtml, mergeReferences, filterCitedReferences, stripLegacyRefsBlocks } from '../utils';
+import { transformCitations, markdownToHtml, mergeReferences, filterCitedReferences, stripLegacyRefsBlocks, visibleText } from '../utils';
 import type { FunctionType, Annotation, RefEntry } from '../types';
+import { metricsForSets, INFER_PRESETS } from '../types';
+import { useCustomInferStore } from '../store/useCustomInferStore';
 
-function buildSectionHtml(functionType: FunctionType, selectedText: string, bodyHtml: string): string {
-    const label = functionType.charAt(0).toUpperCase() + functionType.slice(1);
-    const snippet = selectedText.length > 40 ? selectedText.slice(0, 40) + '…' : selectedText;
-    return `<hr><h3 data-scaffold-type="${functionType}">${label}: ${snippet}</h3>${bodyHtml}`;
-}
-
-function collectPriorOutputsText(stepOutputs: Record<string, string[]>): string {
-    const parts: string[] = [];
-    for (const [step, outputs] of Object.entries(stepOutputs)) {
-        if (outputs.length > 0) {
-            const label = step.charAt(0).toUpperCase() + step.slice(1);
-            parts.push(`=== ${label} ===\n${outputs.join('\n\n')}`);
-        }
-    }
-    return parts.join('\n\n');
+// Returns just the output body. The collapsible title block is built by the
+// in-place replace handler (it sits above the original, separate from the body).
+function buildSectionHtml(_functionType: FunctionType, _selectedText: string, bodyHtml: string): string {
+    return bodyHtml;
 }
 
 export function usePipelineRunner(activeTabId: string | null) {
@@ -28,6 +19,7 @@ export function usePipelineRunner(activeTabId: string | null) {
     const setRunState = useAnnotationStore(s => s.setRunState);
     const setCurrentStep = useAnnotationStore(s => s.setCurrentStep);
     const setStepProgress = useAnnotationStore(s => s.setStepProgress);
+    const setAnnotationOutput = useAnnotationStore(s => s.setAnnotationOutput);
     const pauseResumeRef = useAnnotationStore(s => s.pauseResumeRef);
     const setGraphDelta = useUiStore(s => s.setGraphDelta);
 
@@ -36,8 +28,6 @@ export function usePipelineRunner(activeTabId: string | null) {
         // Don't reset stepProgress — only update runState so completed steps stay marked
         setCurrentStep(null);
         setRunState('running');
-
-        const stepOutputs: Record<string, string[]> = {};
 
         try {
             // orderedSteps is now annotation IDs (one step per annotation)
@@ -54,18 +44,18 @@ export function usePipelineRunner(activeTabId: string | null) {
                 setCurrentStep(annotationId);
                 setStepProgress(annotationId, 'running');
 
-                const priorOutputsText = collectPriorOutputsText(stepOutputs);
-                stepOutputs[annotationId] = [];
-
                 try {
                     const output = await executeStep(
-                        annotation.functionType, annotation, activeTabId, priorOutputsText, setGraphDelta
+                        annotation.functionType, annotation, activeTabId, setGraphDelta
                     );
                     if (output) {
-                        stepOutputs[annotationId] = [output.plainText];
-                        window.dispatchEvent(new CustomEvent('editor:append', {
+                        // Capture the generated plain-text result so downstream
+                        // scaffolds (e.g. synthesize) can read this step's output.
+                        setAnnotationOutput(annotation.id, visibleText(output.sectionHtml));
+                        window.dispatchEvent(new CustomEvent('editor:replace-annotation', {
                             detail: {
                                 nodeId: activeTabId,
+                                annotationId: annotation.id,
                                 content: output.sectionHtml,
                                 scaffoldType: annotation.functionType,
                                 refsStructured: output.refsStructured,
@@ -131,7 +121,6 @@ async function executeStep(
     step: FunctionType,
     annotation: Annotation,
     activeTabId: string,
-    priorOutputsText: string,
     setGraphDelta: (d: any) => void,
 ): Promise<StepOutput | null> {
     const editorStore = useEditorStore.getState();
@@ -140,7 +129,10 @@ async function executeStep(
 
     const titleMatch = tab.content.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
     const itemTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled';
-    const itemDesc = tab.content;
+    // Background = only the VISIBLE editor content (collapsed/superseded originals
+    // stripped) so each step sees the current document — including prior steps'
+    // inserted outputs — as the single source of truth.
+    const itemDesc = visibleText(tab.content);
 
     const config = annotation.config;
     const existingRefs = tab.references || [];
@@ -207,7 +199,6 @@ async function executeStep(
                     articleIds: cfg.paperIds,
                     motivation: cfg.motivation,
                     selectedText: annotation.selectedText,
-                    priorStepOutputs: priorOutputsText,
                 },
                 context: { nodeId: activeTabId },
             }),
@@ -224,9 +215,12 @@ async function executeStep(
             { key: 'proposed_solution', heading: 'Proposed Solution' },
             { key: 'evaluation_plan', heading: 'Evaluation Plan' },
         ];
-        let builtHtml = `<p>${output.description || ''}</p>`;
+        // Render the description (and any structured sections) as markdown so
+        // dynamic formatting — tables, lists, and ```mermaid diagrams — is
+        // converted to HTML rather than shown as literal text. Mirrors infer.
+        let builtHtml = markdownToHtml(output.description || '');
         structuredSections.forEach(s => {
-            if (output[s.key]) builtHtml += `<h4>${s.heading}</h4><p>${output[s.key]}</p>`;
+            if (output[s.key]) builtHtml += `<h4>${s.heading}</h4>${markdownToHtml(output[s.key])}`;
         });
         let html = transformCitations(builtHtml, allRefs);
         html = stripLegacyRefsBlocks(html);
@@ -239,17 +233,22 @@ async function executeStep(
 
     if (step === 'critique') {
         const cfg = config as Extract<typeof config, { type: 'critique' }>;
+        const mode = cfg.mode ?? 'direct';
+        // Direct mode: expand the chosen framework sets into deduped criteria.
+        const criteria = mode === 'direct' ? metricsForSets(cfg.selectedSets || []) : [];
+        if (mode === 'direct' && criteria.length === 0) return null;
+        if (mode === 'freeform' && !(cfg.freeformPrompt || '').trim()) return null;
 
         const res = await apiFetch('/api/agent', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 operation: 'critique',
+                selectedText: annotation.selectedText,
                 nodeContent: { title: itemTitle, description: itemDesc },
-                userInput: {
-                    criteria: cfg.criteria,
-                    priorStepOutputs: priorOutputsText,
-                },
+                userInput: mode === 'direct'
+                    ? { mode, criteria }
+                    : { mode, freeformPrompt: cfg.freeformPrompt, selectedText: annotation.selectedText },
                 context: { nodeId: activeTabId },
             }),
         });
@@ -262,12 +261,14 @@ async function executeStep(
         let outHtml = '';
         if (Array.isArray(output)) {
             outHtml = output.map((c: any, i: number) => {
-                const critDef = cfg.criteria[i];
+                const critDef = criteria[i];
                 const descHtml = critDef?.description ? `<p><em>${critDef.description}</em></p>` : '';
-                return `<h4>${c.criterion || 'Criterion'}</h4>${descHtml}<p>${c.critique}</p>`;
+                // markdownToHtml so a critique's lists/tables/mermaid diagrams render.
+                return `<h4>${c.criterion || 'Criterion'}</h4>${descHtml}${markdownToHtml(c.critique || '')}`;
             }).join('');
         } else {
-            outHtml = `<p>${output?.description || JSON.stringify(output)}</p>`;
+            // Freeform critique returns a single { description } block (markdown).
+            outHtml = markdownToHtml(output?.description || JSON.stringify(output));
         }
         let html = transformCitations(outHtml, allRefs);
         html = stripLegacyRefsBlocks(html);
@@ -298,7 +299,7 @@ async function executeStep(
                     refinement: cfg.refinement,
                     nodeId: activeTabId,
                 },
-                userInput: { priorStepOutputs: priorOutputsText },
+                userInput: {},
             }),
         });
         const data = await res.json();
@@ -307,7 +308,9 @@ async function executeStep(
         const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
         const allRefs = mergeReferences(existingRefs, refsStructured);
 
-        let html = transformCitations(`<p>${output.description || ''}</p>`, allRefs);
+        // markdownToHtml so dynamic formatting — tables, lists, and mermaid
+        // diagrams in the description — is converted rather than shown literally.
+        let html = transformCitations(markdownToHtml(output.description || ''), allRefs);
         html = stripLegacyRefsBlocks(html);
         const sectionHtml = buildSectionHtml(step, annotation.selectedText, html);
         editorStore.updateTabReferences(activeTabId, allRefs);
@@ -330,8 +333,7 @@ async function executeStep(
             .map(a => ({
                 functionType: a.functionType,
                 selectedText: a.selectedText,
-                options: a.options,
-                config: a.config,
+                output: a.output ?? '',
             }));
 
         const res = await apiFetch('/api/agent', {
@@ -344,7 +346,6 @@ async function executeStep(
                 userInput: {
                     sourceAnnotations,
                     direction: cfg.direction,
-                    priorStepOutputs: priorOutputsText,
                 },
             }),
         });
@@ -353,7 +354,8 @@ async function executeStep(
         const output = data.payload?.output || {};
 
         const nameHeading = output.name ? `<p><strong>${output.name}</strong></p>` : '';
-        let html = transformCitations(`${nameHeading}<p>${output.description || ''}</p>`, existingRefs);
+        // markdownToHtml so the description's tables/lists/mermaid diagrams render.
+        let html = transformCitations(`${nameHeading}${markdownToHtml(output.description || '')}`, existingRefs);
         html = stripLegacyRefsBlocks(html);
         const sectionHtml = buildSectionHtml(step, annotation.selectedText, html);
         return { sectionHtml, plainText: `${output.name || ''}: ${output.description || ''}`, paperIds: [], refsStructured: [] };
@@ -369,7 +371,14 @@ async function executeStep(
         let allPaperIds: string[] = [];
         let runningRefs = [...existingRefs];
 
+        const customLibrary = useCustomInferStore.getState().components;
         for (const inferenceType of selectedTypes) {
+            // Resolve the component: preset (known label) or a user-defined custom one
+            // from the local library whose label/description/grounding we forward so the
+            // backend can label, optionally retrieve literature, and cite.
+            const preset = INFER_PRESETS.find(p => p.id === inferenceType);
+            const custom = customLibrary.find(c => c.id === inferenceType);
+            if (!preset && !custom) continue;
             const res = await apiFetch('/api/agent', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -380,7 +389,11 @@ async function executeStep(
                     userInput: {
                         inferenceType,
                         direction: cfg.direction,
-                        priorStepOutputs: priorOutputsText,
+                        ...(custom ? {
+                            customLabel: custom.label,
+                            customDescription: custom.description,
+                            grounded: custom.grounded,
+                        } : {}),
                     },
                     context: { nodeId: activeTabId },
                 }),
@@ -392,8 +405,9 @@ async function executeStep(
             runningRefs = mergeReferences(runningRefs, refsStructured);
             allPaperIds = [...allPaperIds, ...(data.payload?.paperIds || [])];
 
-            const typeLabel = inferenceType
-                .split('_').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+            const typeLabel = preset
+                ? preset.label
+                : (custom!.label.trim() || 'Custom Component');
             let html = transformCitations(markdownToHtml(output.description || ''), runningRefs);
             html = stripLegacyRefsBlocks(html);
             combinedHtml += `<h4>${typeLabel}</h4>${html}`;

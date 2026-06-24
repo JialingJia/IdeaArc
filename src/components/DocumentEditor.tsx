@@ -16,24 +16,28 @@ import {
     Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
     List, ListOrdered,
     X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, Download, PlusCircle, Trash2,
-    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight
+    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight, Bot
 } from 'lucide-react';
 import { TutorialView } from './TutorialView';
 import { FloatingAnnotationMenu } from './FloatingAnnotationMenu';
 
 import { apiFetch } from '../services/api';
 import { AuthButton } from './AuthGate';
+import { downloadLogs } from '../services/logger';
 import { stripLegacyRefsBlocks, mergeReferences, tagContent } from '../utils';
 import { CitationMark } from '../tiptap/CitationMark';
 import { AnnotationMark } from '../tiptap/AnnotationMark';
 import { ScaffoldAttributeExtension } from '../tiptap/ScaffoldAttributeExtension';
 import { HeadingFoldExtension, foldKey } from '../tiptap/HeadingFoldExtension';
 import { SuggestionGhostExtension, suggestionKey } from '../tiptap/SuggestionGhostExtension';
+import { MermaidExtension } from '../tiptap/MermaidExtension';
 import { findTextRange } from '../tiptap/findTextRange';
+import mermaid from 'mermaid';
 import { useSuggestionStore } from '../store/useSuggestionStore';
 import { applyAnnotationMark, pregenerateAnnotation } from '../annotationActions';
 import { useAgentPipeline } from '../hooks/useAgentPipeline';
 import type { RefEntry, Suggestion, FunctionType, AnnotationConfig } from '../types';
+import { SCAFFOLD_MODE } from '../types';
 
 // Underline/dot colors per scaffolding function (mirrors AnnotationSidebar + ghost CSS).
 const SUGGESTION_COLORS: Record<FunctionType, string> = {
@@ -46,6 +50,12 @@ const SUGGESTION_COLORS: Record<FunctionType, string> = {
 };
 
 const VALID_INFERENCE_TYPES = ['research_questions', 'hypotheses', 'methodology', 'contributions'];
+const VALID_CRITIQUE_SETS = ['creativity', 'research', 'heilmeier'];
+
+// Initialize mermaid once at module load. startOnLoad:false — the MermaidView
+// NodeView invokes render() manually; securityLevel:'strict' sandboxes the
+// LLM-generated diagram source.
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
 
 // Translate the model's per-suggestion `config` (from suggest_scaffolds) into the
 // AnnotationConfig shape the Configure tab renders. Only options-independent fields
@@ -71,9 +81,15 @@ function mapSuggestionConfig(functionType: FunctionType, cfg: Record<string, any
                 ...(typeof cfg.direction === 'string' && cfg.direction.trim() ? { direction: cfg.direction.trim() } : {}),
             };
         }
-        case 'critique':
-            return Array.isArray(cfg.criteria) && cfg.criteria.length
-                ? { criteria: cfg.criteria.filter((c: any) => c && c.name) } : {};
+        case 'critique': {
+            if (cfg.mode === 'freeform' && typeof cfg.freeformPrompt === 'string' && cfg.freeformPrompt.trim()) {
+                return { mode: 'freeform', freeformPrompt: cfg.freeformPrompt.trim() };
+            }
+            const sets = Array.isArray(cfg.selectedSets)
+                ? cfg.selectedSets.filter((s: any) => VALID_CRITIQUE_SETS.includes(s))
+                : [];
+            return sets.length ? { mode: 'direct', selectedSets: sets } : {};
+        }
         case 'distill':
         default:
             return {};
@@ -95,10 +111,9 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const openTutorialTab = useEditorStore(state => state.openTutorialTab);
     const setActiveAnnotationId = useAnnotationStore(state => state.setActiveAnnotationId);
     const setActiveSidebarTab = useAnnotationStore(state => state.setActiveSidebarTab);
+    const agentRunning = useAnnotationStore(state => state.runState === 'running');
 
     const [_localSelectedText, setLocalSelectedText] = useState('');
-    const [showExportMenu, setShowExportMenu] = useState(false);
-    const exportMenuRef = useRef<HTMLDivElement>(null);
     const contentOnFocus = useRef<string>('');
     const lastEmitTime = useRef(0);
 
@@ -114,44 +129,10 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         anchorTop: number; anchorBottom: number; left: number;
         top: number; placement: 'top' | 'bottom'; list: Suggestion[]; index: number;
     } | null>(null);
-    const hoverCloseTimer = useRef<number | null>(null);
     const hoverModalRef = useRef<HTMLDivElement | null>(null);
 
     const activeTab = tabs.find(t => t.id === activeTabId);
 
-    const downloadTxt = () => {
-        if (!editor || !activeTab) return;
-        const text = editor.getText();
-        const title = activeTab.title || 'document';
-        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${title}.txt`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    };
-
-    const downloadPdf = () => {
-        const originalTitle = document.title;
-        document.title = activeTab?.title || 'document';
-        window.print();
-        setTimeout(() => {
-            document.title = originalTitle;
-        }, 100);
-    };
-
-    useEffect(() => {
-        const handleClickOutside = (e: MouseEvent) => {
-            if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
-                setShowExportMenu(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
 
     // Initial empty tab if none exist
     useEffect(() => {
@@ -179,6 +160,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             ScaffoldAttributeExtension,
             HeadingFoldExtension,
             SuggestionGhostExtension,
+            MermaidExtension,
             Underline,
             Table.configure({ resizable: false }),
             TableRow,
@@ -271,6 +253,27 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 .replace(/<span[^>]+data-annotation-id="([^"]*)"[^>]*>(.*?)<\/span>/gs,
                     (match, id, inner) => (validIds.has(id) ? match : inner));
             editor.commands.setContent(stripped);
+
+            // Re-collapse superseded originals on (re)load — fold state is ephemeral,
+            // so seed the fold set from the persisted data-superseded markers.
+            const supersededSids = new Set<string>();
+            editor.state.doc.forEach(node => {
+                if (node.attrs?.superseded) supersededSids.add(node.attrs.superseded);
+            });
+            if (supersededSids.size) {
+                const foldSet = new Set<number>();
+                const seen = new Set<string>();
+                editor.state.doc.forEach((node, off) => {
+                    const sid = node.attrs?.scaffoldId;
+                    // Fold only the first heading per scaffold (the title), not
+                    // output subsection headings that share the same scaffoldId.
+                    if (node.type.name === 'heading' && sid && supersededSids.has(sid) && !seen.has(sid)) {
+                        seen.add(sid);
+                        foldSet.add(off);
+                    }
+                });
+                if (foldSet.size) editor.view.dispatch(editor.state.tr.setMeta(foldKey, foldSet));
+            }
         }
     }, [activeTabId, editor]);
 
@@ -354,7 +357,14 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         const html = editor.getHTML();
         const titleMatch = html.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
         const itemTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled';
-        const itemDesc = editor.getText(); // plain text → reliable verbatim matching
+        // Suggest reads only LIVE text: skip the collapsed annotated-text
+        // references (data-superseded) so it never re-suggests on text that has
+        // already been scaffolded. The visible original sentence stays live.
+        const liveParts: string[] = [];
+        editor.state.doc.forEach(node => {
+            if (!node.attrs?.superseded) liveParts.push(node.textContent);
+        });
+        const itemDesc = liveParts.filter(Boolean).join('\n\n'); // plain text → reliable verbatim matching
 
         setLoading(true);
         try {
@@ -369,16 +379,36 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             });
             const data = await res.json();
             const items: any[] = data.payload?.output || [];
-            const mapped: Suggestion[] = items.map((it, idx) => ({
-                id: uuidv4(),
-                tabId: activeTabId,
-                selectedText: it.selectedText,
-                functionType: it.functionType,
-                rationale: it.rationale || '',
-                expectedOutcome: it.expectedOutcome || '',
-                priority: typeof it.priority === 'number' ? it.priority : idx + 1,
-                config: (it.config && typeof it.config === 'object') ? it.config : {},
-            }));
+            // Only keep suggestions whose span is locatable in LIVE text — a ghost
+            // underline is rendered via findTextRange, so unlocatable or superseded
+            // spans would be counted in the banner but never shown. Filter them out
+            // so the count always matches the highlights the user can act on.
+            const isLiveSpan = (text: string): boolean => {
+                if (!text) return false;
+                const r = findTextRange(editor.state.doc, text);
+                if (!r) return false;
+                const $pos = editor.state.doc.resolve(r.from);
+                for (let d = $pos.depth; d >= 1; d--) {
+                    if ($pos.node(d).attrs?.superseded) return false;
+                }
+                return true;
+            };
+            // Renumber priorities sequentially (1..N) after filtering so the
+            // model's original 1..M numbering doesn't leave gaps (e.g. a "#6"
+            // card when only 5 locatable suggestions remain).
+            const mapped: Suggestion[] = items
+                .filter(it => isLiveSpan(it.selectedText))
+                .sort((a, b) => (typeof a.priority === 'number' ? a.priority : 999) - (typeof b.priority === 'number' ? b.priority : 999))
+                .map((it, idx) => ({
+                    id: uuidv4(),
+                    tabId: activeTabId,
+                    selectedText: it.selectedText,
+                    functionType: it.functionType,
+                    rationale: it.rationale || '',
+                    expectedOutcome: it.expectedOutcome || '',
+                    priority: idx + 1,
+                    config: (it.config && typeof it.config === 'object') ? it.config : {},
+                }));
             setSuggestions(mapped);
         } catch (e) {
             console.error('Suggest failed:', e);
@@ -412,8 +442,18 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         const itemTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled';
         const range = findTextRange(editor.state.doc, s.selectedText);
         if (!range) return;
+        // The model often omits trailing punctuation (period, citation bracket,
+        // closing quote) from selectedText. Extend the mark over it so a replace
+        // scaffold swallows the punctuation instead of leaving it orphaned.
+        let to = range.to;
+        const PUNCT = /[.,;:!?)\]}'"’”»]/;
+        while (to < editor.state.doc.content.size) {
+            const ch = editor.state.doc.textBetween(to, to + 1, undefined, '');
+            if (ch && PUNCT.test(ch)) to++;
+            else break;
+        }
         const annotationId = uuidv4();
-        applyAnnotationMark(editor, range.from, range.to, annotationId, s.functionType);
+        applyAnnotationMark(editor, range.from, to, annotationId, s.functionType);
         useAnnotationStore.getState().addAnnotation({
             id: annotationId,
             tabId: activeTabId,
@@ -450,32 +490,21 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         editor.view.dispatch(editor.state.tr.setMeta(suggestionKey, list));
     }, [editor, suggestions, activeTabId]);
 
-    // Hover a ghost underline → interactive apply card. A short close delay lets
-    // the cursor travel from the span into the card (which cancels the timer) so
-    // the user can click Apply without it vanishing.
-    const cancelHoverClose = () => {
-        if (hoverCloseTimer.current !== null) {
-            window.clearTimeout(hoverCloseTimer.current);
-            hoverCloseTimer.current = null;
-        }
-    };
-    const scheduleHoverClose = () => {
-        cancelHoverClose();
-        hoverCloseTimer.current = window.setTimeout(() => setHoverSug(null), 140);
-    };
-
+    // Click a ghost underline → open the interactive apply card. Clicking outside
+    // the card (or any other ghost) closes it. No hover/timer behavior, so moving
+    // across a multi-scaffold sentence never makes the card flicker or vanish.
     useEffect(() => {
         if (!editor || editor.isDestroyed) return;
         const root = editor.view?.dom as HTMLElement | null;
         if (!root) return;
-        const onOver = (e: Event) => {
+        const onClick = (e: Event) => {
             const target = e.target as HTMLElement | null;
             const ghost = target?.closest('.suggestion-ghost') as HTMLElement | null;
-            if (!ghost) return;
+            if (!ghost) { setHoverSug(null); return; }
             const id = ghost.getAttribute('data-suggestion-id');
-            if (!id) return;
+            if (!id) { setHoverSug(null); return; }
             const all = useSuggestionStore.getState().suggestions.filter(s => s.tabId === activeTabId);
-            // Collect every suggestion overlapping the hovered point so stacked
+            // Collect every suggestion overlapping the clicked point so stacked
             // suggestions on one sentence can be paged through, not just the top one.
             const me = e as MouseEvent;
             const coords = editor!.view.posAtCoords({ left: me.clientX, top: me.clientY });
@@ -489,40 +518,38 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 const fallback = all.find(s => s.id === id);
                 list = fallback ? [fallback] : [];
             }
-            if (list.length === 0) return;
+            if (list.length === 0) { setHoverSug(null); return; }
             list.sort((a, b) => a.priority - b.priority);
-            cancelHoverClose();
             const rect = ghost.getBoundingClientRect();
-            const sig = list.map(s => s.id).join('|');
             // Provisional: render above the span. A layout effect measures the real
             // card height and flips it below if it would overflow the viewport top.
-            setHoverSug(prev => {
-                // Keep the current page/position while hovering the same group.
-                if (prev && prev.list.map(s => s.id).join('|') === sig) return prev;
-                return {
-                    anchorTop: rect.top,
-                    anchorBottom: rect.bottom,
-                    left: rect.left + rect.width / 2,
-                    top: rect.top - 8,
-                    placement: 'top',
-                    list,
-                    index: 0,
-                };
+            setHoverSug({
+                anchorTop: rect.top,
+                anchorBottom: rect.bottom,
+                left: rect.left + rect.width / 2,
+                top: rect.top - 8,
+                placement: 'top',
+                list,
+                index: 0,
             });
+            e.preventDefault();
+            e.stopPropagation();
         };
-        const onOut = (e: Event) => {
-            const related = (e as MouseEvent).relatedTarget as HTMLElement | null;
-            if (related?.closest('.suggestion-ghost') || related?.closest('.suggestion-apply-modal')) return;
-            scheduleHoverClose();
+        // Close when clicking anywhere outside the editor that isn't the card
+        // itself (clicks inside the editor are handled by onClick above).
+        const onDocMouseDown = (e: MouseEvent) => {
+            const t = e.target as HTMLElement | null;
+            if (t?.closest('.suggestion-apply-modal') || t?.closest('.suggestion-ghost')) return;
+            if (root.contains(t)) return;
+            setHoverSug(null);
         };
-        root.addEventListener('mouseover', onOver);
-        root.addEventListener('mouseout', onOut);
+        root.addEventListener('click', onClick);
+        document.addEventListener('mousedown', onDocMouseDown);
         return () => {
-            root.removeEventListener('mouseover', onOver);
-            root.removeEventListener('mouseout', onOut);
-            cancelHoverClose();
+            root.removeEventListener('click', onClick);
+            document.removeEventListener('mousedown', onDocMouseDown);
         };
-    }, [editor]);
+    }, [editor, activeTabId]);
 
     // After the hover card renders, measure it and flip above/below the span based
     // on real height so it never gets clipped by the top (or bottom) of the viewport.
@@ -836,14 +863,182 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             }
         };
 
+        // In-place replacement driven by the annotation pipeline: the scaffold
+        // output takes the annotated sentence's place, and the original is kept
+        // as a collapsed "superseded" block beneath the output heading.
+        const handleReplaceAnnotation = (e: Event) => {
+            const customEvent = e as CustomEvent<{ nodeId: string, annotationId: string, content: string, scaffoldType?: string, refsStructured?: RefEntry[] }>;
+            if (customEvent.detail.nodeId !== activeTabId || !editor) return;
+            const { annotationId } = customEvent.detail;
+
+            const stateBefore = editor.getHTML();
+
+            // 1. Resolve the annotated range from the mark (preferred); fall back
+            //    to a verbatim text search if the mark is gone.
+            let from = -1, to = -1;
+            editor.state.doc.descendants((node, pos) => {
+                if (!node.isText) return;
+                node.marks.forEach(m => {
+                    if (m.type.name === 'annotation' && m.attrs.annotationId === annotationId) {
+                        if (from === -1 || pos < from) from = pos;
+                        if (pos + node.nodeSize > to) to = pos + node.nodeSize;
+                    }
+                });
+            });
+            let located = from !== -1;
+            if (!located) {
+                const ann = useAnnotationStore.getState().annotations.find(a => a.id === annotationId);
+                const r = ann ? findTextRange(editor.state.doc, ann.selectedText) : null;
+                if (r) { from = r.from; to = r.to; located = true; }
+            }
+
+            const scaffoldId = uuidv4();
+            const type = customEvent.detail.scaffoldType || 'replace';
+            const mode = SCAFFOLD_MODE[type as FunctionType] ?? 'replace';
+            const label = type.charAt(0).toUpperCase() + type.slice(1);
+            const body = tagContent(customEvent.detail.content, type, scaffoldId);
+            const title = tagContent(`<h3 data-scaffold-type="${type}">${label}</h3>`, type, scaffoldId);
+
+            if (!located) {
+                // The span isn't in the doc — e.g. the iterative agent anchored a
+                // step (often synthesize) onto composite/generated text we can't
+                // locate. Append [title][output] at the end so output isn't lost.
+                console.warn('[editor:replace-annotation] span not found, appending', annotationId);
+                editor.commands.insertContentAt(editor.state.doc.content.size - 1, title + body);
+            } else if (mode === 'replace') {
+                // 2. Split the containing paragraph so the annotated sentence(s)
+                //    become standalone block(s), then mark those blocks superseded.
+                editor.chain().command(({ tr }) => {
+                    const $from = tr.doc.resolve(from);
+                    const $to = tr.doc.resolve(to);
+                    if ($to.parentOffset < $to.parent.content.size) tr.split(to);
+                    if ($from.parentOffset > 0) tr.split(from);
+                    const a = tr.mapping.map(from, -1);
+                    const b = tr.mapping.map(to, 1);
+                    const targets: number[] = [];
+                    tr.doc.forEach((node, off) => {
+                        const cStart = off + 1, cEnd = off + node.nodeSize - 1;
+                        if (cStart < b && cEnd > a) targets.push(off);
+                    });
+                    targets.forEach(off => {
+                        const n = tr.doc.nodeAt(off);
+                        if (n) tr.setNodeMarkup(off, undefined, { ...n.attrs, superseded: scaffoldId });
+                    });
+                    return true;
+                }).run();
+
+                // 3. Lay out [title] [original (collapsed)] [new output]. Insert
+                //    the body after the original first (so the title's insertion
+                //    position upstream stays valid), then the title.
+                let origStart = -1, origEnd = -1;
+                editor.state.doc.forEach((node, off) => {
+                    if (node.attrs?.superseded === scaffoldId) {
+                        if (origStart === -1) origStart = off;
+                        origEnd = off + node.nodeSize;
+                    }
+                });
+                if (origStart === -1) { console.warn('[editor:replace-annotation] no superseded block', annotationId); return; }
+
+                editor.commands.insertContentAt(origEnd, body);
+                editor.commands.insertContentAt(origStart, title);
+
+                // 4. Collapse the original by default: fold the title heading.
+                let headingPos = -1;
+                editor.state.doc.forEach((node, off) => {
+                    if (headingPos === -1 && node.type.name === 'heading' && node.attrs.scaffoldId === scaffoldId) headingPos = off;
+                });
+                if (headingPos >= 0) {
+                    const current = new Set(foldKey.getState(editor.state) ?? []);
+                    current.add(headingPos);
+                    editor.view.dispatch(editor.state.tr.setMeta(foldKey, current));
+                }
+            } else {
+                // Additive: the original sentence stays visible but loses its
+                // annotation mark; the [title][annotated-text reference][output]
+                // block is appended at the END of the whole document (not inline
+                // after the sentence):
+                //   <original sentence (unmarked)>   (stays in place)
+                //   …rest of document…
+                //   TITLE ▸
+                //     <annotated text>   (collapsed reference)
+                //   <output>
+                const annotatedText = (
+                    editor.state.doc.textBetween(from, to, '\n').trim() ||
+                    useAnnotationStore.getState().annotations.find(a => a.id === annotationId)?.selectedText ||
+                    ''
+                );
+
+                // Remove the annotation mark from the original sentence (in place).
+                editor.chain().command(({ tr, state }) => {
+                    const markType = state.schema.marks.annotation;
+                    if (!markType) return true;
+                    state.doc.descendants((node, pos) => {
+                        if (!node.isText) return;
+                        node.marks.forEach(m => {
+                            if (m.type === markType && m.attrs.annotationId === annotationId) {
+                                tr.removeMark(pos, pos + node.nodeSize, m);
+                            }
+                        });
+                    });
+                    return true;
+                }).run();
+
+                // Build the collapsed reference copy of the annotated text, keeping
+                // the annotation mark on it (the original sentence lost the mark, so
+                // the highlight now lives on this collapsed copy).
+                const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const refHtml = tagContent(
+                    `<p data-superseded="${scaffoldId}"><span data-annotation-id="${annotationId}" data-function-type="${type}">${esc(annotatedText)}</span></p>`,
+                    type, scaffoldId,
+                );
+
+                // Append [title][reference][output] at the end of the document.
+                editor.commands.insertContentAt(editor.state.doc.content.size - 1, title + refHtml + body);
+
+                // Collapse the reference by default: fold the title heading.
+                let headingPos = -1;
+                editor.state.doc.forEach((node, off) => {
+                    if (headingPos === -1 && node.type.name === 'heading' && node.attrs.scaffoldId === scaffoldId) headingPos = off;
+                });
+                if (headingPos >= 0) {
+                    const current = new Set(foldKey.getState(editor.state) ?? []);
+                    current.add(headingPos);
+                    editor.view.dispatch(editor.state.tr.setMeta(foldKey, current));
+                }
+            }
+
+            const stateAfter = editor.getHTML();
+
+            if (customEvent.detail.refsStructured && customEvent.detail.refsStructured.length) {
+                const merged = mergeReferences(activeTab?.references, customEvent.detail.refsStructured);
+                updateTabReferences(activeTabId, merged);
+                setActiveReferences(merged);
+            }
+
+            updateTabContent(activeTabId, stateAfter);
+
+            addTrajectoryEvent({
+                id: uuidv4(),
+                timestamp: Date.now(),
+                scaffoldType: customEvent.detail.scaffoldType || 'replace',
+                level: 'idea',
+                stateBefore,
+                stateAfter,
+                parentId: activeTab!.historyCursor,
+                tabId: activeTabId
+            });
+        };
+
         window.addEventListener('editor:append', handleAppend);
         window.addEventListener('editor:replace', handleReplace);
+        window.addEventListener('editor:replace-annotation', handleReplaceAnnotation);
         window.addEventListener('editor:insert-after', handleInsertAfter);
         window.addEventListener('editor:set-content', handleSetContent);
         window.addEventListener('editor:update-title', handleUpdateTitle);
         return () => {
             window.removeEventListener('editor:append', handleAppend);
             window.removeEventListener('editor:replace', handleReplace);
+            window.removeEventListener('editor:replace-annotation', handleReplaceAnnotation);
             window.removeEventListener('editor:insert-after', handleInsertAfter);
             window.removeEventListener('editor:set-content', handleSetContent);
             window.removeEventListener('editor:update-title', handleUpdateTitle);
@@ -953,17 +1148,15 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                             <Redo size={16} />
                         </button>
                         <div className="toolbar-divider" />
-                        <div style={{ position: 'relative' }} ref={exportMenuRef}>
-                            <button onClick={() => setShowExportMenu(!showExportMenu)} title="Export Document" className={showExportMenu ? 'is-active' : ''}>
-                                <Download size={16} /> Export
-                            </button>
-                            {showExportMenu && (
-                                <div className="export-menu">
-                                    <button onClick={() => { downloadTxt(); setShowExportMenu(false); }}>Download as TXT</button>
-                                    <button onClick={() => { downloadPdf(); setShowExportMenu(false); }}>Download as PDF</button>
-                                </div>
-                            )}
-                        </div>
+                        <button
+                            onClick={() => {
+                                const count = downloadLogs(activeTabId);
+                                if (count === 0) alert('No log data to download for this tab yet.');
+                            }}
+                            title="Download log data for this tab"
+                        >
+                            <Download size={16} /> Logs
+                        </button>
                         {!isBaseline && (
                             <>
                                 <div className="toolbar-divider" />
@@ -975,6 +1168,19 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                 >
                                     {suggestionsLoading ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />} Suggest
                                 </button>
+                                {/* <button
+                                    onClick={() => {
+                                        if (agentRunning) return;
+                                        window.dispatchEvent(new CustomEvent('agent-pipeline:start', {
+                                            detail: { mode: 'iterative', plannerModel: '' },
+                                        }));
+                                    }}
+                                    disabled={agentRunning}
+                                    title="Let an AI agent develop this idea step by step"
+                                    className="suggest-btn"
+                                >
+                                    {agentRunning ? <Loader2 size={16} className="spin" /> : <Bot size={16} />} {agentRunning ? 'Developing…' : 'Auto-develop'}
+                                </button> */}
                             </>
                         )}
                         <div className="toolbar-divider" />
@@ -1033,47 +1239,45 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                         });
                     };
                     return (
-                    <div
-                        ref={hoverModalRef}
-                        className={`suggestion-apply-modal placement-${hoverSug.placement}`}
-                        style={{ top: hoverSug.top, left: hoverSug.left }}
-                        onMouseEnter={cancelHoverClose}
-                        onMouseLeave={scheduleHoverClose}
-                    >
-                        {total > 1 && (
-                            <div className="suggestion-apply-modal-pager">
-                                <button className="suggestion-apply-modal-pager-btn" onClick={() => step(-1)} title="Previous suggestion on this span">
-                                    <ChevronLeft size={14} />
-                                </button>
-                                <span className="suggestion-apply-modal-pager-count">{hoverSug.index + 1} of {total} here</span>
-                                <button className="suggestion-apply-modal-pager-btn" onClick={() => step(1)} title="Next suggestion on this span">
-                                    <ChevronRight size={14} />
-                                </button>
-                            </div>
-                        )}
-                        <div className="suggestion-apply-modal-head">
-                            <span
-                                className="suggestion-apply-modal-dot"
-                                style={{ background: SUGGESTION_COLORS[cur.functionType] }}
-                            />
-                            <span className="suggestion-apply-modal-fn">{cur.functionType}</span>
-                            <span className={`suggestion-apply-modal-priority${cur.priority === 1 ? ' is-top' : ''}`}>
-                                {cur.priority === 1 ? '★ Start here' : `#${cur.priority}`}
-                            </span>
-                        </div>
-                        {cur.rationale && (
-                            <p className="suggestion-apply-modal-why">{cur.rationale}</p>
-                        )}
-                        {cur.expectedOutcome && (
-                            <p className="suggestion-apply-modal-outcome">{cur.expectedOutcome}</p>
-                        )}
-                        <button
-                            className="suggestion-apply-modal-btn"
-                            onClick={applyCurrent}
+                        <div
+                            ref={hoverModalRef}
+                            className={`suggestion-apply-modal placement-${hoverSug.placement}`}
+                            style={{ top: hoverSug.top, left: hoverSug.left }}
                         >
-                            <Check size={13} /> Apply
-                        </button>
-                    </div>
+                            {total > 1 && (
+                                <div className="suggestion-apply-modal-pager">
+                                    <button className="suggestion-apply-modal-pager-btn" onClick={() => step(-1)} title="Previous suggestion on this span">
+                                        <ChevronLeft size={14} />
+                                    </button>
+                                    <span className="suggestion-apply-modal-pager-count">{hoverSug.index + 1} of {total} here</span>
+                                    <button className="suggestion-apply-modal-pager-btn" onClick={() => step(1)} title="Next suggestion on this span">
+                                        <ChevronRight size={14} />
+                                    </button>
+                                </div>
+                            )}
+                            <div className="suggestion-apply-modal-head">
+                                <span
+                                    className="suggestion-apply-modal-dot"
+                                    style={{ background: SUGGESTION_COLORS[cur.functionType] }}
+                                />
+                                <span className="suggestion-apply-modal-fn">{cur.functionType}</span>
+                                <span className={`suggestion-apply-modal-priority${cur.priority === 1 ? ' is-top' : ''}`}>
+                                    {cur.priority === 1 ? '★ Start here' : `#${cur.priority}`}
+                                </span>
+                            </div>
+                            {cur.rationale && (
+                                <p className="suggestion-apply-modal-why">{cur.rationale}</p>
+                            )}
+                            {cur.expectedOutcome && (
+                                <p className="suggestion-apply-modal-outcome">{cur.expectedOutcome}</p>
+                            )}
+                            <button
+                                className="suggestion-apply-modal-btn"
+                                onClick={applyCurrent}
+                            >
+                                <Check size={13} /> Apply
+                            </button>
+                        </div>
                     );
                 })()}
 

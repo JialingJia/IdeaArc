@@ -32,7 +32,13 @@ function mapAgentConfig(
     cfg = cfg || {};
     switch (functionType) {
         case 'critique':
-            return Array.isArray(cfg.criteria) ? { criteria: cfg.criteria } : {};
+            // Display-only mapping (autonomous execution happens backend-side). Show
+            // freeform if the planner targeted a span, else the chosen standard sets.
+            if (cfg.mode === 'freeform' && typeof cfg.freeformPrompt === 'string') {
+                return { mode: 'freeform', freeformPrompt: cfg.freeformPrompt };
+            }
+            return Array.isArray(cfg.selectedSets) && cfg.selectedSets.length
+                ? { mode: 'direct', selectedSets: cfg.selectedSets } : {};
         case 'infer':
             return {
                 ...(Array.isArray(cfg.inferenceTypes) ? { inferenceTypes: cfg.inferenceTypes } : {}),
@@ -154,12 +160,13 @@ export function useAgentPipeline(editor: Editor | null, activeTabId: string | nu
                     break;
                 }
                 case 'step_output': {
-                    // Append at the end of the document, then dispatch the same event the
-                    // manual pipeline uses (DocumentEditor merges references for us).
-                    editor.commands.focus('end');
-                    window.dispatchEvent(new CustomEvent('editor:append', {
+                    // Use the SAME in-place presentation as the manual pipeline:
+                    // replace-type scaffolds supersede the annotated text, additive
+                    // ones attach below it (DocumentEditor handles layout + refs).
+                    window.dispatchEvent(new CustomEvent('editor:replace-annotation', {
                         detail: {
                             nodeId: activeTabId,
+                            annotationId: ev.stepId,
                             content: ev.sectionHtml,
                             scaffoldType: ev.functionType,
                             refsStructured: ev.refsStructured || [],
@@ -208,7 +215,7 @@ export function useAgentPipeline(editor: Editor | null, activeTabId: string | nu
     useEffect(() => {
         const handler = (e: Event) => {
             const detail = (e as CustomEvent).detail || {};
-            start(detail.mode || 'plan', detail.plannerModel);
+            start(detail.mode || 'iterative', detail.plannerModel);
         };
         window.addEventListener('agent-pipeline:start', handler);
         return () => window.removeEventListener('agent-pipeline:start', handler);

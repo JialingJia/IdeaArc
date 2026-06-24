@@ -37,12 +37,21 @@ llm = ChatBedrock(
 # ---------------------------------------------------------------------------
 # Utility: run a simple (non-agent) LLM chain
 # ---------------------------------------------------------------------------
-_NO_HYPHEN_RULE = (
-    "\n\nSTYLE: Do NOT use hyphens or dashes (-, –, —) anywhere in your natural-language "
-    "writing. Rephrase hyphenated compounds as separate words or reworded phrases (e.g. "
-    "'peer reviewed' not 'peer-reviewed'; 'sub concepts' becomes 'smaller concepts'), and "
-    "replace any dash punctuation with commas, parentheses, or separate sentences. This rule "
-    "applies to prose only; leave identifiers, code, URLs, and existing reference/paper IDs unchanged."
+# _NO_HYPHEN_RULE = (
+#     "\n\nSTYLE: Do NOT use hyphens or dashes (-, –, —) anywhere in your natural-language "
+#     "writing. Rephrase hyphenated compounds as separate words or reworded phrases (e.g. "
+#     "'peer reviewed' not 'peer-reviewed'; 'sub concepts' becomes 'smaller concepts'), and "
+#     "replace any dash punctuation with commas, parentheses, or separate sentences. This rule "
+#     "applies to prose only; leave identifiers, code, URLs, and existing reference/paper IDs unchanged."
+# )
+
+# Universal rules appended to every system prompt. Personas should NOT repeat these.
+_LANGUAGE_RULE = (
+    "\n\nLANGUAGE: Use simple, clear, easy-to-understand language. Do not write long sentences."
+)
+_NO_THINK_RULE = (
+    "\n\nOUTPUT: Do NOT output <think> tags or your internal reasoning; "
+    "return only the final answer."
 )
 
 
@@ -50,7 +59,7 @@ def _run_chain(system_prompt: str, human_prompt: str, **kwargs) -> str:
     # Use message objects directly — avoids ChatPromptTemplate parsing
     # `{key}` in human_prompt as template variables (breaks when human_prompt
     # contains JSON with curly braces like {"name": ...}).
-    system_prompt = f"{system_prompt}{_NO_HYPHEN_RULE}"
+    system_prompt = f"{system_prompt}{_LANGUAGE_RULE}{_NO_THINK_RULE}"
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]
     result = llm.invoke(messages)
     raw_content = StrOutputParser().invoke(result)

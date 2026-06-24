@@ -73,6 +73,17 @@ export const ScaffoldAttributeExtension = Extension.create({
                         renderHTML: (attrs: Record<string, any>) =>
                             attrs.scaffoldId ? { 'data-scaffold-id': attrs.scaffoldId } : {},
                     },
+                    // Marks a block as the superseded *original* that a scaffold
+                    // output replaced in place. Value = the replacing output's
+                    // scaffoldId, so the fold plugin can collapse it under that
+                    // output heading and Suggest can exclude it from its scan.
+                    superseded: {
+                        default: null,
+                        keepOnSplit: false,
+                        parseHTML: (el: HTMLElement) => el.getAttribute('data-superseded'),
+                        renderHTML: (attrs: Record<string, any>) =>
+                            attrs.superseded ? { 'data-superseded': attrs.superseded } : {},
+                    },
                 },
             },
         ];

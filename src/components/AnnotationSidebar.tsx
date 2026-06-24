@@ -1,12 +1,16 @@
 import { useState, useRef } from 'react';
-import { ChevronLeft, ChevronRight, ChevronDown, Play, Pause, RotateCcw, Plus, Trash2, Search, X, GripVertical, Circle, CheckCircle2, Loader2, BookOpen, ExternalLink, Sparkles } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Plus, Trash2, Search, X, GripVertical, Circle, CheckCircle2, Loader2, BookOpen, ExternalLink, Pencil, Check } from 'lucide-react';
 import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useUiStore } from '../store/useUiStore';
 import { usePipelineRunner } from '../hooks/usePipelineRunner';
 import { apiFetch } from '../services/api';
 import { useEditorStore } from '../store/useEditorStore';
-import type { FunctionType, InferenceType, Annotation, AnnotationConfig } from '../types';
-import { FUNCTION_DESCRIPTIONS } from '../types';
+import type { FunctionType, Annotation, AnnotationConfig } from '../types';
+import { FUNCTION_DESCRIPTIONS, CRITIQUE_FRAMEWORKS, INFER_PRESETS } from '../types';
+import type { InferComponent } from '../types';
+import { useCustomInferStore } from '../store/useCustomInferStore';
+import type { SavedInferComponent } from '../store/useCustomInferStore';
 
 const FUNCTION_COLORS: Record<FunctionType, string> = {
     frame: '#f59e0b', // amber
@@ -25,6 +29,41 @@ const FUNCTION_LABELS: Record<FunctionType, string> = {
     critique: 'Critique',
     infer: 'Infer',
 };
+
+// ---------------------------------------------------------------------------
+// SelectableOption — shared radio/check row used by Frame, Infer, and
+// Synthesize. The accent color drives the border, tint, and icon via the
+// `--accent` CSS variable, so every scaffold's selection looks the same.
+// ---------------------------------------------------------------------------
+function SelectableOption({
+    selected,
+    accent,
+    onClick,
+    children,
+    className = '',
+    actions,
+}: {
+    selected: boolean;
+    accent: string;
+    onClick?: () => void;
+    children: ReactNode;
+    className?: string;
+    actions?: ReactNode;
+}) {
+    return (
+        <div
+            className={`selectable-option ${selected ? 'selected' : ''} ${className}`}
+            style={{ '--accent': accent } as CSSProperties}
+            onClick={onClick}
+        >
+            <div className="selectable-radio">
+                {selected ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+            </div>
+            <div className="selectable-body">{children}</div>
+            {actions}
+        </div>
+    );
+}
 
 // ---------------------------------------------------------------------------
 // Distill Config
@@ -401,52 +440,63 @@ function ElaborateConfig({ annotation }: { annotation: Annotation }) {
 function CritiqueConfig({ annotation }: { annotation: Annotation }) {
     const updateAnnotationConfig = useAnnotationStore(s => s.updateAnnotationConfig);
     const cfg = annotation.config as Extract<AnnotationConfig, { type: 'critique' }>;
-    const criteria = cfg.criteria || [];
+    const selectedSets = cfg.selectedSets ?? [];
+    const freeformPrompt = cfg.freeformPrompt ?? '';
+    // Effective mode follows the input: a freeform note critiques the selected
+    // span; otherwise the checked frameworks evaluate the whole idea.
+    const isFreeform = freeformPrompt.trim().length > 0;
 
-    const updateCriterion = (i: number, field: 'name' | 'description', value: string) => {
-        const next = criteria.map((c, idx) => idx === i ? { ...c, [field]: value } : c);
-        updateAnnotationConfig(annotation.id, { criteria: next } as any);
+    const toggleSet = (id: string) => {
+        const next = selectedSets.includes(id)
+            ? selectedSets.filter(s => s !== id)
+            : [...selectedSets, id];
+        updateAnnotationConfig(annotation.id, { selectedSets: next } as any);
     };
 
-    const addCriterion = () => {
+    const setFreeform = (value: string) =>
         updateAnnotationConfig(annotation.id, {
-            criteria: [...criteria, { name: 'New Criterion', description: '' }],
+            freeformPrompt: value,
+            mode: value.trim() ? 'freeform' : 'direct',
         } as any);
-    };
 
-    const removeCriterion = (i: number) => {
-        updateAnnotationConfig(annotation.id, {
-            criteria: criteria.filter((_, idx) => idx !== i),
-        } as any);
-    };
+    const snippet = annotation.selectedText.slice(0, 40) + (annotation.selectedText.length > 40 ? '…' : '');
 
     return (
         <div className="config-panel">
-            <p className="config-label">Evaluation criteria:</p>
-            {criteria.map((c, i) => (
-                <div key={i} className="criterion-row">
-                    <div className="criterion-header">
-                        <input
-                            className="input-sm criterion-name"
-                            value={c.name}
-                            onChange={e => updateCriterion(i, 'name', e.target.value)}
-                        />
-                        <button className="btn-icon danger" onClick={() => removeCriterion(i)}>
-                            <Trash2 size={12} />
-                        </button>
-                    </div>
-                    <textarea
-                        className="criterion-desc"
-                        value={c.description}
-                        onChange={e => updateCriterion(i, 'description', e.target.value)}
-                        rows={2}
-                        placeholder="Description..."
-                    />
-                </div>
-            ))}
-            <button className="btn-sm mt-2" onClick={addCriterion}>
-                <Plus size={12} /> Add criterion
-            </button>
+            <p className="config-label">Evaluate against frameworks:</p>
+            <div className={isFreeform ? 'critique-section dimmed' : 'critique-section'}>
+                {CRITIQUE_FRAMEWORKS.map(fw => (
+                    <SelectableOption
+                        key={fw.id}
+                        accent={FUNCTION_COLORS.critique}
+                        selected={selectedSets.includes(fw.id)}
+                        onClick={() => toggleSet(fw.id)}
+                    >
+                        <span className="framework-name">{fw.name}</span>
+                        <div className="framework-metrics">
+                            {fw.metrics.map(m => m.name).join(' · ')}
+                        </div>
+                    </SelectableOption>
+                ))}
+            </div>
+
+            <div className="critique-or-divider"><span>or focus on one point</span></div>
+
+            <textarea
+                className="criterion-desc"
+                value={freeformPrompt}
+                onChange={e => setFreeform(e.target.value)}
+                rows={3}
+                placeholder="e.g. Is this argument logically sound? Does the evidence support the claim?"
+            />
+
+            <p className="config-hint">
+                {isFreeform
+                    ? <>Critiques the selected text only ("{snippet}"), grounded in relevant literature.</>
+                    : selectedSets.length
+                        ? 'Evaluates the whole idea against the selected frameworks.'
+                        : 'Select a framework above, or type a focus below.'}
+            </p>
         </div>
     );
 }
@@ -496,31 +546,17 @@ function FrameConfig({ annotation }: { annotation: Annotation }) {
         <div className="config-panel">
             <p className="config-label">Select a problem framing:</p>
             {options.map((opt, i) => (
-                <label key={i} className={`reframe-option frame-option ${cfg.selectedIndex === i ? 'selected' : ''}`}
-                    style={{
-                        borderColor: cfg.selectedIndex === i ? '#f59e0b' : undefined,
-                        background: cfg.selectedIndex === i ? '#fffbeb' : undefined
-                    }}>
-                    <input type="radio" checked={cfg.selectedIndex === i}
-                        onChange={() => updateAnnotationConfig(annotation.id, { selectedIndex: i } as any)}
-                        style={{ display: 'none' }} />
-                    <div className="reframe-radio">
-                        {cfg.selectedIndex === i
-                            ? <CheckCircle2 size={14} color="#f59e0b" />
-                            : <Circle size={14} color="#94a3b8" />}
-                    </div>
-                    <div style={{ flex: 1 }}>
-                        {opt.type && (
-                            <span style={{
-                                fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
-                                color: '#f59e0b', letterSpacing: '0.05em', display: 'block', marginBottom: 2
-                            }}>
-                                {TYPE_LABELS[opt.type] || opt.type}
-                            </span>
-                        )}
-                        <span style={{ fontSize: 13, color: '#334155' }}>{opt.framing}</span>
-                    </div>
-                </label>
+                <SelectableOption
+                    key={i}
+                    accent={FUNCTION_COLORS.frame}
+                    selected={cfg.selectedIndex === i}
+                    onClick={() => updateAnnotationConfig(annotation.id, { selectedIndex: i } as any)}
+                >
+                    {opt.type && (
+                        <span className="option-type-label">{TYPE_LABELS[opt.type] || opt.type}</span>
+                    )}
+                    <span className="option-text">{opt.framing}</span>
+                </SelectableOption>
             ))}
             <button className="btn-sm mt-2" onClick={handleMoreFramings} disabled={isLoadingMore}>
                 {isLoadingMore ? <Loader2 size={12} className="spin" /> : '+ More framings'}
@@ -597,15 +633,10 @@ function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotati
     };
 
     const getAnnotationSummary = (a: Annotation): string => {
-        if (a.functionType === 'distill' && a.options) {
-            const domains = Object.keys(a.options as Record<string, string[]>);
-            return domains.slice(0, 2).join(', ') + (domains.length > 2 ? '…' : '');
-        }
-        if (a.functionType === 'frame' && Array.isArray(a.options) && a.options.length > 0) {
-            const sel = (a.config as Extract<AnnotationConfig, { type: 'frame' }>).selectedIndex || 0;
-            return (a.options[sel]?.framing || '').slice(0, 40) + '…';
-        }
-        return '';
+        // Preview the scaffold's generated output (populated after it runs).
+        const out = (a.output ?? '').trim();
+        if (!out) return '';
+        return out.length > 60 ? out.slice(0, 60) + '…' : out;
     };
 
     return (
@@ -618,39 +649,22 @@ function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotati
             ) : (
                 allAnnotations.map(a => {
                     const isSelected = cfg.selectedAnnotationIds?.includes(a.id) ?? false;
-                    const color = FUNCTION_COLORS[a.functionType];
                     const summary = getAnnotationSummary(a);
                     return (
-                        <label key={a.id}
-                            className={`concept-chip synthesize-chip ${isSelected ? 'selected' : ''}`}
-                            style={{
-                                display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px',
-                                borderRadius: 8, marginBottom: 6, width: '100%', boxSizing: 'border-box',
-                                cursor: 'pointer',
-                                borderColor: isSelected ? color : undefined,
-                                background: isSelected ? `${color}12` : undefined,
-                            }}
+                        <SelectableOption
+                            key={a.id}
+                            accent={FUNCTION_COLORS[a.functionType]}
+                            selected={isSelected}
+                            onClick={() => toggleAnnotation(a.id)}
                         >
-                            <input type="checkbox" checked={isSelected}
-                                onChange={() => toggleAnnotation(a.id)} style={{ display: 'none' }} />
-                            <CheckCircle2 size={14} color={isSelected ? color : '#cbd5e1'} style={{ flexShrink: 0, marginTop: 1 }} />
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                                    <span style={{ fontSize: 10, fontWeight: 700, color, textTransform: 'uppercase' }}>
-                                        {FUNCTION_LABELS[a.functionType]}
-                                    </span>
-                                    <span style={{
-                                        fontSize: 11, color: '#64748b', fontStyle: 'italic', overflow: 'hidden',
-                                        textOverflow: 'ellipsis', whiteSpace: 'nowrap'
-                                    }}>
-                                        "{a.selectedText.slice(0, 30)}{a.selectedText.length > 30 ? '…' : ''}"
-                                    </span>
-                                </div>
-                                {summary && (
-                                    <span style={{ fontSize: 11, color: '#94a3b8' }}>{summary}</span>
-                                )}
+                            <div className="synthesize-chip-head">
+                                <span className="option-type-label">{FUNCTION_LABELS[a.functionType]}</span>
+                                <span className="synthesize-chip-snippet">
+                                    "{a.selectedText.slice(0, 30)}{a.selectedText.length > 30 ? '…' : ''}"
+                                </span>
                             </div>
-                        </label>
+                            {summary && <span className="option-desc">{summary}</span>}
+                        </SelectableOption>
                     );
                 })
             )}
@@ -658,7 +672,7 @@ function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotati
                 <p className="selection-summary" style={{ color: '#ec4899' }}>{cfg.selectedAnnotationIds.length} annotation(s) selected</p>
             )}
             <div style={{ marginTop: 10 }}>
-                <p className="config-label" style={{ marginBottom: 6 }}>Direction (Optional):</p>
+                <p className="config-label" style={{ marginBottom: 6 }}>Additional Instructions:</p>
                 <DirectionInput annotation={annotation} placeholder="Focus the synthesis on..." />
             </div>
         </div>
@@ -671,56 +685,143 @@ function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotati
 function InferConfig({ annotation }: { annotation: Annotation }) {
     const updateAnnotationConfig = useAnnotationStore(s => s.updateAnnotationConfig);
     const cfg = annotation.config as Extract<AnnotationConfig, { type: 'infer' }>;
+    const selected = cfg.inferenceTypes || [];
 
-    const INFERENCE_OPTIONS: Array<{ value: InferenceType; label: string; description: string }> = [
-        { value: 'research_questions', label: 'Research Questions', description: 'Empirically addressable questions that follow from the idea' },
-        { value: 'hypotheses', label: 'Hypotheses', description: 'Testable predictions with theoretical rationale' },
-        { value: 'methodology', label: 'Methodology', description: 'Appropriate research design and approach' },
-        { value: 'contributions', label: 'Contributions', description: 'Theoretical, empirical, and practical contributions' },
-    ];
+    // Persistent local library of user-defined components (survives refresh).
+    const customComponents = useCustomInferStore(s => s.components);
+    const addComponent = useCustomInferStore(s => s.addComponent);
+    const updateComponent = useCustomInferStore(s => s.updateComponent);
+    const removeComponent = useCustomInferStore(s => s.removeComponent);
 
-    const toggleType = (value: InferenceType) => {
-        const current = cfg.inferenceTypes || [];
-        const next = current.includes(value)
-            ? current.filter(t => t !== value)
-            : [...current, value];
+    // Which library component is currently expanded for editing (UI-only; resets on
+    // remount/refresh so saved components always reopen collapsed).
+    const [editingId, setEditingId] = useState<string | null>(null);
+
+    const toggleType = (id: string) => {
+        const next = selected.includes(id)
+            ? selected.filter(t => t !== id)
+            : [...selected, id];
         updateAnnotationConfig(annotation.id, { inferenceTypes: next } as any);
     };
+
+    const addCustom = () => {
+        const id = addComponent();
+        setEditingId(id);
+        updateAnnotationConfig(annotation.id, { inferenceTypes: [...selected, id] } as any);
+    };
+
+    const deleteCustom = (id: string) => {
+        removeComponent(id);
+        if (editingId === id) setEditingId(null);
+        if (selected.includes(id)) {
+            updateAnnotationConfig(annotation.id, { inferenceTypes: selected.filter(t => t !== id) } as any);
+        }
+    };
+
+    const renderPreset = (opt: InferComponent) => (
+        <SelectableOption
+            key={opt.id}
+            accent={FUNCTION_COLORS.infer}
+            selected={selected.includes(opt.id)}
+            onClick={() => toggleType(opt.id)}
+        >
+            <div className="infer-custom-saved-name">
+                {opt.label}
+                {opt.grounded && (
+                    <span className="infer-grounded-badge" title="Grounded in prior work — retrieves literature and adds inline citations">
+                        <BookOpen size={11} />
+                    </span>
+                )}
+            </div>
+            <div className="option-desc">{opt.description}</div>
+        </SelectableOption>
+    );
+
+    // Edit state: expanded, editable name + description + grounding. One confirm (✓).
+    const renderEditing = (comp: SavedInferComponent) => (
+        <div key={comp.id} className="selectable-option selected infer-custom editing"
+            style={{ '--accent': FUNCTION_COLORS.infer } as CSSProperties}>
+            <div className="selectable-body">
+                <input
+                    className="input-sm infer-custom-name"
+                    value={comp.label}
+                    placeholder="Component name (e.g. Limitations)"
+                    autoFocus
+                    onChange={e => updateComponent(comp.id, { label: e.target.value })}
+                    onKeyDown={e => { if (e.key === 'Enter') setEditingId(null); }}
+                />
+                <textarea
+                    className="criterion-desc infer-custom-desc"
+                    value={comp.description}
+                    placeholder="What should be generated for this component?"
+                    rows={2}
+                    onChange={e => updateComponent(comp.id, { description: e.target.value })}
+                />
+                <label className="infer-grounding-toggle">
+                    <input type="checkbox" checked={comp.grounded}
+                        onChange={e => updateComponent(comp.id, { grounded: e.target.checked })} />
+                    <BookOpen size={12} /> Ground in literature
+                </label>
+            </div>
+            <div className="infer-custom-actions">
+                <button className="btn-icon" onClick={() => setEditingId(null)} title="Done">
+                    <Check size={14} color="#0891b2" />
+                </button>
+                <button className="btn-icon danger" onClick={() => deleteCustom(comp.id)} title="Delete component">
+                    <Trash2 size={12} />
+                </button>
+            </div>
+        </div>
+    );
+
+    // Saved state: compact selectable chip. Hover reveals edit (✎) + delete (🗑).
+    const renderSaved = (comp: SavedInferComponent) => (
+        <SelectableOption
+            key={comp.id}
+            accent={FUNCTION_COLORS.infer}
+            selected={selected.includes(comp.id)}
+            className="infer-custom"
+            onClick={() => toggleType(comp.id)}
+            actions={
+                <div className="infer-custom-actions hover-reveal">
+                    <button className="btn-icon" onClick={e => { e.stopPropagation(); setEditingId(comp.id); }} title="Edit component">
+                        <Pencil size={12} />
+                    </button>
+                    <button className="btn-icon danger" onClick={e => { e.stopPropagation(); deleteCustom(comp.id); }} title="Delete component">
+                        <Trash2 size={12} />
+                    </button>
+                </div>
+            }
+        >
+            <div className="infer-custom-saved-name">
+                {comp.label.trim() || 'Untitled component'}
+                {comp.grounded && (
+                    <span className="infer-grounded-badge" title="Grounded in prior work — retrieves literature and adds inline citations">
+                        <BookOpen size={11} />
+                    </span>
+                )}
+            </div>
+            {comp.description.trim() && (
+                <div className="infer-custom-saved-desc">{comp.description}</div>
+            )}
+        </SelectableOption>
+    );
 
     return (
         <div className="config-panel">
             <p className="config-label">Generate study components:</p>
-            {INFERENCE_OPTIONS.map(opt => {
-                const isSelected = cfg.inferenceTypes?.includes(opt.value) ?? false;
-                return (
-                    <label key={opt.value}
-                        className={`reframe-option infer-option ${isSelected ? 'selected' : ''}`}
-                        style={{
-                            borderColor: isSelected ? '#0891b2' : undefined,
-                            background: isSelected ? '#ecfeff' : undefined,
-                        }}>
-                        <input type="checkbox" checked={isSelected}
-                            onChange={() => toggleType(opt.value)}
-                            style={{ display: 'none' }} />
-                        <div className="reframe-radio">
-                            {isSelected
-                                ? <CheckCircle2 size={14} color="#0891b2" />
-                                : <Circle size={14} color="#94a3b8" />}
-                        </div>
-                        <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>{opt.label}</div>
-                            <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 1 }}>{opt.description}</div>
-                        </div>
-                    </label>
-                );
-            })}
-            {(cfg.inferenceTypes?.length ?? 0) > 1 && (
+            {INFER_PRESETS.map(renderPreset)}
+            {customComponents.map(comp => editingId === comp.id ? renderEditing(comp) : renderSaved(comp))}
+            <button className="btn-sm mt-2" onClick={addCustom}>
+                <Plus size={12} /> Add custom component
+            </button>
+            {selected.length > 1 && (
                 <p className="selection-summary" style={{ color: '#0891b2' }}>
-                    {cfg.inferenceTypes.length} components selected
+                    {selected.length} components selected
                 </p>
             )}
             <div style={{ marginTop: 12 }}>
-                <p className="config-label" style={{ marginBottom: 6 }}>Direction (optional):</p>
+                <p className="config-label" style={{ marginBottom: 6 }}>Additional Instructions:</p>
                 <DirectionInput annotation={annotation} placeholder="Focus on computational aspects..." />
             </div>
         </div>
@@ -817,91 +918,6 @@ function ConfigureTab({ activeAnnotationId, annotations }: { activeAnnotationId:
 }
 
 // ---------------------------------------------------------------------------
-// Agent (LLM-driven) pipeline controls — lets an LLM auto-develop the idea by
-// selecting/configuring/ordering scaffolding functions itself. Dispatches a window
-// event consumed by useAgentPipeline (instantiated in DocumentEditor), which drives
-// this same Pipeline UI live from the backend SSE stream.
-// ---------------------------------------------------------------------------
-// Feature flag: "Auto-develop with an AI agent" is hidden for now.
-// Flip to true to restore the agent pipeline controls in the Pipeline tab.
-const SHOW_AGENT_PIPELINE = false;
-
-const PLANNER_OPTIONS = [
-    { value: '', label: 'Default (Qwen)' },
-    { value: 'claude-haiku', label: 'Claude Haiku' },
-    { value: 'deepseek', label: 'DeepSeek' },
-    { value: 'gpt-oss', label: 'GPT-OSS' },
-    { value: 'minimax', label: 'MiniMax' },
-];
-
-function AgentPipelineControls() {
-    const runState = useAnnotationStore(s => s.runState);
-    const [mode, setMode] = useState<'plan' | 'iterative'>('plan');
-    const [plannerModel, setPlannerModel] = useState('');
-    const [collapsed, setCollapsed] = useState(true);
-    const isRunning = runState === 'running';
-
-    const launch = () => {
-        if (isRunning) return;
-        window.dispatchEvent(new CustomEvent('agent-pipeline:start', {
-            detail: { mode, plannerModel },
-        }));
-    };
-
-    return (
-        <div className="agent-pipeline-controls">
-            <button
-                className="agent-pipeline-header"
-                onClick={() => setCollapsed(c => !c)}
-                aria-expanded={!collapsed}
-            >
-                <Sparkles size={13} />
-                <span>Auto-develop with an AI agent</span>
-                {collapsed
-                    ? <ChevronRight size={14} className="agent-collapse-chevron" />
-                    : <ChevronDown size={14} className="agent-collapse-chevron" />}
-            </button>
-            {!collapsed && (
-                <div className="agent-pipeline-body">
-                    <div className="agent-mode-toggle">
-                        <button
-                            className={`agent-mode-btn ${mode === 'plan' ? 'active' : ''}`}
-                            onClick={() => setMode('plan')}
-                            disabled={isRunning}
-                            title="Plan the whole pipeline up front over the original idea"
-                        >
-                            Plan-first
-                        </button>
-                        <button
-                            className={`agent-mode-btn ${mode === 'iterative' ? 'active' : ''}`}
-                            onClick={() => setMode('iterative')}
-                            disabled={isRunning}
-                            title="Decide each step after seeing the previous output (can build on generated text)"
-                        >
-                            Step-by-step
-                        </button>
-                    </div>
-                    <select
-                        className="agent-planner-select"
-                        value={plannerModel}
-                        onChange={e => setPlannerModel(e.target.value)}
-                        disabled={isRunning}
-                        title="Planner model (the executor stays Qwen)"
-                    >
-                        {PLANNER_OPTIONS.map(o => (
-                            <option key={o.value} value={o.value}>{o.label}</option>
-                        ))}
-                    </select>
-                    <button className="btn-run agent-run-btn" onClick={launch} disabled={isRunning}>
-                        <Sparkles size={14} /> {isRunning ? 'Agent running…' : 'Auto-develop'}
-                    </button>
-                </div>
-            )}
-        </div>
-    );
-}
-
-// ---------------------------------------------------------------------------
 // Pipeline Tab — each step is one annotation (annotation ID as step key)
 // ---------------------------------------------------------------------------
 function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
@@ -914,6 +930,7 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
     const setUserOrder = useAnnotationStore(s => s.setUserOrder);
     const toggleBreakpoint = useAnnotationStore(s => s.toggleBreakpoint);
     const resetPipelineState = useAnnotationStore(s => s.resetPipelineState);
+    const resetStep = useAnnotationStore(s => s.resetStep);
     const removeAnnotation = useAnnotationStore(s => s.removeAnnotation);
     const setActiveAnnotationId = useAnnotationStore(s => s.setActiveAnnotationId);
 
@@ -935,12 +952,6 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
             <div className="pipeline-empty">
                 <p>Annotate text to build your pipeline.</p>
                 <p className="pipeline-empty-hint">Each annotation becomes its own step.</p>
-                {SHOW_AGENT_PIPELINE && (
-                    <>
-                        <div className="pipeline-empty-divider"><span>or</span></div>
-                        <AgentPipelineControls />
-                    </>
-                )}
             </div>
         );
     }
@@ -990,7 +1001,7 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
                         : annotation.selectedText;
 
                     return (
-                        <div key={annotationId}>
+                        <div key={annotationId} style={isDoneStep && idx < liveSteps.length - 1 ? { marginBottom: 8 } : undefined}>
                             <div
                                 className={`pipeline-step ${currentStep === annotationId ? 'running' : ''} ${isDoneStep ? 'done' : ''}`}
                                 draggable={!isRunning && !isDoneStep}
@@ -1015,6 +1026,18 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
                                     </span>
                                 </div>
                                 {getStepIcon(annotationId)}
+                                {!isRunning && isDoneStep && (
+                                    <button
+                                        className="btn-icon step-reset-btn"
+                                        onClick={e => {
+                                            e.stopPropagation();
+                                            resetStep(annotationId);
+                                        }}
+                                        title="Reset this step"
+                                    >
+                                        <RotateCcw size={11} />
+                                    </button>
+                                )}
                                 {!isRunning && !isDoneStep && (
                                     <button
                                         className="btn-icon danger step-delete-btn"
@@ -1032,7 +1055,7 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
                                 )}
                             </div>
 
-                            {idx < liveSteps.length - 1 && (
+                            {idx < liveSteps.length - 1 && !isDoneStep && (
                                 <div className="breakpoint-row">
                                     <div className="connector-line" />
                                     <button
@@ -1083,8 +1106,6 @@ function PipelineTab({ activeTabId }: { activeTabId: string | null }) {
                     </button>
                 )}
             </div>
-
-            {SHOW_AGENT_PIPELINE && !isRunning && !isPaused && <AgentPipelineControls />}
         </div>
     );
 }
