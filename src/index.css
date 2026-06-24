@@ -1519,6 +1519,7 @@ body {
     background: transparent;
     position: relative;
 }
+
 .mermaid-resize-handle::after {
     content: "";
     position: absolute;
@@ -1531,6 +1532,7 @@ body {
     background: #cbd5e1;
     transition: background 0.12s ease;
 }
+
 .mermaid-node:hover .mermaid-resize-handle::after {
     background: #94a3b8;
 }
@@ -1538,6 +1540,7 @@ body {
 .mermaid-viewport.pannable {
     cursor: grab;
 }
+
 .mermaid-viewport.pannable:active {
     cursor: grabbing;
 }
@@ -2801,6 +2804,25 @@ cite.inline-citation:focus {
     font-size: 12px;
     line-height: 1.55;
     color: #64748b;
+}
+
+.tutorial-video {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin: 8px 0 24px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.18);
+}
+
+.tutorial-video iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
 }
 
 .tutorial-function-list {

@@ -14,6 +14,25 @@ const DEFAULT_HEIGHT = 360;
 const MIN_HEIGHT = 160;
 
 /**
+ * LLM-authored mermaid frequently puts unescaped characters inside node-label
+ * brackets — most commonly double quotes (`B[User selects: "View ..."]`) and
+ * parentheses — which the flowchart parser rejects. Wrap each label's contents
+ * in quotes and neutralize interior quotes so these diagrams render instead of
+ * falling back to raw source. Labels without risky characters are left as-is.
+ */
+function sanitizeMermaidSource(code: string): string {
+    return code.replace(/(\w)\s*([[({])([^\])}]*?)([\])}])/g, (match, id, open, inner, close) => {
+        if (!/["()]/.test(inner)) return match;
+        let label = inner.trim();
+        // Drop any quotes the author already wrapped the label in, then escape
+        // interior double quotes (mermaid can't parse them even when wrapped).
+        if (label.startsWith('"') && label.endsWith('"')) label = label.slice(1, -1);
+        label = label.replace(/"/g, '’');
+        return `${id}${open}"${label}"${close}`;
+    });
+}
+
+/**
  * Renders a `mermaid` node's source into an SVG diagram with lightweight viewing
  * controls: zoom in/out, rotate, drag-to-pan, reset, and delete-from-editor. On
  * parse/render failure the raw source is shown verbatim in a <pre> so output is
@@ -43,7 +62,7 @@ export function MermaidView({ node, deleteNode, updateAttributes }: NodeViewProp
 
         const id = `mermaid-svg-${mermaidCounter++}`;
         mermaid
-            .render(id, code)
+            .render(id, sanitizeMermaidSource(code))
             .then(({ svg }) => {
                 if (cancelled) return;
                 setError(null);

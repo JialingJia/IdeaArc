@@ -183,6 +183,15 @@ export function TutorialView() {
                 <p className="tutorial-intro">
                     The video tutorial shows one move step by step in an idea-development flow.
                 </p>
+                <div className="tutorial-video">
+                    <iframe
+                        src="https://www.youtube.com/embed/eN9LqzYNACQ"
+                        title="Walkthrough video tutorial"
+                        frameBorder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                    />
+                </div>
             </div>
 
             {zoomedSrc && (
