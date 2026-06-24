@@ -16,7 +16,7 @@ import {
     Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
     List, ListOrdered,
     X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, Download, PlusCircle, Trash2,
-    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight, Bot
+    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { TutorialView } from './TutorialView';
 import { FloatingAnnotationMenu } from './FloatingAnnotationMenu';
@@ -111,7 +111,8 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const openTutorialTab = useEditorStore(state => state.openTutorialTab);
     const setActiveAnnotationId = useAnnotationStore(state => state.setActiveAnnotationId);
     const setActiveSidebarTab = useAnnotationStore(state => state.setActiveSidebarTab);
-    const agentRunning = useAnnotationStore(state => state.runState === 'running');
+    // Re-enable alongside the commented-out "Auto-develop" button below.
+    // const agentRunning = useAnnotationStore(state => state.runState === 'running');
 
     const [_localSelectedText, setLocalSelectedText] = useState('');
     const contentOnFocus = useRef<string>('');

@@ -38,6 +38,7 @@ const functions = [
     },
 ];
 
+// Reference data for the per-step copy; retained for future use, not currently rendered.
 const steps = [
     {
         name: 'Get started',
@@ -85,6 +86,7 @@ const steps = [
         text: 'Use Suggest to explore AI-recommended directions.',
     },
 ];
+void steps; // retained for future use; referenced to satisfy noUnusedLocals
 
 export function TutorialView() {
     const [zoomedSrc, setZoomedSrc] = useState<string | null>(null);
