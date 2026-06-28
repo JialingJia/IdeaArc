@@ -9,7 +9,7 @@ import type { RefEntry } from '../types';
 import { CHAT_PROMPT_CONFIGS } from '../types';
 import { useUiStore } from '../store/useUiStore';
 import { apiFetch } from '../services/api';
-import { logChatMessage, logEditorSnapshot } from '../services/logger';
+import { logChatMessage, logEditorSnapshot, logPromptConfigToggle } from '../services/logger';
 
 interface ChatMessage {
     id: string;
@@ -55,9 +55,17 @@ export function BaselineChat() {
     const [selectedConfigIds, setSelectedConfigIds] = useState<string[]>([]);
 
     const toggleConfig = (id: string) =>
-        setSelectedConfigIds((prev) =>
-            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-        );
+        setSelectedConfigIds((prev) => {
+            const enabled = !prev.includes(id);
+            // Study log: record each prompt-config switch (on/off) with its moment.
+            logPromptConfigToggle(
+                activeTabId,
+                id,
+                CHAT_PROMPT_CONFIGS.find((c) => c.id === id)?.label || id,
+                enabled,
+            );
+            return enabled ? [...prev, id] : prev.filter((x) => x !== id);
+        });
 
     const sidebarCollapsed = useUiStore(state => state.sidebarCollapsed);
     const setSidebarCollapsed = useUiStore(state => state.setSidebarCollapsed);
@@ -177,8 +185,9 @@ export function BaselineChat() {
 
         const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
         setChatHistory((prev) => [...prev, userMessage]);
-        // Study log: the user query + a snapshot of the editor at this moment.
-        logChatMessage(activeTabId, 'user', displayText);
+        // Study log: the user query (tagged with any active prompt-configs that
+        // steered it) + a snapshot of the editor at this moment.
+        logChatMessage(activeTabId, 'user', displayText, activeConfigs.map((c) => c.id));
         logEditorSnapshot(activeTabId, activeTab?.title || '', activeTab?.content || '');
         setChatInput('');
         if (textareaRef.current) {

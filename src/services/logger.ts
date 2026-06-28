@@ -4,6 +4,13 @@
 // the log is a faithful record of what happened and when.
 //
 // Storage key:  ideatracker-logs  →  JSON array of event objects.
+//
+// Event types are kept distinct *per condition* so the two never conflate:
+//   baseline  → chat_message, editor_snapshot, editor_edit
+//   scaffold  → scaffold_action  (plus editor_snapshot where applicable)
+// In the baseline condition every editor change is an `editor_edit` carrying a
+// `source` ('manual_edit' | 'chat_apply' | 'restore'), NOT a `scaffold_action`,
+// because there are no scaffolds there — only typing and applying chat output.
 
 import { v4 as uuidv4 } from 'uuid';
 
@@ -17,7 +24,11 @@ function currentCondition(): 'baseline' | 'scaffold' {
     return window.location.pathname.startsWith('/chat') ? 'baseline' : 'scaffold';
 }
 
-type EventType = 'chat_message' | 'editor_snapshot' | 'scaffold_action';
+type EventType = 'chat_message' | 'editor_snapshot' | 'scaffold_action' | 'editor_edit' | 'prompt_config_toggle';
+
+// How a baseline `editor_edit` came about. Mirrors what produced the change so
+// baseline edits stay distinguishable without inspecting the HTML diff.
+type EditSource = 'manual_edit' | 'chat_apply' | 'restore';
 
 interface LogEvent {
     eventId: string;
@@ -60,13 +71,32 @@ function logEvent(type: EventType, tabId: string | null | undefined, payload: Re
     }
 }
 
-/** Log one chat turn (user query or assistant response). */
+/**
+ * Log one chat turn (user query or assistant response).
+ *
+ * `activeConfigIds` records which prompt-configs (e.g. 'study_proposal') were
+ * toggled on when a user message was sent, so the steering applied to that
+ * query is recoverable. Omitted/empty for assistant turns and unsteered queries.
+ */
 export function logChatMessage(
     tabId: string | null | undefined,
     role: 'user' | 'assistant',
     content: string,
+    activeConfigIds?: string[],
 ): void {
-    logEvent('chat_message', tabId, { role, content });
+    const payload: Record<string, any> = { role, content };
+    if (activeConfigIds && activeConfigIds.length) payload.activeConfigIds = activeConfigIds;
+    logEvent('chat_message', tabId, payload);
+}
+
+/** Log a prompt-config (e.g. 'study_proposal') being toggled on or off. */
+export function logPromptConfigToggle(
+    tabId: string | null | undefined,
+    configId: string,
+    label: string,
+    enabled: boolean,
+): void {
+    logEvent('prompt_config_toggle', tabId, { configId, label, enabled });
 }
 
 /** Log a snapshot of the editor's main content. */
@@ -78,7 +108,23 @@ export function logEditorSnapshot(
     logEvent('editor_snapshot', tabId, { title, content });
 }
 
-/** Log a scaffold action (scaffold version) with the editor content before/after. */
+/** Map a baseline editor change's scaffoldType onto a clear edit source. */
+function editSourceFor(scaffoldType: string): EditSource {
+    if (scaffoldType === 'baseline_chat') return 'chat_apply';
+    if (scaffoldType.startsWith('Restored to version')) return 'restore';
+    return 'manual_edit';
+}
+
+/**
+ * Log an editor change with the content before/after.
+ *
+ * The single call site (addTrajectoryEvent) fires in both conditions, so we
+ * split here on the route-derived condition to keep the two from conflating:
+ *   - scaffold condition → `scaffold_action` (the real scaffold that ran)
+ *   - baseline condition → `editor_edit` with a `source` describing the change
+ *     ('manual_edit' | 'chat_apply' | 'restore'). No `scaffold_action` events
+ *     are ever emitted in baseline, since there are no scaffolds there.
+ */
 export function logScaffoldAction(
     tabId: string | null | undefined,
     scaffoldType: string,
@@ -86,6 +132,14 @@ export function logScaffoldAction(
     stateBefore: string,
     stateAfter: string,
 ): void {
+    if (currentCondition() === 'baseline') {
+        logEvent('editor_edit', tabId, {
+            source: editSourceFor(scaffoldType),
+            stateBefore,
+            stateAfter,
+        });
+        return;
+    }
     logEvent('scaffold_action', tabId, { scaffoldType, level, stateBefore, stateAfter });
 }
 
