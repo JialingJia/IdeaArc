@@ -107,6 +107,14 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     const setActiveTab = useEditorStore(state => state.setActiveTab);
     const addTrajectoryEvent = useEditorStore(state => state.addTrajectoryEvent);
 
+    // The editor store persists through async (Firestore-backed) storage, so it
+    // mounts with the default empty state and fills in saved tabs a tick later.
+    // We track when that hydration has finished so the auto-create effect below
+    // can tell a genuinely empty store from one that simply hasn't loaded yet —
+    // creating a blank tab during the load window would overwrite saved ideas.
+    const [hydrated, setHydrated] = useState(() => useEditorStore.persist.hasHydrated());
+    useEffect(() => useEditorStore.persist.onFinishHydration(() => setHydrated(true)), []);
+
     const trajectoryMarkersVisible = useUiStore(state => state.trajectoryMarkersVisible);
     const openTutorialTab = useEditorStore(state => state.openTutorialTab);
     const setActiveAnnotationId = useAnnotationStore(state => state.setActiveAnnotationId);
@@ -137,7 +145,9 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
 
     // Initial empty tab if none exist
     useEffect(() => {
-        if (tabs.length === 0) {
+        // Wait for persisted state to load before deciding the store is empty,
+        // otherwise this races the async hydration and clobbers saved ideas.
+        if (hydrated && tabs.length === 0) {
             const initialId = uuidv4();
             addTab({
                 id: initialId,
@@ -147,7 +157,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             });
             setActiveTab(initialId);
         }
-    }, [tabs.length, addTab, setActiveTab]);
+    }, [hydrated, tabs.length, addTab, setActiveTab]);
 
     const editor = useEditor({
         extensions: [
