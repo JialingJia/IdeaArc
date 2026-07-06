@@ -26,7 +26,7 @@ const functions = [
     },
     {
         name: 'Synthesize',
-        description: 'Combines several annotated parts of your document into one unified, stronger idea, resolving overlaps and tensions between them.',
+        description: 'Combines several annotated parts of your document into one unified idea. You can steer what it produces, such as a research gap, a unifying framework, a theoretical construct, and more.',
     },
     {
         name: 'Infer',
@@ -63,7 +63,7 @@ const steps = [
     {
         name: 'Synthesize',
         video: synthesizeVideo,
-        text: 'Use Synthesize to combine annotated parts into one unified, stronger idea.',
+        text: 'Use Synthesize to combine annotated parts into one unified idea. You can freely steer what it produces, such as a research gap, a unifying framework, a theoretical construct, and more.',
     },
     {
         name: 'Infer',

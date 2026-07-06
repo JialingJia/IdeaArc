@@ -641,7 +641,7 @@ function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotati
 
     return (
         <div className="config-panel">
-            <p className="config-label">Select annotations to synthesis for the novel contributions:</p>
+            <p className="config-label">Select annotations to synthesize:</p>
             {allAnnotations.length === 0 ? (
                 <p style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>
                     No other annotations yet. Add Distill, Frame, or Elaborate annotations first.
@@ -672,8 +672,8 @@ function SynthesizeConfig({ annotation, allAnnotations }: { annotation: Annotati
                 <p className="selection-summary" style={{ color: '#ec4899' }}>{cfg.selectedAnnotationIds.length} annotation(s) selected</p>
             )}
             <div style={{ marginTop: 10 }}>
-                <p className="config-label" style={{ marginBottom: 6 }}>Additional Instructions:</p>
-                <DirectionInput annotation={annotation} placeholder="Focus the synthesis on..." />
+                <p className="config-label" style={{ marginBottom: 6 }}>What to synthesize:</p>
+                <DirectionInput annotation={annotation} placeholder="e.g. a research gap, a unifying framework, a theoretical construct…" />
             </div>
         </div>
     );
