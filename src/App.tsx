@@ -1,7 +1,7 @@
 import React from 'react';
 import { useUiStore } from './store/useUiStore';
 
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { KnowledgeGraphExplorer } from './components/canvas_board/KnowledgeGraphExplorer';
 
 // Global helper to show short-lived graphDelta notification
@@ -47,13 +47,21 @@ function EditorWorkspace() {
 }
 
 function BaselineWorkspace() {
+    // Editor-less: the chat is now the sole surface and hosts every scaffold as a
+    // "skill" armed on the input (see BaselineChat). No DocumentEditor here.
     return (
-        <div className="app-container">
-            <DocumentEditor isBaseline={true} />
+        <div className="app-container app-container--chat-only">
             <BaselineChat />
-            {/* GlobalModals left out intentionally since baseline has no popups, or you can include it if needed. We'll leave it out to be safe. */}
         </div>
     );
+}
+
+// The floating References panel belongs to the editor-based scaffold surface;
+// the editor-less chat baseline doesn't use it.
+function RouteAwareReferences() {
+    const { pathname } = useLocation();
+    if (pathname.startsWith('/chat')) return null;
+    return <ReferencesPanel />;
 }
 
 export default function App() {
@@ -66,7 +74,7 @@ export default function App() {
                 <Route path="/graph" element={<KnowledgeGraphExplorer />} />
             </Routes>
             <GlobalGraphDeltaToast />
-            <ReferencesPanel />
+            <RouteAwareReferences />
         </BrowserRouter>
     );
 }

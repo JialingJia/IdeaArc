@@ -17,7 +17,7 @@ model, isolating planning/orchestration ability in evaluation.
 
 Two planning modes (mirroring how a human can work):
   - plan   : single-shot planner fixes the whole ordered step list over the ORIGINAL idea
-             text; frame/distill still generate-then-select at execution time.
+             text; frame/decompose still generate-then-select at execution time.
   - iterative: a controller sees each step's output and chooses the next function, free to
              target newly generated text in the evolving document.
 
@@ -46,7 +46,10 @@ from services.pipeline_render import (
     build_section_html,
 )
 
-VALID_TYPES = {"frame", "distill", "elaborate", "synthesize", "critique", "infer"}
+VALID_TYPES = {"frame", "decompose", "elaborate", "synthesize", "critique", "associate", "thinkOutsideBox"}
+# Case-insensitive lookup that maps back to the canonical (frontend) casing, so
+# a planner emitting "thinkoutsidebox" still resolves to "thinkOutsideBox".
+_CANONICAL_TYPE = {t.lower(): t for t in VALID_TYPES}
 VALID_INFERENCE = {"research_questions", "hypotheses", "methodology", "contributions"}
 MAX_ITERATIVE_STEPS = 8
 
@@ -78,29 +81,30 @@ def _emit(emit, event_type: str, **data):
 _CONFIG_SCHEMA_DOC = (
     "Each step's 'config' object depends on its 'functionType':\n"
     "- frame:      { \"preferredType\": one of gap|tension|anomaly|design, \"refinement\": short guidance string }\n"
-    "- distill:    { \"domainHint\": primary domain string, \"conceptGuidance\": what concepts to keep, \"appendExplanations\": true }\n"
+    "- decompose:  { \"domainHint\": primary domain string, \"conceptGuidance\": what concepts to keep, \"appendExplanations\": true }\n"
     "- elaborate:  { \"motivation\": what to expand and why, \"useLiterature\": true }\n"
     "- critique:   { \"criteria\": [ { \"name\": short label, \"description\": what to judge } ] (2-4 items) }\n"
     "- synthesize: { \"sourceStepIndices\": [0-based indices of EARLIER steps to combine], \"direction\": synthesis goal }\n"
-    "- infer:      { \"inferenceTypes\": subset of [research_questions, hypotheses, methodology, contributions], \"direction\": focus }\n"
+    "- associate:  { \"seed\": optional starting point — a field/analogy to connect to (may be empty) }\n"
+    "- thinkOutsideBox: { \"seed\": optional starting point — an assumption to overturn (may be empty) }\n"
 )
 
 PLANNER_PERSONA = (
     "You are a research mentor who designs an ordered pipeline of scaffolding functions to "
     "develop a rough research idea into a strong one, WITHOUT any human in the loop. You both "
     "choose the functions and CONFIGURE each one.\n\n"
-    "The six scaffolding functions:\n"
+    "The scaffolding functions:\n"
     "- frame: Turn a vague observation into a sharp problem statement.\n"
-    "- distill: Unpack a broad concept into sharper sub-concepts.\n"
+    "- decompose: Break a broad concept into sharper sub-concepts.\n"
     "- elaborate: Expand a part with concrete detail, grounded in literature.\n"
     "- synthesize: Combine several earlier parts into one unified, stronger idea.\n"
     "- critique: Stress-test the idea against criteria and gaps in the literature.\n"
-    "- infer: Derive research questions, hypotheses, methods, or contributions.\n\n"
-    "Design a sensible ORDER (typically frame/distill early to sharpen the problem and "
-    "concepts, elaborate/critique in the middle, synthesize/infer late to consolidate and "
-    "produce research outputs). Pick 4-7 steps total. A 'synthesize' step's sourceStepIndices "
-    "must reference only EARLIER steps.\n\n"
-    "For each step provide: 'functionType' (exactly one of the six), 'selectedText' (a span "
+    "- associate: Connect the idea to a remote, cross-disciplinary concept or analogy.\n"
+    "- thinkOutsideBox: Overturn a core assumption with a bold, unconventional reframe.\n\n"
+    "Design a sensible ORDER (typically frame/decompose early to sharpen the problem and "
+    "concepts, associate/thinkOutsideBox/elaborate/critique in the middle, synthesize late to "
+    "consolidate). A 'synthesize' step's sourceStepIndices must reference only EARLIER steps.\n\n"
+    "For each step provide: 'functionType' (one of the available functions), 'selectedText' (a span "
     "copied VERBATIM and CONTIGUOUSLY from the idea — an exact substring, no paraphrasing/"
     "ellipses; keep it short), 'rationale' (one sentence), and 'config'.\n\n"
     + _CONFIG_SCHEMA_DOC
@@ -112,9 +116,8 @@ CONTROLLER_PERSONA = (
     "You are a research mentor developing a rough idea step by step. At each turn you see the "
     "CURRENT document (original idea plus everything generated so far) and the history of steps "
     "already applied. Decide the SINGLE next scaffolding function to apply, or stop.\n\n"
-    "The six functions: frame (sharpen problem), distill (unpack concept), elaborate (expand "
-    "with literature), synthesize (combine earlier parts), critique (stress-test), infer "
-    "(derive questions/hypotheses/methods/contributions).\n\n"
+    "The five functions: frame (sharpen problem), decompose (unpack concept), elaborate (expand "
+    "with literature), synthesize (combine earlier parts), critique (stress-test).\n\n"
     "IMPORTANT: 'selectedText' may target ANY span in the CURRENT document — including text "
     "generated by a previous step — not only the original idea. Copy it VERBATIM and "
     "CONTIGUOUSLY (exact substring, short).\n\n"
@@ -131,13 +134,26 @@ CONTROLLER_PERSONA = (
 # ---------------------------------------------------------------------------
 # Planner (single-shot)
 # ---------------------------------------------------------------------------
-def plan_pipeline(idea: dict, planner_llm=None) -> list:
-    """Produce a fixed, ordered list of configured steps over the original idea text."""
+def plan_pipeline(idea: dict, planner_llm=None, allowed_types=None) -> list:
+    """Produce a fixed, ordered list of configured steps over the original idea text.
+
+    When `allowed_types` is provided (a set of canonical functionType strings), the planner
+    is HARD-constrained to use only those functions — it still decides order, per-step
+    config, and how many times each repeats. Steps of any other type are dropped.
+    """
     planner_llm = planner_llm or text_agent.llm
+    # Normalize the caller's palette to canonical casing so filtering is exact.
+    allowed = {_CANONICAL_TYPE.get(t.lower(), t) for t in allowed_types} if allowed_types else None
+    constraint = (
+        f"\nHARD CONSTRAINT: Use ONLY these functions (each may repeat, choose a sensible "
+        f"order and count): {', '.join(sorted(allowed))}. Do not use any other function.\n"
+        if allowed else ""
+    )
     human = (
         f"Rough research idea:\n"
         f"Title: {idea.get('title', '')}\n"
-        f"Description: {idea.get('description', '')}\n\n"
+        f"Description: {idea.get('description', '')}\n"
+        f"{constraint}\n"
         "Return the JSON pipeline plan now."
     )
     raw = _run_planner_chain(planner_llm, PLANNER_PERSONA, human)
@@ -147,14 +163,17 @@ def plan_pipeline(idea: dict, planner_llm=None) -> list:
         print(f"[plan_pipeline] JSON parse failed: {e}\nRaw: {raw[:400]}")
         return []
     steps = data.get("steps", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
-    return [_coerce_step(s) for s in steps if _coerce_step(s)]
+    coerced = [c for c in (_coerce_step(s) for s in steps) if c]
+    if allowed:
+        coerced = [c for c in coerced if c["functionType"] in allowed]
+    return coerced
 
 
 def _coerce_step(s) -> dict:
     if not isinstance(s, dict):
         return None
-    ft = (s.get("functionType") or "").strip().lower()
-    if ft not in VALID_TYPES:
+    ft = _CANONICAL_TYPE.get((s.get("functionType") or "").strip().lower())
+    if not ft:
         return None
     return {
         "id": uuid.uuid4().hex[:8],
@@ -166,7 +185,7 @@ def _coerce_step(s) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Auto-select concepts for distill (replaces the human's manual pick)
+# Auto-select concepts for decompose (replaces the human's manual pick)
 # ---------------------------------------------------------------------------
 def _auto_select_concepts(planner_llm, domain_map: dict, guidance: str) -> list:
     # Flatten the domain -> [concepts] map.
@@ -189,9 +208,31 @@ def _auto_select_concepts(planner_llm, domain_map: dict, guidance: str) -> list:
             return chosen[:5]
     except Exception as e:
         print(f"[_auto_select_concepts] fallback (parse failed): {e}")
-    # Fallback: first domain's concepts (the primary domain per the distill persona).
+    # Fallback: first domain's concepts (the primary domain per the decompose persona).
     first_domain = next(iter(domain_map.values()), [])
     return [c for c in first_domain if isinstance(c, str)][:3] if isinstance(first_domain, list) else all_concepts[:3]
+
+
+# ---------------------------------------------------------------------------
+# Generate-only phases for the two option-card scaffolds. Extracted so both the
+# executor (generate-then-select) and hydrate_plan (generate-for-preview) share
+# one implementation of "produce the options a human/planner picks from".
+# ---------------------------------------------------------------------------
+def _frame_generate(graph, node_content, selected_text, node_id) -> list:
+    initial = dispatch_operation(
+        graph, "frame", OPERATION_CONFIG["frame"], node_content, selected_text,
+        {"subOperation": "initial"}, {}, node_id,
+    )
+    return initial.get("output", []) if isinstance(initial, dict) else []
+
+
+def _decompose_generate(graph, node_content, selected_text, node_id, domain_hint="") -> dict:
+    initial = dispatch_operation(
+        graph, "decompose", OPERATION_CONFIG["decompose"], node_content, selected_text,
+        {"nodeId": node_id, "subOperation": "initial", "userReflections": domain_hint},
+        {}, node_id,
+    )
+    return initial.get("output", {}) if isinstance(initial, dict) else {}
 
 
 # ---------------------------------------------------------------------------
@@ -213,20 +254,22 @@ def _execute_one_step(graph, idea, step, node_id, prior_outputs_text, state, emi
     _emit(emit, "step_start", stepId=step["id"], functionType=ft,
           selectedText=selected_text, config=config)
 
-    # ---- DISTILL (two-phase: generate concepts -> auto-select -> finalize) ----
-    if ft == "distill":
-        cfg = OPERATION_CONFIG["distill"]
-        initial = dispatch_operation(
-            graph, "distill", cfg, node_content, selected_text,
-            {"nodeId": node_id, "subOperation": "initial", "userReflections": config.get("domainHint", "")},
-            {}, node_id,
-        )
-        domain_map = initial.get("output", {}) if isinstance(initial, dict) else {}
-        _emit(emit, "step_options", stepId=step["id"], options=domain_map)
+    # ---- DECOMPOSE (two-phase: generate concepts -> select -> finalize) ----
+    # Reuse carried options + a pre-resolved selection when present (human-in-the-loop
+    # path: hydrate_plan already generated them and the user approved). Otherwise
+    # generate + auto-select (autonomous path).
+    if ft == "decompose":
+        cfg = OPERATION_CONFIG["decompose"]
+        domain_map = step.get("options")
+        if not domain_map:
+            domain_map = _decompose_generate(graph, node_content, selected_text, node_id, config.get("domainHint", ""))
+            step["options"] = domain_map
+            _emit(emit, "step_options", stepId=step["id"], options=domain_map)
 
-        concepts = _auto_select_concepts(planner_llm, domain_map, config.get("conceptGuidance", ""))
-        step["config"]["selectedConcepts"] = concepts
-        step["options"] = domain_map
+        concepts = config.get("selectedConcepts")
+        if not concepts:
+            concepts = _auto_select_concepts(planner_llm, domain_map, config.get("conceptGuidance", ""))
+            step["config"]["selectedConcepts"] = concepts
         _emit(emit, "step_selected", stepId=step["id"], selection={"selectedConcepts": concepts})
         if not concepts:
             return None
@@ -235,7 +278,7 @@ def _execute_one_step(graph, idea, step, node_id, prior_outputs_text, state, emi
         refs_structured = []
         if append_expl:
             final = dispatch_operation(
-                graph, "distill", cfg, node_content, selected_text,
+                graph, "decompose", cfg, node_content, selected_text,
                 {"nodeId": node_id, "subOperation": "finalize", "selectedConcepts": concepts,
                  "appendExplanations": True, "theoreticalFrameworks": {}},
                 {}, node_id,
@@ -255,24 +298,25 @@ def _execute_one_step(graph, idea, step, node_id, prior_outputs_text, state, emi
         return {"sectionHtml": section, "plainText": ", ".join(concepts),
                 "paperIds": [], "refsStructured": filter_cited_references(html, all_refs)}
 
-    # ---- FRAME (two-phase: generate framings -> select by type -> finalize) ----
+    # ---- FRAME (two-phase: generate framings -> select -> finalize) ----
+    # Reuse carried framings + a pre-resolved selectedIndex when present (HITL path);
+    # otherwise generate + pick by preferredType (autonomous path).
     if ft == "frame":
-        cfg = OPERATION_CONFIG["frame"]
-        initial = dispatch_operation(
-            graph, "frame", cfg, node_content, selected_text,
-            {"subOperation": "initial"}, {}, node_id,
-        )
-        framings = initial.get("output", []) if isinstance(initial, dict) else []
+        framings = step.get("options")
+        if not framings:
+            framings = _frame_generate(graph, node_content, selected_text, node_id)
+            step["options"] = framings
+            _emit(emit, "step_options", stepId=step["id"], options=framings)
         if not framings:
             return None
-        _emit(emit, "step_options", stepId=step["id"], options=framings)
 
-        preferred = (config.get("preferredType") or "").strip().lower()
-        sel_idx = next((i for i, o in enumerate(framings)
-                        if isinstance(o, dict) and o.get("type", "").lower() == preferred), 0)
+        sel_idx = config.get("selectedIndex")
+        if not isinstance(sel_idx, int) or not (0 <= sel_idx < len(framings)):
+            preferred = (config.get("preferredType") or "").strip().lower()
+            sel_idx = next((i for i, o in enumerate(framings)
+                            if isinstance(o, dict) and o.get("type", "").lower() == preferred), 0)
+            step["config"]["selectedIndex"] = sel_idx
         selected = framings[sel_idx]
-        step["config"]["selectedIndex"] = sel_idx
-        step["options"] = framings
         _emit(emit, "step_selected", stepId=step["id"],
               selection={"selectedIndex": sel_idx, **(selected if isinstance(selected, dict) else {})})
 
@@ -369,6 +413,27 @@ def _execute_one_step(graph, idea, step, node_id, prior_outputs_text, state, emi
                 "plainText": f"{output.get('name', '')}: {output.get('description', '')}",
                 "paperIds": [], "refsStructured": []}
 
+    # ---- ASSOCIATE / THINK-OUTSIDE-THE-BOX (node-producing, one-shot) ----
+    # Mirror usePipelineRunner's associate/think-outside payload: one dispatch to the
+    # node variant with an optional seed steer, returning a { name, description } node.
+    if ft in ("associate", "thinkOutsideBox"):
+        op = "associate-node" if ft == "associate" else "think-outside-the-box-node"
+        final = dispatch_operation(
+            graph, op, OPERATION_CONFIG[op], node_content, selected_text,
+            {"seed": config.get("seed", ""), "selectedText": selected_text,
+             "priorStepOutputs": prior_outputs_text},
+            {"nodeId": node_id}, node_id,
+        )
+        output = final.get("output", {}) if isinstance(final, dict) else {}
+        refs_structured = final.get("refsStructured", []) if isinstance(final, dict) else []
+        all_refs = merge_references(existing_refs, refs_structured)
+        name_heading = f"<p><strong>{output.get('name')}</strong></p>" if output.get("name") else ""
+        html = strip_legacy_refs_blocks(transform_citations(f"{name_heading}<p>{output.get('description', '')}</p>", all_refs))
+        section = build_section_html(ft, selected_text, html)
+        state["refs"] = all_refs
+        return {"sectionHtml": section, "plainText": output.get("description", ""),
+                "paperIds": final.get("paperIds", []), "refsStructured": filter_cited_references(html, all_refs)}
+
     # ---- INFER (one dispatch per inference type, mirrors frontend loop) ----
     if ft == "infer":
         types = [t for t in config.get("inferenceTypes", []) if t in VALID_INFERENCE]
@@ -436,6 +501,45 @@ def _run_step_and_record(graph, idea, step, node_id, state, emit, planner_llm):
               refsStructured=result["refsStructured"], paperIds=result["paperIds"])
     _emit(emit, "step_done", stepId=step["id"], error=error, latency_ms=latency)
     return result
+
+
+# ---------------------------------------------------------------------------
+# Hydrate a plan for human preview — run the seed ops for the two option-card
+# scaffolds so the preview shows the REAL framings/concepts (not just declarative
+# intent), plus a sensible default selection the user can override. Non-option
+# scaffolds are left as-is (their config is edited directly in the preview card).
+# The attached `options` + resolved selection are carried back into execute_plan,
+# so the approved choice runs verbatim (no nondeterministic re-generation).
+# ---------------------------------------------------------------------------
+def hydrate_plan(graph, idea, plan, node_id, planner_llm=None, emit=None):
+    planner_llm = planner_llm or text_agent.llm
+    node_content = {"title": idea.get("title", ""), "description": idea.get("description", "")}
+    for step in plan:
+        ft = step["functionType"]
+        selected_text = step["selectedText"]
+        config = step["config"] or {}
+        try:
+            if ft == "frame":
+                framings = _frame_generate(graph, node_content, selected_text, node_id)
+                step["options"] = framings
+                if framings:
+                    preferred = (config.get("preferredType") or "").strip().lower()
+                    sel_idx = next((i for i, o in enumerate(framings)
+                                    if isinstance(o, dict) and o.get("type", "").lower() == preferred), 0)
+                    step["config"]["selectedIndex"] = sel_idx
+                _emit(emit, "plan_step_hydrated", stepId=step["id"], functionType=ft,
+                      options=framings, selection={"selectedIndex": step["config"].get("selectedIndex")})
+            elif ft == "decompose":
+                domain_map = _decompose_generate(graph, node_content, selected_text, node_id, config.get("domainHint", ""))
+                step["options"] = domain_map
+                concepts = _auto_select_concepts(planner_llm, domain_map, config.get("conceptGuidance", ""))
+                step["config"]["selectedConcepts"] = concepts
+                step["config"].setdefault("appendExplanations", config.get("appendExplanations", True))
+                _emit(emit, "plan_step_hydrated", stepId=step["id"], functionType=ft,
+                      options=domain_map, selection={"selectedConcepts": concepts})
+        except Exception as e:
+            print(f"[hydrate_plan] step {step['id']} ({ft}) hydration failed: {e}")
+    return plan
 
 
 # ---------------------------------------------------------------------------
@@ -524,6 +628,24 @@ if __name__ == "__main__":
     g = get_user_graph(uid)
     g.flush = lambda: None
     g.add_idea_node("smoke-node", title=test_idea["title"], description=test_idea["description"])
+
+    # --- HITL smoke: hard-constrained plan + hydrate (all-7 + option pre-gen) ---
+    if mode == "hitl":
+        allowed = {"associate", "thinkOutsideBox", "frame"}
+        plan = plan_pipeline(test_idea, allowed_types=allowed)
+        types = [s["functionType"] for s in plan]
+        print(f"=== HITL plan (allowed={sorted(allowed)}) ===")
+        print(f"  types: {types}")
+        assert plan, "planner returned no steps"
+        assert all(t in allowed for t in types), f"plan violated hard constraint: {types}"
+        hydrate_plan(g, test_idea, plan, "smoke-node")
+        for s in plan:
+            if s["functionType"] == "frame":
+                assert s.get("options"), "frame step missing hydrated options"
+                assert isinstance(s["config"].get("selectedIndex"), int), "frame step missing default selectedIndex"
+                print(f"  frame: {len(s['options'])} framings, default idx={s['config']['selectedIndex']}")
+        print("  hydrate asserts passed ✓")
+        sys.exit(0)
 
     events = []
     def collector(ev):

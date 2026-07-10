@@ -15,15 +15,17 @@ import { v4 as uuidv4 } from 'uuid';
 import {
     Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
     List, ListOrdered,
-    X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, Download, PlusCircle, Trash2,
+    X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, PlusCircle, Trash2,
     Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { TutorialView } from './TutorialView';
 import { FloatingAnnotationMenu } from './FloatingAnnotationMenu';
+import { PassageSelectLayer } from './PassageSelectLayer';
 
 import { apiFetch } from '../services/api';
+import { purgeSession } from '../services/session';
 import { AuthButton } from './AuthGate';
-import { downloadLogs } from '../services/logger';
+// import { downloadLogs } from '../services/logger';
 import { stripLegacyRefsBlocks, mergeReferences, tagContent } from '../utils';
 import { CitationMark } from '../tiptap/CitationMark';
 import { AnnotationMark } from '../tiptap/AnnotationMark';
@@ -31,6 +33,7 @@ import { ScaffoldAttributeExtension } from '../tiptap/ScaffoldAttributeExtension
 import { HeadingFoldExtension, foldKey } from '../tiptap/HeadingFoldExtension';
 import { SuggestionGhostExtension, suggestionKey } from '../tiptap/SuggestionGhostExtension';
 import { MermaidExtension } from '../tiptap/MermaidExtension';
+import { SynthPassageDecoration } from '../tiptap/SynthPassageDecoration';
 import { findTextRange } from '../tiptap/findTextRange';
 import mermaid from 'mermaid';
 import { useSuggestionStore } from '../store/useSuggestionStore';
@@ -38,18 +41,11 @@ import { applyAnnotationMark, pregenerateAnnotation } from '../annotationActions
 import { useAgentPipeline } from '../hooks/useAgentPipeline';
 import type { RefEntry, Suggestion, FunctionType, AnnotationConfig } from '../types';
 import { SCAFFOLD_MODE } from '../types';
+import { SKILL_COLORS } from '../skills';
 
-// Underline/dot colors per scaffolding function (mirrors AnnotationSidebar + ghost CSS).
-const SUGGESTION_COLORS: Record<FunctionType, string> = {
-    frame: '#f59e0b',
-    distill: '#8b5cf6',
-    elaborate: '#10b981',
-    synthesize: '#ec4899',
-    critique: '#ef4444',
-    infer: '#0891b2',
-};
+// Underline/dot colors per scaffolding function come from the shared registry.
+const SUGGESTION_COLORS = SKILL_COLORS;
 
-const VALID_INFERENCE_TYPES = ['research_questions', 'hypotheses', 'methodology', 'contributions'];
 const VALID_CRITIQUE_SETS = ['creativity', 'research', 'heilmeier'];
 
 // Initialize mermaid once at module load. startOnLoad:false — the MermaidView
@@ -59,7 +55,7 @@ mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
 
 // Translate the model's per-suggestion `config` (from suggest_scaffolds) into the
 // AnnotationConfig shape the Configure tab renders. Only options-independent fields
-// are seeded here; distill concepts / frame framing are chosen after pre-generation.
+// are seeded here; decompose concepts / frame framing are chosen after pre-generation.
 function mapSuggestionConfig(functionType: FunctionType, cfg: Record<string, any>): Partial<AnnotationConfig> {
     cfg = cfg || {};
     switch (functionType) {
@@ -72,15 +68,10 @@ function mapSuggestionConfig(functionType: FunctionType, cfg: Record<string, any
         case 'synthesize':
             return typeof cfg.direction === 'string' && cfg.direction.trim()
                 ? { direction: cfg.direction.trim() } : {};
-        case 'infer': {
-            const types = Array.isArray(cfg.inferenceTypes)
-                ? cfg.inferenceTypes.filter((t: any) => VALID_INFERENCE_TYPES.includes(t))
-                : [];
-            return {
-                ...(types.length ? { inferenceTypes: types } : {}),
-                ...(typeof cfg.direction === 'string' && cfg.direction.trim() ? { direction: cfg.direction.trim() } : {}),
-            };
-        }
+        case 'associate':
+        case 'thinkOutsideBox':
+            return typeof cfg.seed === 'string' && cfg.seed.trim()
+                ? { seed: cfg.seed.trim() } : {};
         case 'critique': {
             if (cfg.mode === 'freeform' && typeof cfg.freeformPrompt === 'string' && cfg.freeformPrompt.trim()) {
                 return { mode: 'freeform', freeformPrompt: cfg.freeformPrompt.trim() };
@@ -90,7 +81,7 @@ function mapSuggestionConfig(functionType: FunctionType, cfg: Record<string, any
                 : [];
             return sets.length ? { mode: 'direct', selectedSets: sets } : {};
         }
-        case 'distill':
+        case 'decompose':
         default:
             return {};
     }
@@ -172,6 +163,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             HeadingFoldExtension,
             SuggestionGhostExtension,
             MermaidExtension,
+            SynthPassageDecoration,
             Underline,
             Table.configure({ resizable: false }),
             TableRow,
@@ -345,7 +337,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     // Fix 1: Clear entire session — editor content, annotations, references, backend KG
     const handleClearSession = async () => {
         if (!activeTabId || !editor) return;
-        if (!window.confirm('Clear this session? This will erase the editor content, all annotations, and the knowledge graph.')) return;
+        if (!window.confirm('Clear this session? This will erase the editor content, all annotations, and the knowledge graph for this idea.')) return;
 
         const blank = '<h1>Start your research here...</h1><p></p>';
         editor.commands.setContent(blank);
@@ -354,11 +346,9 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         setActiveReferences([]);
         useAnnotationStore.getState().removeAnnotationsForTab(activeTabId);
         useAnnotationStore.getState().resetPipelineState();
-        try {
-            await apiFetch('/api/graph/clear', { method: 'POST' });
-        } catch (e) {
-            console.warn('Graph clear failed:', e);
-        }
+        // Suggestions point at spans in the text we just erased.
+        useSuggestionStore.getState().clearSuggestions();
+        await purgeSession(activeTabId);
     };
 
     // --- Scaffolding suggestions ---
@@ -1078,6 +1068,8 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     closeTab(tab.id);
+                                    // The tutorial tab is a view, not an idea — it owns no backend state.
+                                    if (!tab.isTutorial) purgeSession(tab.id);
                                 }}
                             >
                                 <XIcon size={12} />
@@ -1097,11 +1089,6 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 }}>
                     <PlusCircle size={16} />
                 </button>
-                {!isBaseline && (
-                    <button className="add-tab-btn" onClick={openTutorialTab} title="Open Tutorial">
-                        <HelpCircle size={16} />
-                    </button>
-                )}
                 {/* Spacer to push auth button to the right */}
                 <div style={{ flex: 1 }} />
                 <AuthButton />
@@ -1158,7 +1145,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                         >
                             <Redo size={16} />
                         </button>
-                        <div className="toolbar-divider" />
+                        {/* <div className="toolbar-divider" />
                         <button
                             onClick={() => {
                                 const count = downloadLogs(activeTabId);
@@ -1167,10 +1154,10 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                             title="Download log data for this tab"
                         >
                             <Download size={16} /> Logs
-                        </button>
+                        </button> */}
                         {!isBaseline && (
                             <>
-                                <div className="toolbar-divider" />
+                                {/* <div className="toolbar-divider" />
                                 <button
                                     onClick={() => fetchSuggestions()}
                                     disabled={suggestionsLoading}
@@ -1178,7 +1165,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                     className="suggest-btn"
                                 >
                                     {suggestionsLoading ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />} Suggest
-                                </button>
+                                </button> */}
                                 {/* <button
                                     onClick={() => {
                                         if (agentRunning) return;
@@ -1194,13 +1181,25 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                 </button> */}
                             </>
                         )}
-                        <div className="toolbar-divider" />
+                    </div>
+
+                    {/* Same pair, same order, same icons as the chat header. */}
+                    <div className="session-actions">
+                        {!isBaseline && (
+                            <button
+                                className="session-btn"
+                                onClick={openTutorialTab}
+                                title="How the scaffolding functions work"
+                            >
+                                <HelpCircle size={14} /> Tutorial
+                            </button>
+                        )}
                         <button
+                            className="session-btn session-btn--danger"
                             onClick={handleClearSession}
-                            title="Clear session (editor, annotations, knowledge graph)"
-                            style={{ color: '#ef4444' }}
+                            title="Clear this session (editor, annotations, knowledge graph)"
                         >
-                            <Trash2 size={16} />
+                            <Trash2 size={14} /> Clear
                         </button>
                     </div>
 
@@ -1230,6 +1229,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 {/* Editor Canvas */}
                 <div className="editor-canvas" style={{ position: 'relative' }}>
                     {!isBaseline && <FloatingAnnotationMenu editor={editor} activeTabId={activeTabId} />}
+                    {!isBaseline && <PassageSelectLayer editor={editor} />}
                     <EditorContent editor={editor} className="tiptap-document" />
                 </div>
 

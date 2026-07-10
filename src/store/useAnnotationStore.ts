@@ -6,14 +6,15 @@ import type { Annotation, FunctionType, AnnotationConfig, PipelineRunState, Step
 // Per-user Firestore-backed storage for annotations + pipeline state.
 const annotationFirestoreStorage = createFirestoreStorage('annotation_state');
 
-function defaultConfig(type: FunctionType): AnnotationConfig {
+export function defaultConfig(type: FunctionType): AnnotationConfig {
     switch (type) {
-        case 'distill':    return { type: 'distill', selectedConcepts: [], appendExplanations: true };
-        case 'elaborate':  return { type: 'elaborate', motivation: '', paperIds: [], paperObjects: [] };
-        case 'critique':   return { type: 'critique', mode: 'direct', selectedSets: [], freeformPrompt: '' };
-        case 'frame':      return { type: 'frame', selectedIndex: -1, refinement: '' };
-        case 'synthesize': return { type: 'synthesize', selectedAnnotationIds: [], direction: '' };
-        case 'infer':      return { type: 'infer', inferenceTypes: [], direction: '' };
+        case 'frame':           return { type: 'frame', selectedIndex: -1, refinement: '' };
+        case 'associate':       return { type: 'associate', seed: '' };
+        case 'thinkOutsideBox': return { type: 'thinkOutsideBox', seed: '' };
+        case 'elaborate':       return { type: 'elaborate', motivation: '', paperIds: [], paperObjects: [] };
+        case 'decompose':       return { type: 'decompose', selectedConcepts: [], appendExplanations: true };
+        case 'critique':        return { type: 'critique', mode: 'direct', selectedSets: [], freeformPrompt: '' };
+        case 'synthesize':      return { type: 'synthesize', selectedAnnotationIds: [], direction: '', sourceItems: [] };
     }
 }
 

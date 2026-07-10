@@ -1,35 +1,35 @@
 <svg width="100%" viewBox="0 0 720 360" role="img" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
 <title>How an initial idea develops through scaffolds</title>
-<desc>An initial idea (a dashed question mark) branches: distill splits it into sub-concept discs and one is elaborated into a main point; in parallel frame reframes it into a problem which is elaborated and grounded in prior work. Synthesize merges the two into one construct disc, and infer derives the study components of the idea brief.</desc>
+<desc>An initial idea (a dashed question mark) branches: decompose splits it into sub-concept discs and one is elaborated into a main point; in parallel frame reframes it into a problem which is elaborated and grounded in prior work. Synthesize merges the two into one construct disc, and critique stress-tests it into a validated idea.</desc>
 <defs>
 <marker id="m-frame" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#f59e0b"/></marker>
-<marker id="m-distill" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8b5cf6"/></marker>
-<marker id="m-elab" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#10b981"/></marker>
+<marker id="m-decompose" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8b5cf6"/></marker>
+<marker id="m-elab" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#22c55e"/></marker>
 <marker id="m-synth" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ec4899"/></marker>
-<marker id="m-infer" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0891b2"/></marker>
+<marker id="m-critique" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ef4444"/></marker>
 </defs>
 
 <!-- ============ EDGES ============ -->
-<!-- distill -->
-<path d="M76,190 Q150,150 196,120" fill="none" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#m-distill)"/>
-<text x="118" y="150" fill="#6d28d9" font-size="10.5" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">distill</text>
+<!-- decompose -->
+<path d="M76,190 Q150,150 196,120" fill="none" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#m-decompose)"/>
+<text x="112" y="150" fill="#6d28d9" font-size="10.5" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">decompose</text>
 <!-- elaborate (sub-concept -> main point) -->
-<path d="M232,116 Q300,102 372,98" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#m-elab)"/>
+<path d="M232,116 Q300,102 372,98" fill="none" stroke="#22c55e" stroke-width="1.8" marker-end="url(#m-elab)"/>
 <text x="282" y="92" fill="#047857" font-size="10.5" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">elaborate</text>
 <!-- frame -->
 <path d="M68,214 Q150,288 192,300" fill="none" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#m-frame)"/>
 <text x="112" y="290" fill="#b45309" font-size="10.5" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">frame</text>
 <!-- elaborate + refs (reframed -> grounded) -->
-<path d="M240,300 Q305,300 372,300" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#m-elab)"/>
+<path d="M240,300 Q305,300 372,300" fill="none" stroke="#22c55e" stroke-width="1.8" marker-end="url(#m-elab)"/>
 <text x="246" y="288" fill="#047857" font-size="10.5" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">elaborate + refs</text>
 <!-- synthesize (main point -> construct) -->
 <path d="M414,104 Q498,150 532,182" fill="none" stroke="#ec4899" stroke-width="1.8" marker-end="url(#m-synth)"/>
 <!-- synthesize (grounded -> construct) -->
 <path d="M414,296 Q500,256 534,214" fill="none" stroke="#ec4899" stroke-width="1.8" marker-end="url(#m-synth)"/>
 <text x="540" y="158" fill="#be185d" font-size="10.5" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">synthesize</text>
-<!-- infer (construct -> brief) -->
-<path d="M566,198 Q600,196 628,192" fill="none" stroke="#0891b2" stroke-width="1.8" marker-end="url(#m-infer)"/>
-<text x="582" y="182" fill="#0e7490" font-size="10.5" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">infer</text>
+<!-- critique (construct -> validated) -->
+<path d="M566,198 Q600,196 628,194" fill="none" stroke="#ef4444" stroke-width="1.8" marker-end="url(#m-critique)"/>
+<text x="584" y="182" fill="#dc2626" font-size="10.5" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">critique</text>
 
 <!-- ============ NODES (existing scaffold glyphs) ============ -->
 <!-- Initial idea: dashed ? disc -->
@@ -45,10 +45,10 @@
 <text x="216" y="166" text-anchor="middle" fill="#64748b" font-size="11">sub-concepts</text>
 
 <!-- elaborate output: main point (lined disc) -->
-<circle cx="396" cy="96" r="20" fill="#10b981" fill-opacity="0.15" stroke="#10b981" stroke-width="1.5"/>
-<line x1="384" y1="91" x2="408" y2="91" stroke="#10b981" stroke-width="1.3"/>
-<line x1="384" y1="96" x2="408" y2="96" stroke="#10b981" stroke-width="1.3"/>
-<line x1="384" y1="101" x2="400" y2="101" stroke="#10b981" stroke-width="1.3"/>
+<circle cx="396" cy="96" r="20" fill="#22c55e" fill-opacity="0.15" stroke="#22c55e" stroke-width="1.5"/>
+<line x1="384" y1="91" x2="408" y2="91" stroke="#22c55e" stroke-width="1.3"/>
+<line x1="384" y1="96" x2="408" y2="96" stroke="#22c55e" stroke-width="1.3"/>
+<line x1="384" y1="101" x2="400" y2="101" stroke="#22c55e" stroke-width="1.3"/>
 <text x="396" y="130" text-anchor="middle" fill="#64748b" font-size="11">main point</text>
 
 <!-- frame output: reframed problem (diamond) -->
@@ -56,21 +56,21 @@
 <text x="216" y="334" text-anchor="middle" fill="#64748b" font-size="11">reframed problem</text>
 
 <!-- elaborate+refs output: grounded (lined disc + papers) -->
-<circle cx="396" cy="300" r="20" fill="#10b981" fill-opacity="0.15" stroke="#10b981" stroke-width="1.5"/>
-<line x1="384" y1="295" x2="408" y2="295" stroke="#10b981" stroke-width="1.3"/>
-<line x1="384" y1="300" x2="408" y2="300" stroke="#10b981" stroke-width="1.3"/>
-<line x1="384" y1="305" x2="400" y2="305" stroke="#10b981" stroke-width="1.3"/>
-<rect x="410" y="283" width="11" height="14" rx="2" fill="#d1fae5" stroke="#10b981" stroke-width="1"/>
-<rect x="417" y="287" width="11" height="14" rx="2" fill="#ffffff" stroke="#10b981" stroke-width="1"/>
+<circle cx="396" cy="300" r="20" fill="#22c55e" fill-opacity="0.15" stroke="#22c55e" stroke-width="1.5"/>
+<line x1="384" y1="295" x2="408" y2="295" stroke="#22c55e" stroke-width="1.3"/>
+<line x1="384" y1="300" x2="408" y2="300" stroke="#22c55e" stroke-width="1.3"/>
+<line x1="384" y1="305" x2="400" y2="305" stroke="#22c55e" stroke-width="1.3"/>
+<rect x="410" y="283" width="11" height="14" rx="2" fill="#d1fae5" stroke="#22c55e" stroke-width="1"/>
+<rect x="417" y="287" width="11" height="14" rx="2" fill="#ffffff" stroke="#22c55e" stroke-width="1"/>
 <text x="396" y="334" text-anchor="middle" fill="#64748b" font-size="11">grounded in prior work</text>
 
 <!-- synthesize output: construct disc -->
 <circle cx="548" cy="198" r="18" fill="#ec4899" fill-opacity="0.18" stroke="#ec4899" stroke-width="1.5"/>
 <text x="548" y="232" text-anchor="middle" fill="#64748b" font-size="11">synthesized construct</text>
 
-<!-- infer output: study components (cards) = idea brief -->
-<rect x="642" y="176" width="24" height="15" rx="3" fill="#0891b2" fill-opacity="0.18" stroke="#0891b2" stroke-width="1.4"/>
-<rect x="670" y="176" width="24" height="15" rx="3" fill="#0891b2" fill-opacity="0.18" stroke="#0891b2" stroke-width="1.4"/>
-<rect x="642" y="195" width="24" height="15" rx="3" fill="#0891b2" fill-opacity="0.18" stroke="#0891b2" stroke-width="1.4"/>
-<text x="668" y="228" text-anchor="middle" fill="#64748b" font-size="11">idea brief</text>
+<!-- critique output: validated idea (disc + check/cross) -->
+<circle cx="662" cy="194" r="18" fill="#ef4444" fill-opacity="0.15" stroke="#ef4444" stroke-width="1.5"/>
+<path d="M654,192 l4,4 l7,-8" fill="none" stroke="#16a34a" stroke-width="2"/>
+<path d="M656,200 l7,7 M663,200 l-7,7" fill="none" stroke="#dc2626" stroke-width="2"/>
+<text x="662" y="228" text-anchor="middle" fill="#64748b" font-size="11">validated idea</text>
 </svg>

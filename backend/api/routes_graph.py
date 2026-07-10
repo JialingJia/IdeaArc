@@ -98,3 +98,11 @@ def graph_clear():
     graph = get_user_graph(_get_uid())
     graph.clear()
     return jsonify({"status": "ok"})
+
+@graph_bp.route('/node/<path:node_id>', methods=['DELETE'])
+def graph_remove_node(node_id):
+    """Remove one conversation's subgraph, keeping papers other chats still cite."""
+    graph = get_user_graph(_get_uid())
+    removed = graph.remove_idea_subgraph(node_id)
+    graph.flush()
+    return jsonify({"status": "ok", **removed})

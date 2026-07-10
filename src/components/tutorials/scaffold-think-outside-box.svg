@@ -1,0 +1,19 @@
+<svg width="100%" viewBox="0 0 480 132" role="img" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title>Think Outside the Box</title>
+<desc>Think Outside the Box takes an idea trapped inside an unexamined assumption (a blue disc boxed in a solid square) and breaks it open (a dashed, opened box with the disc escaping outward). A one-to-one, assumption-breaking transformation.</desc>
+<defs>
+<marker id="ah-otb" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#94a3b8"/></marker>
+</defs>
+<rect x="16" y="14" width="176" height="26" rx="6" fill="#3b82f6"/>
+<text x="104" y="31" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="500">think outside the box</text>
+<text x="464" y="31" text-anchor="end" fill="#94a3b8" font-size="12">1 → 1</text>
+<rect x="132" y="64" width="36" height="36" rx="4" fill="none" stroke="#3b82f6" stroke-width="1.6"/>
+<circle cx="150" cy="82" r="10" fill="#3b82f6" fill-opacity="0.18" stroke="#3b82f6" stroke-width="1.5"/>
+<line x1="214" y1="82" x2="286" y2="82" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#ah-otb)"/>
+<path d="M330,64 h-6 v36 h36 v-6" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-dasharray="4 3"/>
+<circle cx="372" cy="62" r="10" fill="#3b82f6" fill-opacity="0.18" stroke="#3b82f6" stroke-width="1.5"/>
+<line x1="384" y1="50" x2="392" y2="42" stroke="#3b82f6" stroke-width="1.4"/>
+<line x1="386" y1="62" x2="396" y2="62" stroke="#3b82f6" stroke-width="1.4"/>
+<text x="150" y="122" text-anchor="middle" fill="#64748b" font-size="12">boxed assumption</text>
+<text x="360" y="122" text-anchor="middle" fill="#64748b" font-size="12">broken open</text>
+</svg>

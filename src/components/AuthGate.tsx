@@ -26,9 +26,15 @@ export function AuthGate({ children }: AuthGateProps) {
   return <>{children}</>;
 }
 
+// The Google sign-in entry point is hidden: the app runs in guest mode, keeping
+// data in localStorage. AuthGate still syncs for a session that is already
+// signed in, and such a session keeps its avatar menu so it can sign out — only
+// the entry point into signing in is gone. Flip to true to restore it.
+const SIGN_IN_ENABLED = false;
+
 /**
  * Compact auth button for the app toolbar.
- * - Not configured: renders nothing
+ * - Not configured, or sign-in disabled while a guest: renders nothing
  * - Guest: shows "Sign in" button
  * - Logged in: shows avatar with dropdown (sign out)
  */
@@ -69,6 +75,7 @@ export function AuthButton() {
 
   // Guest — show sign-in button
   if (!user) {
+    if (!SIGN_IN_ENABLED) return null;
     return (
       <button
         onClick={handleGoogleLogin}

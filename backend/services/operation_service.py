@@ -387,7 +387,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
     # SUGGEST — propose scaffolding annotations across the document
     # -----------------------------------------------------------------------
     if operation == "suggest_scaffolds":
-        valid_types = {"frame", "distill", "elaborate", "synthesize", "critique", "infer"}
+        valid_types = {"frame", "associate", "thinkOutsideBox", "elaborate", "decompose", "synthesize", "critique"}
         document = node_content.get("description", "") or selected_text
         exclude_texts = user_input.get("excludeTexts", []) if isinstance(user_input, dict) else []
 
@@ -436,9 +436,9 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         return {"output": suggestions, "refs": "", "paperIds": []}
 
     # -----------------------------------------------------------------------
-    # TEXT operations — distill, elevate, revise
+    # TEXT operations — decompose, elevate, revise
     # -----------------------------------------------------------------------
-    if operation == "distill":
+    if operation == "decompose":
         node_id = user_input.get("nodeId", "")
         sub_op = user_input.get("subOperation", "initial") # initial | more_domains | more_concepts
         user_reflection = user_input.get("userReflections", "")
@@ -454,7 +454,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             try:
                 result_map = json.loads(clean_json_string(result))
             except Exception as e:
-                print(f"[OperationService] JSON parse failed for distill: {e}")
+                print(f"[OperationService] JSON parse failed for decompose: {e}")
                 return {"output": {"Error": ["Concept extraction failed. Please try again."]}, "refs": "", "paperIds": []}
             
             # Lazy Loading: Return domains immediately without fetching literature
@@ -477,7 +477,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 if not isinstance(result_map, dict):
                     result_map = {}
             except Exception as e:
-                print(f"[distill/theoretical_taxonomy] JSON parse failed: {e}")
+                print(f"[decompose/theoretical_taxonomy] JSON parse failed: {e}")
                 result_map = {}
             return {"output": result_map, "refs": "", "paperIds": []}
 
@@ -487,7 +487,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             
             prompt = (
                 f"Based on the text: {selected_text}\n"
-                f"And the existing distillation domains: {json.dumps(existing_domains)}\n"
+                f"And the existing decomposition domains: {json.dumps(existing_domains)}\n"
             )
             if new_domains:
                 prompt += f"The user has specifically requested to explore this domain: {new_domains}. You MUST include this requested domain as a key in your response.\n"
@@ -501,7 +501,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             try:
                 result_map = json.loads(clean_json_string(result))
             except (json.JSONDecodeError, ValueError) as e:
-                print(f"[distill/more_domains] JSON parse failed: {e}")
+                print(f"[decompose/more_domains] JSON parse failed: {e}")
                 return {"output": {"Error": ["Failed to extract new domains. Please try again."]}, "refs": "", "paperIds": []}
             
             return {"output": result_map, "refs": "", "paperIds": []}
@@ -519,7 +519,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             try:
                 concepts = json.loads(clean_json_string(result))
             except (json.JSONDecodeError, ValueError) as e:
-                print(f"[distill/more_concepts] JSON parse failed: {e}")
+                print(f"[decompose/more_concepts] JSON parse failed: {e}")
                 return {"output": {"Error": ["Failed to extract more concepts."]}, "refs": "", "paperIds": []}
             return {"output": {target_domain: concepts}, "refs": "", "paperIds": []}
 
@@ -568,7 +568,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                     ]
                     for concept in theory_concepts:
                         lines.append(f'- "{concept}" from {concept_to_framework[concept]}')
-                    theory_result = _run_chain(_OP_CFG["distill-explain"]["persona"], "\n".join(lines))
+                    theory_result = _run_chain(_OP_CFG["decompose-explain"]["persona"], "\n".join(lines))
                     try:
                         explanations.update(json.loads(clean_json_string(theory_result)))
                     except Exception:
@@ -591,7 +591,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                         f"{paper_section}{extra_format_rules}\n\n"
                         "Return ONLY a strict JSON object where keys are the concepts and values are the explanation strings."
                     )
-                    result = _run_chain(_OP_CFG["distill-explain"]["persona"], prompt)
+                    result = _run_chain(_OP_CFG["decompose-explain"]["persona"], prompt)
                     try:
                         explanations.update(json.loads(clean_json_string(result)))
                     except Exception:
@@ -720,6 +720,72 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = json.loads(match.group(0) if match else clean_json_string(result))
         return {"output": result_json, "refs": "", "paperIds": [], "refsStructured": []}
+
+    # -----------------------------------------------------------------------
+    # ASSOCIATE-NODE / THINK-OUTSIDE-THE-BOX-NODE — one-shot editor variants of
+    # the dialogue scaffolds: ground a single development on the selected span.
+    # -----------------------------------------------------------------------
+    elif operation in ("associate-node", "think-outside-the-box-node"):
+        seed = user_input.get("seed", "") if isinstance(user_input, dict) else ""
+        seed_section = f"\nOptional starting point to steer this: {seed}" if seed else ""
+        prompt = (
+            f"Idea Title: {node_content.get('title')}\n"
+            f"Idea Description: {_strip_cite_tags(node_content.get('description', ''))}\n"
+            f"Selected text to develop: {selected_text}"
+            f"{seed_section}"
+        )
+        result = _run_chain(cfg["persona"], prompt)
+        result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
+        match = re.search(r'\{.*\}', result, re.DOTALL)
+        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        return {"output": result_json, "refs": "", "paperIds": [], "refsStructured": []}
+
+    # -----------------------------------------------------------------------
+    # ASSOCIATE-SEED / THINK-OUTSIDE-THE-BOX-SEED — 3 conversation starters.
+    # -----------------------------------------------------------------------
+    elif operation in ("associate-seed", "think-outside-the-box-seed"):
+        prompt = (
+            f"Idea Title: {node_content.get('title')}\n"
+            f"Idea Description: {_strip_cite_tags(node_content.get('description', ''))}\n"
+        )
+        if selected_text:
+            prompt += f"Focus on this highlighted portion: {selected_text}\n"
+        existing = user_input.get("existingSeeds") if isinstance(user_input, dict) else None
+        if existing:
+            existing_list = "\n".join(f"- {s}" for s in existing)
+            prompt += (
+                "\nThe user has already seen these suggestions — offer 3 NEW ones that do "
+                "not repeat or closely paraphrase any of them:\n"
+                f"{existing_list}\n"
+            )
+        result = _run_chain(cfg["persona"], prompt)
+        # Strip any <think> reasoning block first — its stray brackets otherwise
+        # corrupt the array match below (matches the -node/synthesize branches).
+        result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
+        seeds = []
+        # Preferred shape: a single JSON array of strings.
+        try:
+            match = re.search(r'\[.*\]', result, re.DOTALL)
+            parsed = json.loads(match.group(0) if match else clean_json_string(result))
+            if isinstance(parsed, list):
+                seeds = parsed
+        except (json.JSONDecodeError, ValueError):
+            pass
+        # Fallback: the model sometimes emits one array per line (e.g.
+        # `["a"]\n["b"]\n["c"]`), which the greedy match above can't parse.
+        # Collect every individual bracketed array and flatten them.
+        if not seeds:
+            for m in re.findall(r'\[[^\[\]]*\]', result, re.DOTALL):
+                try:
+                    part = json.loads(m)
+                    if isinstance(part, list):
+                        seeds.extend(part)
+                except (json.JSONDecodeError, ValueError):
+                    continue
+        seeds = [s for s in seeds if isinstance(s, str) and s.strip()]
+        if not seeds:
+            print(f"[{operation}] JSON parse failed; raw: {result[:300]!r}")
+        return {"output": seeds, "refs": "", "paperIds": [], "refsStructured": []}
 
     # -----------------------------------------------------------------------
     # INFER — generate research questions / hypotheses / methodology / contributions
@@ -1069,9 +1135,9 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
-    # DISTILL-EXPLAIN — generate concise definitions for selected concepts
+    # DECOMPOSE-EXPLAIN — generate concise definitions for selected concepts
     # -----------------------------------------------------------------------
-    elif operation == "distill-explain":
+    elif operation == "decompose-explain":
         concept_terms = user_input.get("concept_terms", [])
         if not concept_terms:
             return {"output": {}}

@@ -59,6 +59,40 @@ def delete_session(session_id):
     return jsonify({"status": "ok"}), 200
 
 
+@agent_bp.route('/session/<session_id>/messages', methods=['POST'])
+def append_session_messages(session_id):
+    """Append turns produced outside /stream to a dialogue's history.
+
+    Streaming turns record themselves, but structured scaffolds (/api/agent) and
+    pipeline steps (/api/pipeline/execute) never touch the session store, so their
+    results would be invisible to the next baseline_chat turn. The chat surface
+    posts them here so the conversation the model sees matches the one on screen.
+    """
+    if not session_id:
+        return jsonify({"error": "session_id is required"}), 400
+    turns = (request.json or {}).get('messages')
+    if not isinstance(turns, list):
+        return jsonify({"error": "messages must be a list"}), 400
+
+    history = get_session_history(session_id)
+    added = 0
+    for turn in turns:
+        if not isinstance(turn, dict):
+            continue
+        content = (turn.get('content') or '').strip()
+        role = turn.get('role')
+        if not content:
+            continue
+        if role == 'user':
+            history.add_user_message(content)
+        elif role == 'assistant':
+            history.add_ai_message(content)
+        else:
+            continue
+        added += 1
+    return jsonify({"status": "ok", "added": added}), 200
+
+
 # ===========================================================================
 # UNIFIED AGENT ENDPOINT
 # ===========================================================================
@@ -100,7 +134,7 @@ def unified_agent():
         result_payload = dispatch_operation(graph, operation, cfg, node_content, selected_text, user_input, context, session_id)
         
         # Normalize and filter citations if refs are present.
-        # For distill-finalize with explanations, the LLM now cites papers inline so
+        # For decompose-finalize with explanations, the LLM now cites papers inline so
         # the filter correctly strips any papers that were not actually cited.
         if isinstance(result_payload, dict) and result_payload.get("refsStructured"):
             new_out, new_structured = _filter_cited_refs(result_payload.get("output"), result_payload["refsStructured"])

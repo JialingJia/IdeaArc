@@ -248,6 +248,118 @@ class UserKnowledgeGraph:
             self._edge_count = 0
             self._dirty = False
 
+    def _delete_from_firestore(self, node_ids: set, edge_keys: list):
+        """Delete specific node/edge documents. Caller must hold the lock.
+
+        flush() only ever upserts, so removals have to be pushed explicitly or
+        they reappear on the next _load().
+        """
+        if self._is_guest() or (not node_ids and not edge_keys):
+            return
+        try:
+            db = self._get_db()
+            user_ref = db.collection("users").document(self._uid)
+            batch = db.batch()
+            op_count = 0
+
+            def _commit_if_full(count):
+                # Firestore caps a batch at 500 operations.
+                if count >= 500:
+                    batch.commit()
+                    return db.batch(), 0
+                return batch, count
+
+            for node_id in node_ids:
+                batch.delete(user_ref.collection("nodes").document(node_id))
+                op_count += 1
+                batch, op_count = _commit_if_full(op_count)
+
+            for (src, etype, tgt) in edge_keys:
+                edge_id = f"{src}_{etype}_{tgt}".replace("/", "_")
+                batch.delete(user_ref.collection("edges").document(edge_id))
+                op_count += 1
+                batch, op_count = _commit_if_full(op_count)
+
+            if op_count > 0:
+                batch.commit()
+        except Exception as e:
+            print(f"Failed to delete graph entities in Firestore for user {self._uid}: {e}")
+
+    def remove_idea_subgraph(self, root_id: str) -> Dict[str, int]:
+        """Remove one conversation's IdeaNodes, then garbage-collect orphans.
+
+        A conversation is the root IdeaNode (whose id is the chat/session id)
+        plus every IdeaNode that descends from it through `spawned_from`. Paper
+        and Concept nodes live in a single shared namespace — one node per
+        paper id / concept label, cited by however many conversations — so they
+        are dropped only when no surviving IdeaNode can still reach them.
+
+        Returns counts of what was removed.
+        """
+        with self._lock:
+            if root_id not in self._nodes:
+                return {"removedNodes": 0, "removedPapers": 0, "removedConcepts": 0, "removedEdges": 0}
+
+            # 1. Collect the conversation's IdeaNodes: the root plus everything
+            #    that spawned (transitively) from it. `spawned_from` points
+            #    child → parent, so walk it backwards.
+            doomed_ideas = {root_id}
+            frontier = [root_id]
+            while frontier:
+                parent = frontier.pop()
+                for (src, etype, tgt) in self._edges.keys():
+                    if etype == "spawned_from" and tgt == parent and src not in doomed_ideas:
+                        doomed_ideas.add(src)
+                        frontier.append(src)
+
+            # 2. Whatever a *surviving* IdeaNode can reach is off-limits.
+            survivors = [
+                nid for nid, attrs in self._nodes.items()
+                if attrs.get("type") == "IdeaNode" and nid not in doomed_ideas
+            ]
+            keep: set = set()
+            frontier = list(survivors)
+            keep.update(survivors)
+            while frontier:
+                current = frontier.pop()
+                for (src, _etype, tgt) in self._edges.keys():
+                    if src == current and tgt not in keep:
+                        keep.add(tgt)
+                        frontier.append(tgt)
+
+            # 3. Orphans: Paper/Concept nodes no survivor reaches.
+            orphans = {
+                nid for nid, attrs in self._nodes.items()
+                if attrs.get("type") in ("Paper", "Concept") and nid not in keep
+            }
+            doomed_nodes = doomed_ideas | orphans
+            doomed_edges = [
+                key for key in self._edges
+                if key[0] in doomed_nodes or key[2] in doomed_nodes
+            ]
+
+            removed = {
+                "removedNodes": len(doomed_ideas),
+                "removedPapers": sum(1 for n in orphans if self._nodes[n].get("type") == "Paper"),
+                "removedConcepts": sum(1 for n in orphans if self._nodes[n].get("type") == "Concept"),
+                "removedEdges": len(doomed_edges),
+            }
+
+            for key in doomed_edges:
+                del self._edges[key]
+            for nid in doomed_nodes:
+                del self._nodes[nid]
+                self._concept_events.pop(nid, None)
+
+            self._paper_count -= removed["removedPapers"]
+            self._concept_count -= removed["removedConcepts"]
+            self._edge_count -= removed["removedEdges"]
+
+            self._delete_from_firestore(doomed_nodes, doomed_edges)
+            self._mark_dirty()
+
+        return removed
+
     # ------------------------------------------------------------------
     # Node upsert helpers
     # ------------------------------------------------------------------

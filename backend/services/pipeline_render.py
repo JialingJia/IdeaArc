@@ -115,28 +115,57 @@ def markdown_to_html(md: str) -> str:
     return "".join(blocks_out)
 
 
+def _compact_citation_label(ref: dict) -> str:
+    """Compact "(Surname et al., Year)" fallback label from a reference dict."""
+    authors = ref.get("authors") or []
+
+    def _surname(name):
+        n = (name or "").strip()
+        if "," in n:
+            return n.split(",")[0].strip()
+        parts = n.split()
+        return parts[-1] if parts else n
+
+    if authors:
+        first = _surname(authors[0])
+        etal = " et al." if len(authors) > 1 else ""
+    else:
+        title = ref.get("title") or "source"
+        first, etal = title[:24], ""
+    year = ref.get("year")
+    yr = f", {year}" if year else ""
+    return f"({first}{etal}{yr})"
+
+
 def transform_citations(raw_html: str, refs: list) -> str:
-    """Port of transformCitations — (Author, Year)[PAPER:id] -> numbered <cite>."""
+    """Port of transformCitations — (Author, Year)[PAPER:id] -> author-date <cite>.
+
+    Unified author-date style: keep the model's visible "(Author, Year)" text when
+    present, else derive a compact label. The <cite> keeps data-paper-id so the editor
+    still highlights the References panel on click; the chat surface later rewraps these
+    marks as URL links (citeLinksFromHtml) to match chat-message citations.
+    """
     if not raw_html:
         return raw_html
-    index_map = {}
-    for i, r in enumerate(refs or []):
+    ref_map = {}
+    for r in refs or []:
         pid = r.get("paperId") if isinstance(r, dict) else None
         if pid:
-            index_map[pid] = i + 1
+            ref_map[pid] = r
 
     def _repl(m):
         visible, paper_id = m.group(1), m.group(2)
         pid = (paper_id or "").strip()
         if not pid:
             return visible or ""
-        ref_num = index_map.get(pid)
-        if ref_num is None:
+        ref = ref_map.get(pid)
+        if ref is None:
             return ""
         safe_id = pid.replace('"', "&quot;")
+        label = (visible or "").strip() or _compact_citation_label(ref)
         return (
-            f'<cite class="inline-citation" data-paper-id="{safe_id}" '
-            f'role="button" tabindex="0">[{ref_num}]</cite>'
+            f'<cite class="inline-citation inline-citation--text" data-paper-id="{safe_id}" '
+            f'data-variant="text" role="button" tabindex="0">{label}</cite>'
         )
 
     return re.sub(r"(\([^()\n]{1,200}?\))?\s*\[PAPER:([^\]\s]+)\]", _repl, raw_html)

@@ -20,7 +20,7 @@ interface PlanStep {
 
 /**
  * Map the planner's declarative per-step config onto the AnnotationConfig shape the
- * Configure tab renders. The concrete distill/frame selections arrive later via
+ * Configure tab renders. The concrete decompose/frame selections arrive later via
  * `step_selected`; here we only fill what's known up front. `planSteps` lets a
  * synthesize step resolve sourceStepIndices -> annotation ids for display.
  */
@@ -39,11 +39,9 @@ function mapAgentConfig(
             }
             return Array.isArray(cfg.selectedSets) && cfg.selectedSets.length
                 ? { mode: 'direct', selectedSets: cfg.selectedSets } : {};
-        case 'infer':
-            return {
-                ...(Array.isArray(cfg.inferenceTypes) ? { inferenceTypes: cfg.inferenceTypes } : {}),
-                ...(cfg.direction ? { direction: cfg.direction } : {}),
-            };
+        case 'associate':
+        case 'thinkOutsideBox':
+            return cfg.seed ? { seed: cfg.seed } : {};
         case 'elaborate':
             return cfg.motivation ? { motivation: cfg.motivation } : {};
         case 'synthesize': {
@@ -56,7 +54,7 @@ function mapAgentConfig(
         }
         case 'frame':
             return cfg.refinement ? { refinement: cfg.refinement } : {};
-        case 'distill':
+        case 'decompose':
         default:
             return {};
     }

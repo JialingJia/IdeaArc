@@ -3,19 +3,15 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Editor } from '@tiptap/react';
 import type { FunctionType } from '../types';
 import { FUNCTION_DESCRIPTIONS } from '../types';
+import { SKILLS } from '../skills';
 import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { applyAnnotationMark, pregenerateAnnotation } from '../annotationActions';
 
-// Ordered by the Mumford ideation arc: Frame → Distill → Elaborate → Synthesize → Infer → Critique
-const FUNCTIONS: { type: FunctionType; label: string; color: string }[] = [
-    { type: 'frame', label: 'Frame', color: '#f59e0b' }, // amber
-    { type: 'distill', label: 'Distill', color: '#8b5cf6' }, // violet
-    { type: 'elaborate', label: 'Elaborate', color: '#10b981' }, // emerald
-    { type: 'synthesize', label: 'Synthesize', color: '#ec4899' }, // pink
-    { type: 'infer', label: 'Infer', color: '#0891b2' }, // cyan
-    { type: 'critique', label: 'Critique', color: '#ef4444' }, // red
-];
+// Ordered by the diverge → converge arc (see src/skills.ts): divergent scaffolds
+// that expand the idea space, then convergent scaffolds that narrow it.
+const FUNCTIONS: { type: FunctionType; label: string; color: string; group: string }[] =
+    SKILLS.map(s => ({ type: s.key, label: s.label, color: s.color, group: s.group }));
 
 interface Props {
     editor: Editor;
@@ -146,22 +142,26 @@ export function FloatingAnnotationMenu({ editor, activeTabId }: Props) {
             className="floating-annotation-menu"
             style={{ top: position.top, left: position.left, transform: 'translateX(-50%)' }}
         >
-            {FUNCTIONS.map(fn => {
+            {FUNCTIONS.map((fn, i) => {
                 const isApplied = appliedTypes.has(fn.type);
+                // Divider between the divergent and convergent groups.
+                const showDivider = i > 0 && FUNCTIONS[i - 1].group !== fn.group;
                 return (
-                    <button
-                        key={fn.type}
-                        className={`annotation-fn-btn${isApplied ? ' applied' : ''}`}
-                        style={{ '--fn-color': fn.color } as React.CSSProperties}
-                        disabled={isApplied}
-                        title={isApplied ? `${fn.label} already applied` : `${fn.label} — ${FUNCTION_DESCRIPTIONS[fn.type]}`}
-                        onMouseDown={(e) => {
-                            e.preventDefault(); // prevent selection loss
-                            if (!isApplied) handleFunctionClick(fn.type);
-                        }}
-                    >
-                        {fn.label}
-                    </button>
+                    <span key={fn.type} style={{ display: 'contents' }}>
+                        {showDivider && <span className="annotation-fn-divider" aria-hidden />}
+                        <button
+                            className={`annotation-fn-btn${isApplied ? ' applied' : ''}`}
+                            style={{ '--fn-color': fn.color } as React.CSSProperties}
+                            disabled={isApplied}
+                            title={isApplied ? `${fn.label} already applied` : `${fn.label} — ${FUNCTION_DESCRIPTIONS[fn.type]}`}
+                            onMouseDown={(e) => {
+                                e.preventDefault(); // prevent selection loss
+                                if (!isApplied) handleFunctionClick(fn.type);
+                            }}
+                        >
+                            {fn.label}
+                        </button>
+                    </span>
                 );
             })}
         </div>

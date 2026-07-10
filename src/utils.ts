@@ -232,6 +232,33 @@ export function stripCitationTags(text: string): string {
 }
 
 /**
+ * Remove hallucinated inline citations. Every real citation the model emits
+ * carries a [PAPER:<id>] tag immediately after the author-date text (enforced by
+ * the backend citation rules), so any "(Surname et al., 2024)" parenthetical
+ * WITHOUT a following tag cannot be verified against a searched paper and is a
+ * fabrication — we strip it rather than render an unlinkable, made-up source.
+ * Also drops the "Cite as:" hint label the model sometimes copies verbatim from
+ * a search_papers result.
+ *
+ * Must run BEFORE the tagged-citation transforms so the negative lookahead still
+ * sees the raw "(...)[PAPER:id]" form and leaves genuine citations untouched.
+ */
+export function stripUntaggedCitations(text: string): string {
+    if (!text) return text;
+    // Leaked "Cite as:" prefix from the search-result hint format.
+    let out = text.replace(/\bCite as:\s*/gi, '');
+    // Author-date parenthetical not immediately followed by a [PAPER:<id>] tag.
+    out = out.replace(/\(\s*[A-Z][^()\n]{0,80}?,\s*\d{4}[a-z]?\s*\)(?!\s*\[PAPER:)/g, '');
+    // Tidy fallout: space before punctuation, doubled spaces, and lines left with
+    // only stray punctuation (e.g. a trailing "." from a removed citation sentence).
+    out = out.replace(/[ \t]+([.,;:)])/g, '$1');
+    out = out.replace(/[ \t]{2,}/g, ' ');
+    out = out.replace(/^[ \t]*[.,;:]+[ \t]*$/gm, '');
+    out = out.replace(/\n{3,}/g, '\n\n');
+    return out;
+}
+
+/**
  * Convert LLM output containing author-date citations with hidden
  * [PAPER:<id>] trailers into compact numbered <cite> marks.
  *
@@ -253,10 +280,11 @@ export function stripCitationTags(text: string): string {
  * author-date text is left as plain text and the trailer is stripped.
  * Orphaned [PAPER:<id>] tokens are also stripped.
  */
-export function transformCitations(rawHtml: string, refs: RefEntry[], preserveVisibleText = false): string {
+export function transformCitations(rawHtml: string, refs: RefEntry[], _preserveVisibleText = false): string {
     if (!rawHtml) return rawHtml;
-    const indexMap = new Map<string, number>();
-    (refs || []).forEach((r, i) => { if (r?.paperId) indexMap.set(r.paperId, i + 1); });
+    rawHtml = stripUntaggedCitations(rawHtml);
+    const refMap = new Map<string, RefEntry>();
+    (refs || []).forEach((r) => { if (r?.paperId) refMap.set(r.paperId, r); });
 
     // Match: optional visible text like "(Smith et al., 2024)" immediately
     // followed by [PAPER:<id>]. The visible-text group is optional so we
@@ -266,22 +294,56 @@ export function transformCitations(rawHtml: string, refs: RefEntry[], preserveVi
     return rawHtml.replace(re, (_match, visible: string | undefined, paperId: string) => {
         const pid = (paperId || '').trim();
         if (!pid) return visible || '';
-        const refNum = indexMap.get(pid);
-        if (refNum === undefined) {
+        const ref = refMap.get(pid);
+        if (!ref) {
             // Unknown ref — strip entirely (visible text may be hallucinated placeholder).
             return '';
         }
         const safeId = pid.replace(/"/g, '&quot;');
-        // When `preserveVisibleText` is set (baseline chat), keep the inline
-        // author-date text (e.g. "(Smith et al., 2024)") so the citation reads
-        // fluently. Otherwise (pipeline/scaffold output) use the original compact
-        // superscript "[N]" numbered style. Orphan tags with no visible text
-        // always fall back to "[N]".
-        if (preserveVisibleText && visible) {
-            return `<cite class="inline-citation inline-citation--text" data-paper-id="${safeId}" data-variant="text" role="button" tabindex="0">${visible}</cite>`;
-        }
-        return `<cite class="inline-citation" data-paper-id="${safeId}" role="button" tabindex="0">[${refNum}]</cite>`;
+        // Unified author-date style everywhere: keep the LLM's inline "(Smith et al.,
+        // 2024)" text when present, else derive a compact label from the ref. The
+        // <cite> keeps data-paper-id so clicking still highlights the References panel
+        // entry (CitationMark + ReferencesPanel). In chat, citeLinksFromHtml() further
+        // wraps these in a URL <a> so they read like chat-message citations.
+        const label = (visible && visible.trim()) || compactCitationLabel(ref);
+        return `<cite class="inline-citation inline-citation--text" data-paper-id="${safeId}" data-variant="text" role="button" tabindex="0">${label}</cite>`;
     });
+}
+
+/** Compact "(Surname et al., Year)" label derived from a reference — the fallback
+    used when the model emitted a bare [PAPER:id] with no visible author-date text. */
+export function compactCitationLabel(ref: RefEntry): string {
+    const authors = ref.authors || [];
+    const surname = (name: string): string => {
+        const n = (name || '').trim();
+        if (n.includes(',')) return n.split(',')[0].trim();
+        const parts = n.split(/\s+/);
+        return parts[parts.length - 1] || n;
+    };
+    const first = authors.length ? surname(authors[0]) : (ref.title ? ref.title.slice(0, 24) : 'source');
+    const etal = authors.length > 1 ? ' et al.' : '';
+    const year = ref.year ? `, ${ref.year}` : '';
+    return `(${first}${etal}${year})`;
+}
+
+/** Convert the unified author-date <cite data-paper-id="…">…</cite> marks into
+    clickable URL links for the CHAT surface, so scaffold-result citations read and
+    behave exactly like chat-message citations (open the paper in a new tab). Marks
+    whose ref has no URL degrade to plain text (matching chat prose). */
+export function citeLinksFromHtml(html: string, refs: RefEntry[]): string {
+    if (!html) return html;
+    const refMap = new Map<string, RefEntry>();
+    (refs || []).forEach((r) => { if (r?.paperId) refMap.set(r.paperId, r); });
+    return html.replace(
+        /<cite\b[^>]*\bdata-paper-id="([^"]*)"[^>]*>([\s\S]*?)<\/cite>/g,
+        (_m, pid: string, inner: string) => {
+            const ref = refMap.get((pid || '').replace(/&quot;/g, '"'));
+            if (ref?.url) {
+                return `<a href="${ref.url}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+            }
+            return inner;
+        },
+    );
 }
 
 /**
@@ -301,6 +363,7 @@ export function transformCitations(rawHtml: string, refs: RefEntry[], preserveVi
  */
 export function transformCitationsToMarkdownLinks(text: string, refs: RefEntry[]): string {
     if (!text) return text;
+    text = stripUntaggedCitations(text);
     const refMap = new Map<string, RefEntry>();
     for (const r of refs || []) {
         if (r && r.paperId) refMap.set(r.paperId, r);

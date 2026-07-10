@@ -30,6 +30,11 @@ interface UiState {
     // Trajectory markers overlay
     trajectoryMarkersVisible: boolean;
     toggleTrajectoryMarkers: () => void;
+    // Synthesize passage-select mode: the id of the synthesize annotation currently
+    // collecting document passages, or null when off. Read by DocumentEditor to show
+    // per-passage Select buttons.
+    synthSelectAnnotationId: string | null;
+    setSynthSelectAnnotationId: (id: string | null) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -72,4 +77,6 @@ export const useUiStore = create<UiState>((set) => ({
     }),
     trajectoryMarkersVisible: false,
     toggleTrajectoryMarkers: () => set(state => ({ trajectoryMarkersVisible: !state.trajectoryMarkersVisible })),
+    synthSelectAnnotationId: null,
+    setSynthSelectAnnotationId: (id) => set({ synthSelectAnnotationId: id }),
 }));

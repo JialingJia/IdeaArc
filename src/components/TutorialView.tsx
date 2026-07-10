@@ -1,199 +1,245 @@
-import startVideo from './tutorials/Start.mp4';
-import frameVideo from './tutorials/Frame.mp4';
-import distillVideo from './tutorials/Distill.mp4';
-import elaborateVideo from './tutorials/Elaborate.mp4';
-import synthesizeVideo from './tutorials/Synthesis.mp4';
-import inferVideo from './tutorials/Infer.mp4';
-import critiqueVideo from './tutorials/Critique.mp4';
-import pipelineVideo from './tutorials/Pipeline.mp4';
-import suggestVideo from './tutorials/Suggest.mp4';
-import scaffoldsDiagram from './tutorials/scaffolds-diagram.svg';
+import frameDiagram from './tutorials/scaffold-frame.svg';
+import associateDiagram from './tutorials/scaffold-associate.svg';
+import thinkOutsideBoxDiagram from './tutorials/scaffold-think-outside-box.svg';
+import elaborateDiagram from './tutorials/scaffold-elaborate.svg';
+import decomposeDiagram from './tutorials/scaffold-decompose.svg';
+import critiqueDiagram from './tutorials/scaffold-critique.svg';
+import synthesizeDiagram from './tutorials/scaffold-synthesize.svg';
 import ideaJourneyDiagram from './tutorials/idea-journey-diagram.svg';
 import { useState } from 'react';
 
-const functions = [
+// The seven scaffolding functions, in the diverge → converge arc (Guilford 1967:
+// divergent production expands the idea space, convergent production narrows it).
+// Each carries its own step-by-step diagram and the scaffold color from skills.ts.
+type ScaffoldGroup = 'divergent' | 'convergent';
+interface ScaffoldEntry {
+    name: string;
+    color: string;
+    group: ScaffoldGroup;
+    diagram: string;
+    description: string;
+}
+
+const scaffolds: ScaffoldEntry[] = [
+    // ----- Divergent: expand the idea space -----
     {
         name: 'Frame',
-        description: 'Turns a vague observation or loose note into a sharp, well-posed problem statement so the rest of your idea has something concrete to build on.',
+        color: '#f59e0b',
+        group: 'divergent',
+        diagram: frameDiagram,
+        description:
+            'Turns a vague observation or loose note into a sharp, well-posed problem statement. You can steer the angle — a study gap, a tension, an anomaly, or a design problem — so the rest of your idea has something concrete to build on.',
     },
     {
-        name: 'Distill',
-        description: 'Unpacks a broad concept into sharper, more specific sub-concepts, and surfaces the theoretical frameworks the concept connects to.',
+        name: 'Associate',
+        color: '#14b8a6',
+        group: 'divergent',
+        diagram: associateDiagram,
+        description:
+            'Connects your idea outward to remote, cross-disciplinary concepts and analogies, surfacing links to other fields that spark new thinking. You can seed it with a field or analogy to reach toward, or let it choose.',
+    },
+    {
+        name: 'Think Outside the Box',
+        color: '#3b82f6',
+        group: 'divergent',
+        diagram: thinkOutsideBoxDiagram,
+        description:
+            "Surfaces an unexamined assumption your idea rests on and breaks it open with a bold, unconventional reframe. You can name the assumption to overturn, or let it find the one worth challenging.",
     },
     {
         name: 'Elaborate',
-        description: 'Expands a highlighted part with concrete detail, grounded in the literature. You can attach reference papers to steer what it draws on.',
+        color: '#22c55e',
+        group: 'divergent',
+        diagram: elaborateDiagram,
+        description:
+            'Expands a selected part with concrete detail, grounded in the literature. Attach reference papers to steer what it draws on, and give it a motivation to focus the expansion.',
     },
+    // ----- Convergent: narrow the idea space -----
     {
-        name: 'Synthesize',
-        description: 'Combines several annotated parts of your document into one unified idea. You can steer what it produces, such as a research gap, a unifying framework, a theoretical construct, and more.',
-    },
-    {
-        name: 'Infer',
-        description: 'Derives the downstream pieces of a research project from your idea, such as research questions, hypotheses, methods, or expected contributions.',
-    },
-    {
-        name: 'Critique',
-        description: 'Evaluate the idea based on criteria you define (e.g. novelty, feasibility, impact) and gaps in the literature.',
-    },
-];
-
-// Reference data for the per-step copy; retained for future use, not currently rendered.
-const steps = [
-    {
-        name: 'Get started',
-        video: startVideo,
-        text: 'Write down your initial thoughts about a research idea.',
-    },
-    {
-        name: 'Frame',
-        video: frameVideo,
-        text: 'Use Frame to sharpen the problem statement. You can freely steer the problem angle — as a study gap, a tension, an anomaly, or a design problem.',
-    },
-    {
-        name: 'Distill',
-        video: distillVideo,
-        text: 'Use Distill to decompose a high-level theme or concept into sub-concepts. You can ground this decomposition in a relevant theoretical framework.',
-    },
-    {
-        name: 'Elaborate',
-        video: elaborateVideo,
-        text: 'Use Elaborate to expand a highlighted, ambiguous part with concrete detail. You can freely steer the direction of the elaboration.',
-    },
-    {
-        name: 'Synthesize',
-        video: synthesizeVideo,
-        text: 'Use Synthesize to combine annotated parts into one unified idea. You can freely steer what it produces, such as a research gap, a unifying framework, a theoretical construct, and more.',
-    },
-    {
-        name: 'Infer',
-        video: inferVideo,
-        text: 'Use Infer to generate concrete research components — research questions, methodology, contributions, and more. You can freely steer generation toward a specific direction.',
+        name: 'Decompose',
+        color: '#8b5cf6',
+        group: 'convergent',
+        diagram: decomposeDiagram,
+        description:
+            'Unpacks a broad, umbrella concept into sharper, more specific sub-concepts, and surfaces the theoretical frameworks the concept connects to so you can ground the breakdown.',
     },
     {
         name: 'Critique',
-        video: critiqueVideo,
-        text: 'Use Critique to evaluate the current idea, tailoring the evaluation criteria to your specific field.',
+        color: '#ef4444',
+        group: 'convergent',
+        diagram: critiqueDiagram,
+        description:
+            'Stress-tests the idea against criteria you define (e.g. novelty, feasibility, impact) and gaps in the literature — either against standard evaluation frameworks or a freeform prompt aimed at one argument.',
     },
     {
-        name: 'Pipeline',
-        video: pipelineVideo,
-        text: 'Use Pipeline to plan how your idea iterates. You can freely reorder steps and add pauses to streamline the operations.',
-    },
-    {
-        name: 'Suggest',
-        video: suggestVideo,
-        text: 'Use Suggest to explore AI-recommended directions.',
+        name: 'Synthesize',
+        color: '#ec4899',
+        group: 'convergent',
+        diagram: synthesizeDiagram,
+        description:
+            'Folds several parts of your idea inward into one unified, stronger idea. You can steer what it produces, such as a research gap, a unifying framework, a theoretical construct, and more.',
     },
 ];
-void steps; // retained for future use; referenced to satisfy noUnusedLocals
 
-export function TutorialView() {
+const GROUP_META: Record<ScaffoldGroup, { label: string; blurb: string }> = {
+    divergent: {
+        label: 'Divergent — expand the space',
+        blurb: 'These four open your idea up: they pose new problems, reach for outside connections, question assumptions, and add depth.',
+    },
+    convergent: {
+        label: 'Convergent — narrow the space',
+        blurb: 'These three sharpen and consolidate: they break concepts apart to inspect them, pressure-test claims, and fuse threads into one idea.',
+    },
+};
+
+// The workspace-specific half of the tutorial: what the surface is and how a
+// single scaffold is invoked on it. Everything below this (the seven functions,
+// the trajectory diagram) is shared verbatim between the two variants.
+type Variant = 'editor' | 'chat';
+
+export function TutorialView({ variant = 'editor' }: { variant?: Variant }) {
     const [zoomedSrc, setZoomedSrc] = useState<string | null>(null);
+    const groups: ScaffoldGroup[] = ['divergent', 'convergent'];
+
     return (
         <div className="tutorial-view">
             <div className="tutorial-inner">
                 <h2 className="tutorial-section-title">What this is</h2>
-                <p className="tutorial-intro">
-                    This is a writing workspace for developing research ideas. You draft your idea
-                    as a normal document, then call on AI <strong>scaffolding functions</strong> to push
-                    specific parts of it forward by sharpening, expanding, combining, or evaluating
-                    what you've written, always grounded in your own text and the literature.
-                </p>
-                <p className="tutorial-intro">
-                    Every function follows the same three-step pattern:
-                </p>
-                <ol className="tutorial-steps">
-                    <li>
-                        <strong>Annotate</strong> — highlight the passage you want to work on. A small
-                        menu of scaffolding functions appears above your selection.
-                    </li>
-                    <li>
-                        <strong>Configure</strong> — pick a function to annotate the passage, then refine
-                        its options in the side panel (e.g. which sub-concepts to keep, which papers to
-                        ground in, which critique criteria to apply).
-                    </li>
-                    <li>
-                        <strong>Execute</strong> — run it. The result is woven back into your document
-                        as a new version, and your idea's trajectory is recorded so you can revisit any step.
-                    </li>
-                </ol>
+                {variant === 'chat' ? (
+                    <>
+                        <p className="tutorial-intro">
+                            This is a chat workspace for developing research ideas. You think your idea
+                            out loud in conversation, then call on AI <strong>scaffolding functions</strong> to push
+                            it forward by sharpening, expanding, combining, or evaluating what you've
+                            said, always grounded in your own words and the literature.
+                        </p>
+                        <p className="tutorial-intro">
+                            Every function follows the same three-step pattern:
+                        </p>
+                        <ol className="tutorial-steps">
+                            <li>
+                                <strong>Arm</strong> — pick a scaffolding function from the bar above the message
+                                box. It stays armed until you send, and colors the message it produces.
+                            </li>
+                            <li>
+                                <strong>Configure</strong> — click the gear on an armed function to refine its
+                                options (e.g. which sub-concepts to keep, which papers to ground in, which
+                                critique criteria to apply). You can also target an earlier reply, or select a
+                                passage inside one, so the function works on that rather than the whole thread.
+                            </li>
+                            <li>
+                                <strong>Execute</strong> — send. The result comes back as a new message in the
+                                conversation, and your idea's trajectory is recorded so you can revisit any step.
+                            </li>
+                        </ol>
+                    </>
+                ) : (
+                    <>
+                        <p className="tutorial-intro">
+                            This is a writing workspace for developing research ideas. You draft your idea
+                            as a normal document, then call on AI <strong>scaffolding functions</strong> to push
+                            specific parts of it forward by sharpening, expanding, combining, or evaluating
+                            what you've written, always grounded in your own text and the literature.
+                        </p>
+                        <p className="tutorial-intro">
+                            Every function follows the same three-step pattern:
+                        </p>
+                        <ol className="tutorial-steps">
+                            <li>
+                                <strong>Annotate</strong> — highlight the passage you want to work on. A small
+                                menu of scaffolding functions appears above your selection.
+                            </li>
+                            <li>
+                                <strong>Configure</strong> — pick a function to annotate the passage, then refine
+                                its options in the side panel (e.g. which sub-concepts to keep, which papers to
+                                ground in, which critique criteria to apply).
+                            </li>
+                            <li>
+                                <strong>Execute</strong> — run it. The result is woven back into your document
+                                as a new version, and your idea's trajectory is recorded so you can revisit any step.
+                            </li>
+                        </ol>
+                    </>
+                )}
 
-                <h2 className="tutorial-section-title">Scaffolding Functions</h2>
-                <img
-                    src={scaffoldsDiagram}
-                    alt="The six scaffolding functions shown as input-to-output transformations: frame and elaborate and critique each map one part to one result, distill and infer fan one part out into many, and synthesize merges several parts into one."
-                    className="tutorial-diagram"
-                    onClick={() => setZoomedSrc(scaffoldsDiagram)}
-                    title="Click to enlarge"
-                />
-                <p className="tutorial-caption">
-                    Each function is a different kind of move. The arrow on the right shows its shape:
-                    one&nbsp;→&nbsp;one sharpens or expands in place, one&nbsp;→&nbsp;many fans a part out,
-                    and many&nbsp;→&nbsp;one combines several parts into a single idea.
+                <h2 className="tutorial-section-title">The seven scaffolding functions</h2>
+                <p className="tutorial-intro">
+                    The scaffolds come in two families, following the two modes of creative thinking
+                    (Guilford, 1967). <strong>Divergent</strong> scaffolds expand your idea space;
+                    <strong> convergent</strong> scaffolds narrow it back down. A rough idea usually
+                    grows by moving between the two.
                 </p>
-                <dl className="tutorial-function-list">
-                    {functions.map(fn => (
-                        <div key={fn.name} className="tutorial-function">
-                            <dt>{fn.name}</dt>
-                            <dd>{fn.description}</dd>
-                        </div>
-                    ))}
-                </dl>
 
-                <h2 className="tutorial-section-title">Pipeline</h2>
+                {groups.map(group => (
+                    <div key={group} className="tutorial-scaffold-group">
+                        <h3 className="tutorial-group-title">{GROUP_META[group].label}</h3>
+                        <p className="tutorial-group-blurb">{GROUP_META[group].blurb}</p>
+                        {scaffolds
+                            .filter(s => s.group === group)
+                            .map(s => (
+                                <div key={s.name} className="tutorial-scaffold-step">
+                                    <img
+                                        src={s.diagram}
+                                        alt={`${s.name} shown as an input-to-output transformation.`}
+                                        className="tutorial-scaffold-diagram"
+                                        onClick={() => setZoomedSrc(s.diagram)}
+                                        title="Click to enlarge"
+                                    />
+                                    <div className="tutorial-scaffold-copy">
+                                        <h4 className="tutorial-scaffold-name" style={{ color: s.color }}>
+                                            <span
+                                                className="tutorial-scaffold-dot"
+                                                style={{ background: s.color }}
+                                            />
+                                            {s.name}
+                                        </h4>
+                                        <p>{s.description}</p>
+                                    </div>
+                                </div>
+                            ))}
+                    </div>
+                ))}
+
+                <h2 className="tutorial-section-title">Chaining scaffolds into an idea trajectory</h2>
                 <p className="tutorial-intro">
-                    Once you've annotated several parts, the <strong>Pipeline</strong> tab turns them into an
-                    ordered plan for iterating your idea. Drag to reorder the steps, add breakpoints to pause
-                    between them, and run the whole sequence in one pass — each step's output feeds into the
-                    next, so the operations build on one another.
+                    No single scaffold develops an idea on its own. The power comes from <strong>chaining</strong> them:
+                    the text one function produces becomes the passage you hand to the next, so each move builds on
+                    the state the previous move left behind. A rough note grows into a developed idea through a
+                    sequence of these small, deliberate steps.
                 </p>
                 <p className="tutorial-intro">
-                    Chaining the scaffolds is how a rough note grows into a developed idea. The diagram below
-                    traces one such path: a single <strong>initial idea</strong> branches as you apply different
-                    scaffolds, and the branches gradually converge into an <strong>idea brief</strong>.
+                    The diagram below traces one such <strong>idea trajectory</strong>. A single <strong>initial idea</strong> branches
+                    as divergent scaffolds open it up in different directions, and the branches gradually converge, through
+                    convergent scaffolds, into a <strong>validated idea</strong>.
                 </p>
                 <img
                     src={ideaJourneyDiagram}
-                    alt="A developing-idea graph. An initial idea branches in two directions: distill splits it into sub-concepts and one is elaborated into a main point, while frame reframes it into a problem that is then elaborated and grounded in prior work. Synthesize merges the elaborated sub-concept and the grounded prior work into one construct, and infer derives the study components that make up the idea brief."
+                    alt="A developing-idea graph. An initial idea branches in two directions: decompose splits it into sub-concepts and one is elaborated into a main point, while frame reframes it into a problem that is then elaborated and grounded in prior work. Synthesize merges the elaborated sub-concept and the grounded prior work into one construct, and critique stress-tests that construct into a validated idea."
                     className="tutorial-diagram tutorial-diagram-wide"
                     onClick={() => setZoomedSrc(ideaJourneyDiagram)}
                     title="Click to enlarge"
                 />
                 <p className="tutorial-caption">
                     Each node is a state of your idea drawn with that scaffold's own glyph, and each
-                    colored arrow is the move that produced it. <strong style={{ color: '#8b5cf6' }}>Distill</strong> fans
-                    the initial idea into sub-concepts; <strong style={{ color: '#10b981' }}>Elaborate</strong> expands
+                    colored arrow is the move that produced it. <strong style={{ color: '#8b5cf6' }}>Decompose</strong> fans
+                    the initial idea into sub-concepts; <strong style={{ color: '#22c55e' }}>Elaborate</strong> expands
                     a chosen sub-concept into a main point and, on the other branch, grounds the
                     <strong style={{ color: '#f59e0b' }}> reframed</strong> problem in prior work;
                     <strong style={{ color: '#ec4899' }}> Synthesize</strong> fuses those two strands into a single
-                    construct; and <strong style={{ color: '#0891b2' }}>Infer</strong> turns that construct into the
-                    research questions, methods, and contributions of the brief. The exact path is up to
-                    you — this is just one way the moves compose.
+                    construct; and <strong style={{ color: '#ef4444' }}>Critique</strong> stress-tests that construct
+                    into a validated idea. Notice that every arrow starts from text an earlier scaffold wrote — that
+                    is what chaining means in practice. The exact path is up to you: the same seven functions compose
+                    into as many trajectories as there are ideas.
                 </p>
 
-                <h2 className="tutorial-section-title">Suggest</h2>
+                {/* <h2 className="tutorial-section-title">Suggest</h2>
                 <p className="tutorial-intro">
                     Not sure where to apply a function? <strong>Suggest</strong> reads your whole document
                     and recommends a set of moves for you: pairing specific passages with the scaffolding
                     function that would help most, each with a short rationale. Suggestions appear as inline
-                    ghost highlights you can hover to read; apply them all into a fresh tab to explore the
+                    ghost highlights you can hover to read; apply them one at a time to build on the
                     recommended direction, or regenerate for a different set.
-                </p>
-
-                <h2 className="tutorial-section-title">Walkthrough</h2>
-                <p className="tutorial-intro">
-                    The video tutorial shows one move step by step in an idea-development flow.
-                </p>
-                <div className="tutorial-video">
-                    <iframe
-                        src="https://www.youtube.com/embed/eN9LqzYNACQ"
-                        title="Walkthrough video tutorial"
-                        frameBorder="0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                        allowFullScreen
-                    />
-                </div>
+                </p> */}
             </div>
 
             {zoomedSrc && (

@@ -5,13 +5,49 @@ import { useUiStore } from '../store/useUiStore';
 import { apiFetch } from '../services/api';
 import { transformCitations, markdownToHtml, mergeReferences, filterCitedReferences, stripLegacyRefsBlocks, visibleText } from '../utils';
 import type { FunctionType, Annotation, RefEntry } from '../types';
-import { metricsForSets, INFER_PRESETS } from '../types';
-import { useCustomInferStore } from '../store/useCustomInferStore';
+import { metricsForSets } from '../types';
+import { skillByKey } from '../skills';
 
 // Returns just the output body. The collapsible title block is built by the
 // in-place replace handler (it sits above the original, separate from the body).
 function buildSectionHtml(_functionType: FunctionType, _selectedText: string, bodyHtml: string): string {
     return bodyHtml;
+}
+
+/**
+ * Commit one finished step: record its plain text (so a later synthesize can read
+ * it), swap the annotated span for the generated section, and link any cited
+ * papers into the knowledge graph. Shared by the batch `run` and the single-step
+ * `runOne` so both produce identical side effects.
+ */
+function applyStepOutput(
+    annotation: Annotation,
+    activeTabId: string,
+    output: StepOutput,
+    setAnnotationOutput: (id: string, text: string) => void,
+) {
+    setAnnotationOutput(annotation.id, visibleText(output.sectionHtml));
+    window.dispatchEvent(new CustomEvent('editor:replace-annotation', {
+        detail: {
+            nodeId: activeTabId,
+            annotationId: annotation.id,
+            content: output.sectionHtml,
+            scaffoldType: annotation.functionType,
+            refsStructured: output.refsStructured,
+        },
+    }));
+    if (output.paperIds.length > 0) {
+        apiFetch('/api/graph/link-batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                sourceId: activeTabId,
+                targetIds: output.paperIds,
+                edgeType: 'cites',
+                sourceContent: { title: '', description: '' },
+            }),
+        }).catch(() => {});
+    }
 }
 
 export function usePipelineRunner(activeTabId: string | null) {
@@ -25,6 +61,8 @@ export function usePipelineRunner(activeTabId: string | null) {
 
     const run = useCallback(async () => {
         if (!activeTabId) return;
+        // Leave any passage-select mode before running.
+        useUiStore.getState().setSynthSelectAnnotationId(null);
         // Don't reset stepProgress — only update runState so completed steps stay marked
         setCurrentStep(null);
         setRunState('running');
@@ -48,32 +86,7 @@ export function usePipelineRunner(activeTabId: string | null) {
                     const output = await executeStep(
                         annotation.functionType, annotation, activeTabId, setGraphDelta
                     );
-                    if (output) {
-                        // Capture the generated plain-text result so downstream
-                        // scaffolds (e.g. synthesize) can read this step's output.
-                        setAnnotationOutput(annotation.id, visibleText(output.sectionHtml));
-                        window.dispatchEvent(new CustomEvent('editor:replace-annotation', {
-                            detail: {
-                                nodeId: activeTabId,
-                                annotationId: annotation.id,
-                                content: output.sectionHtml,
-                                scaffoldType: annotation.functionType,
-                                refsStructured: output.refsStructured,
-                            },
-                        }));
-                        if (output.paperIds.length > 0) {
-                            apiFetch('/api/graph/link-batch', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    sourceId: activeTabId,
-                                    targetIds: output.paperIds,
-                                    edgeType: 'cites',
-                                    sourceContent: { title: '', description: '' },
-                                }),
-                            }).catch(() => {});
-                        }
-                    }
+                    if (output) applyStepOutput(annotation, activeTabId, output, setAnnotationOutput);
                 } catch (err) {
                     console.error(`Annotation ${annotationId} step failed:`, err);
                 }
@@ -101,13 +114,43 @@ export function usePipelineRunner(activeTabId: string | null) {
         }
     }, [activeTabId]);
 
+    /**
+     * Run a single annotation's scaffold — the editor's counterpart to the chat's
+     * Send button, used by the Configure modal's Run button now that the Pipeline
+     * tab (batch run / reorder / breakpoints) is hidden.
+     */
+    const runOne = useCallback(async (annotationId: string) => {
+        if (!activeTabId) return;
+        useUiStore.getState().setSynthSelectAnnotationId(null);
+        const annotation = store().annotations.find(a => a.id === annotationId);
+        if (!annotation) return;
+
+        setCurrentStep(annotationId);
+        setStepProgress(annotationId, 'running');
+        setRunState('running');
+        try {
+            const output = await executeStep(
+                annotation.functionType, annotation, activeTabId, setGraphDelta
+            );
+            if (output) applyStepOutput(annotation, activeTabId, output, setAnnotationOutput);
+            setStepProgress(annotationId, 'done');
+            setRunState('done');
+        } catch (err) {
+            console.error(`Annotation ${annotationId} step failed:`, err);
+            setStepProgress(annotationId, 'error');
+            setRunState('error');
+        } finally {
+            setCurrentStep(null);
+        }
+    }, [activeTabId]);
+
     const resume = useCallback(() => {
         if (pauseResumeRef.resolve) {
             pauseResumeRef.resolve();
         }
     }, []);
 
-    return { run, resume };
+    return { run, runOne, resume };
 }
 
 interface StepOutput {
@@ -137,8 +180,8 @@ async function executeStep(
     const config = annotation.config;
     const existingRefs = tab.references || [];
 
-    if (step === 'distill') {
-        const cfg = config as Extract<typeof config, { type: 'distill' }>;
+    if (step === 'decompose') {
+        const cfg = config as Extract<typeof config, { type: 'decompose' }>;
         if (cfg.selectedConcepts.length === 0) return null;
 
         let bodyHtml = '';
@@ -150,7 +193,7 @@ async function executeStep(
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    operation: 'distill',
+                    operation: 'decompose',
                     selectedText: annotation.selectedText,
                     nodeContent: { title: itemTitle, description: itemDesc },
                     userInput: {
@@ -321,20 +364,19 @@ async function executeStep(
 
     if (step === 'synthesize') {
         const cfg = config as Extract<typeof config, { type: 'synthesize' }>;
-        if (!cfg.selectedAnnotationIds || cfg.selectedAnnotationIds.length === 0) {
-            console.warn('[pipeline] Synthesize: no source annotations selected for', annotation.id);
+        // Sources are the document passages the user selected on the surface
+        // (cfg.sourceItems); each carries its own text snapshot.
+        const items = (cfg.sourceItems || []).filter(it => it.text.trim());
+        if (items.length === 0) {
+            console.warn('[pipeline] Synthesize: no source passages selected for', annotation.id);
             return null;
         }
 
-        const allAnnotations = useAnnotationStore.getState().annotations;
-        const sourceAnnotations = cfg.selectedAnnotationIds
-            .map(id => allAnnotations.find(a => a.id === id))
-            .filter((a): a is NonNullable<typeof a> => Boolean(a))
-            .map(a => ({
-                functionType: a.functionType,
-                selectedText: a.selectedText,
-                output: a.output ?? '',
-            }));
+        const sourceAnnotations = items.map(it => ({
+            functionType: 'passage',
+            selectedText: it.text,
+            output: it.text,
+        }));
 
         const res = await apiFetch('/api/agent', {
             method: 'POST',
@@ -361,64 +403,35 @@ async function executeStep(
         return { sectionHtml, plainText: `${output.name || ''}: ${output.description || ''}`, paperIds: [], refsStructured: [] };
     }
 
-    if (step === 'infer') {
-        const cfg = config as Extract<typeof config, { type: 'infer' }>;
-        const selectedTypes = cfg.inferenceTypes || [];
-        if (selectedTypes.length === 0) return null;
-
-        let combinedHtml = '';
-        let combinedPlainText = '';
-        let allPaperIds: string[] = [];
-        let runningRefs = [...existingRefs];
-
-        const customLibrary = useCustomInferStore.getState().components;
-        for (const inferenceType of selectedTypes) {
-            // Resolve the component: preset (known label) or a user-defined custom one
-            // from the local library whose label/description/grounding we forward so the
-            // backend can label, optionally retrieve literature, and cite.
-            const preset = INFER_PRESETS.find(p => p.id === inferenceType);
-            const custom = customLibrary.find(c => c.id === inferenceType);
-            if (!preset && !custom) continue;
-            const res = await apiFetch('/api/agent', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    operation: 'infer',
-                    selectedText: annotation.selectedText,
-                    nodeContent: { title: itemTitle, description: itemDesc },
-                    userInput: {
-                        inferenceType,
-                        direction: cfg.direction,
-                        ...(custom ? {
-                            customLabel: custom.label,
-                            customDescription: custom.description,
-                            grounded: custom.grounded,
-                        } : {}),
-                    },
-                    context: { nodeId: activeTabId },
-                }),
-            });
-            const data = await res.json();
-            if (data.graphDelta) setGraphDelta(data.graphDelta);
-            const output = data.payload?.output || {};
-            const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
-            runningRefs = mergeReferences(runningRefs, refsStructured);
-            allPaperIds = [...allPaperIds, ...(data.payload?.paperIds || [])];
-
-            const typeLabel = preset
-                ? preset.label
-                : (custom!.label.trim() || 'Custom Component');
-            let html = transformCitations(markdownToHtml(output.description || ''), runningRefs);
-            html = stripLegacyRefsBlocks(html);
-            combinedHtml += `<h4>${typeLabel}</h4>${html}`;
-            combinedPlainText += `${typeLabel}:\n${output.description || ''}\n\n`;
-        }
-
-        const sectionHtml = buildSectionHtml(step, annotation.selectedText, combinedHtml);
-        editorStore.updateTabReferences(activeTabId, runningRefs);
-        useUiStore.getState().setActiveReferences(runningRefs);
-        const citedRefs = filterCitedReferences(combinedHtml, runningRefs);
-        return { sectionHtml, plainText: combinedPlainText.trim(), paperIds: allPaperIds, refsStructured: citedRefs };
+    // Associate & Think-Outside-the-Box — dialogue scaffolds run one-shot in the
+    // editor: the backend node variant grounds a single cross-domain / provocative
+    // development on the selected span (optionally steered by a `seed`).
+    if (step === 'associate' || step === 'thinkOutsideBox') {
+        const cfg = config as Extract<typeof config, { type: 'associate' | 'thinkOutsideBox' }>;
+        const res = await apiFetch('/api/agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                operation: skillByKey[step].editorBackendOp,
+                selectedText: annotation.selectedText,
+                nodeContent: { title: itemTitle, description: itemDesc },
+                userInput: { seed: cfg.seed || '', selectedText: annotation.selectedText },
+                context: { nodeId: activeTabId },
+            }),
+        });
+        const data = await res.json();
+        if (data.graphDelta) setGraphDelta(data.graphDelta);
+        const output = data.payload?.output || {};
+        const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
+        const allRefs = mergeReferences(existingRefs, refsStructured);
+        const nameHeading = output.name ? `<p><strong>${output.name}</strong></p>` : '';
+        let html = transformCitations(`${nameHeading}${markdownToHtml(output.description || '')}`, allRefs);
+        html = stripLegacyRefsBlocks(html);
+        const sectionHtml = buildSectionHtml(step, annotation.selectedText, html);
+        editorStore.updateTabReferences(activeTabId, allRefs);
+        useUiStore.getState().setActiveReferences(allRefs);
+        const citedRefs = filterCitedReferences(html, allRefs);
+        return { sectionHtml, plainText: `${output.name || ''}: ${output.description || ''}`, paperIds: data.payload?.paperIds || [], refsStructured: citedRefs };
     }
 
     return null;

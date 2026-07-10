@@ -46,19 +46,26 @@ export type TrajectoryNode = {
 // ---------------------------------------------------------------------------
 // Annotation + Pipeline types (new interaction model)
 // ---------------------------------------------------------------------------
+// The seven scaffolding functions, organized by the two thinking patterns they
+// support (Guilford's divergent vs. convergent production). Divergent scaffolds
+// expand the idea space; convergent scaffolds narrow it. See src/skills.ts for
+// the full registry (labels, colors, grouping, theory roots, backend ops).
 export type FunctionType =
-    | 'distill' | 'elaborate' | 'critique'
-    | 'frame' | 'synthesize' | 'infer';
+    // divergent
+    | 'frame' | 'associate' | 'thinkOutsideBox' | 'elaborate'
+    // convergent
+    | 'decompose' | 'critique' | 'synthesize';
 
 // Concise, usage-guiding descriptions for each scaffolding function.
 // Shown as tooltips in the annotation menu and as guidance in the Configure panel.
 export const FUNCTION_DESCRIPTIONS: Record<FunctionType, string> = {
     frame: 'Turn a vague observation into a sharp problem statement.',
-    distill: 'Unpack a broad concept into sharper, more specific sub-concepts.',
+    associate: 'Connect the idea to remote, cross-disciplinary concepts and analogies.',
+    thinkOutsideBox: 'Break the idea’s core assumptions with a bold, unconventional reframe.',
     elaborate: 'Expand a part with concrete detail, grounded in references you attach.',
-    synthesize: 'Combine several annotated parts into one unified, stronger idea.',
-    infer: 'Derive research questions, hypotheses, methods, or contributions from the idea.',
+    decompose: 'Break a broad concept into sharper, more specific sub-concepts.',
     critique: 'Stress-test the idea against your criteria and gaps in the literature.',
+    synthesize: 'Combine several annotated parts into one unified, stronger idea.',
 };
 
 // How a scaffold's output relates to the highlighted text:
@@ -69,67 +76,43 @@ export const FUNCTION_DESCRIPTIONS: Record<FunctionType, string> = {
 //                attaches below it as a collapsible block.
 export const SCAFFOLD_MODE: Record<FunctionType, 'replace' | 'additive'> = {
     frame: 'replace',
+    associate: 'additive',
+    thinkOutsideBox: 'additive',
     elaborate: 'additive',
-    distill: 'additive',
-    infer: 'additive',
-    synthesize: 'additive',
+    decompose: 'additive',
     critique: 'additive',
+    synthesize: 'additive',
 };
 
-export type InferenceType = 'research_questions' | 'hypotheses' | 'methodology' | 'contributions';
-
-/** A study component the Infer scaffold can generate. `id` is the key sent to the
-    backend; presets use stable ids while user-defined ones carry a `custom-` id and
-    their own label/description (the backend grounds generation on the description). */
-export interface InferComponent { id: string; label: string; description: string; grounded: boolean }
-
-export const INFER_PRESETS: InferComponent[] = [
-    { id: 'study_proposal', label: 'Study Proposal', description: 'A full proposal: title, problem statement, related work, proposed solution, and evaluation plan', grounded: true },
-    { id: 'research_questions', label: 'Research Questions', description: 'Empirically addressable questions that follow from the idea', grounded: true },
-    { id: 'hypotheses', label: 'Hypotheses', description: 'Testable predictions with theoretical rationale', grounded: true },
-    { id: 'methodology', label: 'Methodology', description: 'Appropriate research design and approach', grounded: false },
-    { id: 'contributions', label: 'Contributions', description: 'Theoretical, empirical, and practical contributions', grounded: false },
-];
-
-/** Reusable prompt configs surfaced as one-click chips in the baseline chat.
-    Each `prompt` is sent as the user message; the chat grounds it on the active
-    editor content and can cite literature, so these mirror the Infer presets but
-    on the free-form chat surface. Keep `study_proposal` aligned with the
-    backend `study_proposal` inference_label so both surfaces produce the same shape. */
-export interface ChatPromptConfig { id: string; label: string; description: string; prompt: string }
-
-export const CHAT_PROMPT_CONFIGS: ChatPromptConfig[] = [
-    {
-        id: 'study_proposal',
-        label: 'Study Proposal',
-        description: 'Title, problem statement, related work, proposed solution, and evaluation plan',
-        prompt:
-            'First check whether there is an actual idea or research topic to work from — ' +
-            'either in the editor content above or earlier in our conversation. ' +
-            'If there is NONE (the editor is empty and nothing has been discussed yet), do NOT ' +
-            'invent a topic or produce a generic proposal. Instead, reply with one short sentence ' +
-            'asking me what idea or research topic the study proposal should be about, then stop.\n\n' +
-            'Otherwise, generate a complete study proposal grounded in that idea, with these five ' +
-            'sections, each introduced by a bold header, in this exact order:\n' +
-            '1. **Title** — a concise, descriptive working title for the study.\n' +
-            '2. **Problem Statement** — what the problem is, and why it matters to solve it ' +
-            '(the potential impact of a solution).\n' +
-            '3. **Related Work** — the limitations of existing work, and the resulting opportunity ' +
-            'this study addresses.\n' +
-            '4. **Proposed Solution** — the novelty relative to related work (how it differs), and ' +
-            'why it is potentially better than existing solutions.\n' +
-            '5. **Evaluation Plan** — how the approach will be tested, and the metrics that matter.\n' +
-            'Where relevant, ground the Related Work and novelty claims in the literature with inline citations.',
-    },
-];
+/** One source picked on the working surface for Synthesize — a chat message or a
+    document passage. `text` is the content to combine; `id` keys selection/removal. */
+export interface SynthSource { id: string; text: string; label?: string; functionType?: FunctionType }
 
 export type AnnotationConfig =
-    | { type: 'distill'; selectedConcepts: string[]; appendExplanations: boolean }
+    // divergent
+    | { type: 'frame'; selectedIndex: number; refinement: string; focus?: string }
+    | { type: 'associate'; seed: string }
+    | { type: 'thinkOutsideBox'; seed: string }
     | { type: 'elaborate'; motivation: string; paperIds: string[]; paperObjects: any[] }
+    // convergent
+    | { type: 'decompose'; selectedConcepts: string[]; appendExplanations: boolean; focus?: string }
     | { type: 'critique'; mode: 'direct' | 'freeform'; selectedSets: string[]; freeformPrompt: string }
-    | { type: 'frame'; selectedIndex: number; refinement: string }
-    | { type: 'synthesize'; selectedAnnotationIds: string[]; direction: string }
-    | { type: 'infer'; inferenceTypes: string[]; direction: string }
+    | { type: 'synthesize'; selectedAnnotationIds: string[]; direction: string; sourceItems?: SynthSource[] }
+
+/** One step in a human-in-the-loop chat scaffold sequence. Produced by the backend
+    planner (/api/pipeline/plan), previewed/edited in ChatPlanPreview, then sent back
+    to /api/pipeline/execute. `options` carries the pre-generated framings/domain map
+    for frame/decompose so the approved choice runs verbatim; `config` holds the
+    editable per-step settings in AnnotationConfig shape. */
+export interface PlanStep {
+    id: string;
+    functionType: FunctionType;
+    selectedText: string;
+    rationale: string;
+    /** Pre-generated options for frame (framing[]) / decompose (domain→concepts map). */
+    options?: any;
+    config: AnnotationConfig;
+}
 
 /** Standard idea-quality evaluation frameworks for the critique "Direct" mode.
     Each set maps to an established framework; its metrics carry the descriptions

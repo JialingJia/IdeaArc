@@ -31,8 +31,8 @@ interface PregenArgs {
 }
 
 /**
- * Pre-generate options for an annotation (distill / frame initial call), link
- * any discovered papers, merge references, and — for distill — fire the
+ * Pre-generate options for an annotation (decompose / frame initial call), link
+ * any discovered papers, merge references, and — for decompose — fire the
  * theoretical-taxonomy detection. Shared by the floating menu and Apply All.
  */
 export async function pregenerateAnnotation({
@@ -46,7 +46,7 @@ export async function pregenerateAnnotation({
     const { updateAnnotationOptions, setAnnotationTheories } = useAnnotationStore.getState();
     const { setGraphDelta, setActiveReferences } = useUiStore.getState();
 
-    const needsPreGen = ['distill', 'frame'].includes(functionType);
+    const needsPreGen = ['decompose', 'frame'].includes(functionType);
     if (!needsPreGen) {
         updateAnnotationOptions(annotationId, null, 'ready');
         return;
@@ -92,13 +92,13 @@ export async function pregenerateAnnotation({
 
         updateAnnotationOptions(annotationId, data.payload?.output, 'ready', data.payload?.refsStructured || []);
 
-        // For distill: fire a parallel theory detection call (non-blocking)
-        if (functionType === 'distill') {
+        // For decompose: fire a parallel theory detection call (non-blocking)
+        if (functionType === 'decompose') {
             apiFetch('/api/agent', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    operation: 'distill',
+                    operation: 'decompose',
                     selectedText,
                     nodeContent: { title, description },
                     userInput: { nodeId: tabId, subOperation: 'theoretical_taxonomy' },
