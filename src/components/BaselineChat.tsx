@@ -158,6 +158,9 @@ export function BaselineChat() {
     const [popoverSkill, setPopoverSkill] = useState<FunctionType | null>(null);
     const [skillConfigs, setSkillConfigs] = useState<Record<string, AnnotationConfig>>({});
     const [skillOptions, setSkillOptions] = useState<Record<string, any>>({});
+    // Detected theoretical taxonomies for decompose (framework name -> subtypes),
+    // fetched in parallel during pre-gen. Mirrors the editor's annotation.theoreticalFrameworks.
+    const [skillTheories, setSkillTheories] = useState<Record<string, Record<string, string[]>>>({});
     // The prior message the armed skill operates on (default: whole conversation).
     const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
 
@@ -216,6 +219,7 @@ export function BaselineChat() {
                 // config modal — the guide (highlight → generate) lives inside it.
                 patchConfig(key, { focus: '', selectedIndex: -1, selectedConcepts: [] });
                 setSkillOptions(prev => { const n = { ...prev }; delete n[key]; return n; });
+                setSkillTheories(prev => { const n = { ...prev }; delete n[key]; return n; });
                 setPopoverSkill(key);
             } else {
                 // Other single scaffolds have no pre-generation — open the config now.
@@ -703,7 +707,7 @@ export function BaselineChat() {
             body = {
                 operation: 'decompose', selectedText: focusText,
                 nodeContent: { title, description },
-                userInput: { subOperation: 'finalize', selectedConcepts: cfg.selectedConcepts, appendExplanations: cfg.appendExplanations, nodeId: activeTabId, theoreticalFrameworks: {} },
+                userInput: { subOperation: 'finalize', selectedConcepts: cfg.selectedConcepts, appendExplanations: cfg.appendExplanations, nodeId: activeTabId, theoreticalFrameworks: skillTheories['decompose'] || {} },
             };
         } else if (key === 'frame') {
             const framings = skillOptions['frame'] || [];
@@ -810,6 +814,25 @@ export function BaselineChat() {
             });
             const data = await res.json();
             setSkillOptions(prev => ({ ...prev, [key]: data.payload?.output ?? (key === 'frame' ? [] : {}) }));
+
+            // For decompose: fire a parallel theoretical-taxonomy detection call
+            // (non-blocking) so theory-grounded concepts get canonical, framework-
+            // anchored definitions at finalize — parity with the editor version.
+            if (key === 'decompose') {
+                apiFetch('/api/agent', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        operation: 'decompose', selectedText: focus,
+                        nodeContent: { title, description },
+                        userInput: { nodeId: activeTabId, subOperation: 'theoretical_taxonomy' },
+                    }),
+                }).then(r => r.json()).then(theoryData => {
+                    const theories: Record<string, string[]> = theoryData.payload?.output || {};
+                    if (Object.keys(theories).length > 0) {
+                        setSkillTheories(prev => ({ ...prev, decompose: theories }));
+                    }
+                }).catch(() => {});
+            }
         } catch (err) { console.error('Option pre-gen failed:', err); }
     };
 
@@ -1286,6 +1309,7 @@ export function BaselineChat() {
                             functionType={popoverSkill}
                             config={configFor(popoverSkill)}
                             options={skillOptions[popoverSkill]}
+                            theoreticalFrameworks={skillTheories[popoverSkill]}
                             selectedText={targetContent().description}
                             tabId={activeTabId}
                             onConfigChange={(patch) => patchConfig(popoverSkill, patch)}
