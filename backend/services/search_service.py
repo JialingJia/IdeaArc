@@ -8,6 +8,14 @@ from typing import List, Dict
 # Load OpenAlex API key from environment
 OPENALEX_KEY = os.environ.get("OpenAlex_Key")
 
+# Load Exa API key (Layer 2 full-text fetch). Optional: when unset, the
+# full-text layer degrades gracefully to abstract-only.
+EXA_KEY = os.environ.get("EXA_API_KEY")
+
+# Default number of candidates a search returns. This is a request ceiling —
+# the abstract filter and title dedup below often trim the actual count lower.
+DEFAULT_SEARCH_LIMIT = 15
+
 # ---------------------------------------------------------------------------
 # OpenAlex Helpers
 # ---------------------------------------------------------------------------
@@ -26,7 +34,7 @@ def reconstruct_abstract(inv_idx: dict) -> str:
         print(f"Error reconstructing abstract: {e}")
         return ""
 
-def search_openalex(query: str, offset: int = 0, limit: int = 10, sort_by: str = "relevance") -> list:
+def search_openalex(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> list:
     """Helper to query OpenAlex API"""
     url = "https://api.openalex.org/works"
     page = math.floor(offset / limit) + 1
@@ -56,7 +64,7 @@ def search_openalex(query: str, offset: int = 0, limit: int = 10, sort_by: str =
         print(f"OpenAlex API error: {e}")
         return []
 
-def search_arxiv(query: str, limit: int = 10) -> list:
+def search_arxiv(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list:
     """Helper to query ArXiv API using the arxiv library"""
     try:
         client = arxiv.Client()
@@ -86,7 +94,7 @@ def _normalize_title(title: str) -> str:
     return re.sub(r'[^a-z0-9 ]', '', (title or '').lower()).strip()
 
 
-def hybrid_search(query: str, offset: int = 0, limit: int = 10, sort_by: str = "relevance") -> list:
+def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> list:
     """Unified search: queries OpenAlex, falls back to ArXiv, returns standardized paper dicts.
     sort_by: 'relevance' (default, best semantic match) or 'citations' (ranked by citation count).
     """
@@ -244,3 +252,99 @@ def fetch_article_abstract(identifier: str, graph=None) -> str:
     except Exception as e:
         print(f"Error fetching article abstract for {identifier}: {e}")
         return f"Source: OpenAlex\nTitle: {identifier}\nAuthors: \nYear: \nURL: N/A\nAbstract: (Content unavailable)"
+
+
+# ---------------------------------------------------------------------------
+# Layer 2: full-text fetch via Exa
+# ---------------------------------------------------------------------------
+def fetch_article_fulltext(
+    identifier: str,
+    url: str = "",
+    title: str = "",
+    graph=None,
+    char_budget: int = 6000,
+) -> dict:
+    """Layer 2 enrichment: fetch full body text + query-relevant highlights via Exa.
+
+    Layer 1 (OpenAlex/ArXiv) gives structured metadata + an abstract; this layer
+    pulls the actual document body so an agent can ground claims on more than a
+    ~200-word abstract.
+
+    Returns a dict: {"text": <full text, truncated to char_budget>,
+                      "highlights": [<passage>, ...], "source_url": <url>}.
+    Returns {} when Exa is unavailable or nothing is found, so callers can
+    silently fall back to abstract-only behaviour.
+
+    Args:
+        identifier: Paper node id (used for KG caching).
+        url:        Resolvable landing page / DOI URL to fetch directly.
+        title:      Paper title, used to locate the doc when no url is given.
+        graph:      Optional UserKnowledgeGraph for read-through / write-back cache.
+        char_budget: Max characters of full text to keep (bounds prompt size).
+    """
+    # 1. Read-through cache: return previously fetched full text if present.
+    if graph:
+        try:
+            node = graph.get_node(identifier)
+            if node and node.get("fulltext"):
+                return {
+                    "text": node.get("fulltext", ""),
+                    "highlights": node.get("highlights") or [],
+                    "source_url": node.get("url", url),
+                }
+        except Exception:
+            pass  # Fall through to a live fetch if the cache lookup fails.
+
+    # 2. No key → degrade gracefully to abstract-only.
+    if not EXA_KEY:
+        return {}
+
+    try:
+        from exa_py import Exa  # Imported lazily so the dep is optional.
+        exa = Exa(EXA_KEY)
+
+        highlights_opts = {"num_sentences": 3, "highlights_per_url": 5}
+        if title:
+            highlights_opts["query"] = title
+
+        result = None
+        if url:
+            # Prefer fetching the exact document we already have a URL for.
+            result = exa.get_contents([url], text=True, highlights=highlights_opts)
+        elif title:
+            # Otherwise locate the doc by title, then pull its contents.
+            result = exa.search_and_contents(
+                title, text=True, highlights=highlights_opts, num_results=1
+            )
+
+        docs = getattr(result, "results", None) if result else None
+        if not docs:
+            return {}
+
+        doc = docs[0]
+        text = (getattr(doc, "text", "") or "")[:char_budget]
+        highlights = list(getattr(doc, "highlights", None) or [])
+        source_url = getattr(doc, "url", None) or url
+
+        if not text and not highlights:
+            return {}
+
+        payload = {"text": text, "highlights": highlights, "source_url": source_url}
+        print(
+            f"[Exa] full-text OK for {identifier}: "
+            f"{len(text)} chars, {len(highlights)} highlights, url={source_url}"
+        )
+
+        # 3. Write-through cache so repeated elaborations don't re-hit Exa.
+        if graph:
+            try:
+                graph.update_node(
+                    identifier, fulltext=text, highlights=highlights
+                )
+            except Exception:
+                pass
+
+        return payload
+    except Exception as e:
+        print(f"Exa full-text fetch failed for {identifier}: {e}")
+        return {}

@@ -414,6 +414,18 @@ class UserKnowledgeGraph:
             self._mark_dirty()
         return node_id
 
+    def update_node(self, node_id: str, **attrs) -> bool:
+        """Merge arbitrary attributes into an existing node. Returns True if the
+        node existed and was updated. Used to cache enrichment data (e.g. Exa
+        full text) on a Paper node without going through add_paper's whitelist.
+        """
+        with self._lock:
+            if node_id not in self._nodes:
+                return False
+            self._nodes[node_id].update(attrs)
+            self._mark_dirty()
+        return True
+
     def add_concept(self, label: str) -> str:
         """Upsert a Concept node. Returns node id (= label normalised to lowercase)."""
         node_id = f"concept:{label.strip().lower()}"

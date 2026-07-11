@@ -4,7 +4,7 @@ import threading
 import concurrent.futures
 import arxiv
 
-from services.search_service import fetch_article_abstract, hybrid_search
+from services.search_service import fetch_article_abstract, fetch_article_fulltext, hybrid_search, DEFAULT_SEARCH_LIMIT
 from services.graph_service import ingest_paper_unified
 from agents.text_agent import _run_chain, clean_json_string
 from agents.dialogue_agent import react_agent
@@ -101,7 +101,8 @@ def _enrich_with_papers(graph, node_id: str, query: str, max_papers: int = 8):
 
     if not papers and query:
         try:
-            results = hybrid_search(query, limit=max_papers)
+            # Search broadly (Layer 1), but keep the prompt slice modest below.
+            results = hybrid_search(query, limit=DEFAULT_SEARCH_LIMIT)
             for r in results:
                 # Fix: Use unified ingestion
                 ingest_paper_unified(graph, r, link_to_node=node_id)
@@ -235,8 +236,8 @@ If no relevant papers can be found, return an empty list: [].
                 query = f"{query} {task_context}".strip()[:300]
             if query:
                 print(f"[_gap_aware_enrich] Direct-search fallback. Query: {query[:150]}")
-                direct_results = hybrid_search(query, limit=5)
-                for p in direct_results[:5]:
+                direct_results = hybrid_search(query, limit=10)
+                for p in direct_results[:10]:
                     norm_id = ingest_paper_unified(graph, p, link_to_node=node_ids[0] if node_ids else None)
                     selected_ids.append(norm_id)
         except Exception as search_err:
@@ -244,7 +245,7 @@ If no relevant papers can be found, return an empty list: [].
 
     # Gather selected papers from the graph
     abstracts_parts, refs_parts, paper_ids, refs_structured = [], [], [], []
-    for i, pid in enumerate(selected_ids[:8], start=start_index):  # Cap at 8 total for context limits
+    for i, pid in enumerate(selected_ids[:10], start=start_index):  # Cap at 10 total for context limits
         node = graph.get_node(pid)
         if node and node.get("type") == "Paper":
             abstract_full = (node.get("abstract", "") or "").strip()
@@ -918,7 +919,31 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
         def fetch_and_parse(index_aid):
             idx, aid = index_aid
-            return idx, aid, fetch_article_abstract(aid, graph=graph)
+            abs_text = fetch_article_abstract(aid, graph=graph)
+            # Layer 2: best-effort full-text enrichment. Parse the url/title out
+            # of the abstract block so Exa can locate the document; a failure
+            # degrades silently to abstract-only.
+            extra = ""
+            try:
+                _url, _title = "", ""
+                for _line in abs_text.split("\n"):
+                    if _line.startswith("URL: "):
+                        _url = _line[5:].strip()
+                    elif _line.startswith("Title: "):
+                        _title = _line[7:].strip()
+                if _url == "N/A":
+                    _url = ""
+                ft = fetch_article_fulltext(aid, url=_url, title=_title, graph=graph)
+                if ft:
+                    parts = []
+                    if ft.get("highlights"):
+                        parts.append("Key passages: " + " […] ".join(ft["highlights"]))
+                    if ft.get("text"):
+                        parts.append("Full text excerpt: " + ft["text"])
+                    extra = "\n".join(parts)
+            except Exception as _e:
+                print(f"[elaborate] full-text enrichment skipped for {aid}: {_e}")
+            return idx, aid, abs_text, extra
 
         fetched_results = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
@@ -927,7 +952,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         fetched_results.sort(key=lambda x: x[0])
 
         manual_refs_structured = []
-        for index, aid, abs_text in fetched_results:
+        for index, aid, abs_text, extra in fetched_results:
             current_idx = start_idx + index + 1
             lines = abs_text.split("\n")
             source = lines[0].replace("Source: ", "") if lines else aid
@@ -956,8 +981,11 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             author_str = _apa_author_string(authors)
             author_date = f"({author_str}, {year})" if year else f"({author_str})"
 
+            # Append Layer 2 full-text passages to the prompt context only —
+            # kept out of abstract_body above so ingestion stores just the abstract.
+            block_text = f"{abs_text}\n{extra}" if extra else abs_text
             abstracts.append(
-                f"[{current_idx}] PaperId: {aid} | Cite as: {author_date}[PAPER:{aid}]\n{abs_text}"
+                f"[{current_idx}] PaperId: {aid} | Cite as: {author_date}[PAPER:{aid}]\n{block_text}"
             )
             reference_list.append(f"[{current_idx}] {title}. {source}. {url}" if url else f"[{current_idx}] {title}. {source}.")
 

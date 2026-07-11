@@ -3,7 +3,7 @@ from langchain_core.tools import tool
 import json
 from langgraph.prebuilt import create_react_agent
 from agents.text_agent import llm
-from services.search_service import hybrid_search
+from services.search_service import hybrid_search, fetch_article_fulltext, DEFAULT_SEARCH_LIMIT
 from services.graph_service import ingest_paper_unified
 from knowledge_graph import get_user_graph
 
@@ -13,7 +13,7 @@ def search_papers(
     config: RunnableConfig
 ) -> str:
     """
-    Search OpenAlex or ArXiv for academic papers related to a query. Returns up to 3 results.
+    Search OpenAlex or ArXiv for academic papers related to a query. Returns up to 15 results.
     Automatically links discovered papers to the current idea node.
     """
     uid = config.get("configurable", {}).get("uid")
@@ -23,7 +23,7 @@ def search_papers(
     graph = get_user_graph(uid) if uid else get_user_graph()
     
     try:
-        results = hybrid_search(query, limit=5)  # Issue 3: raised from 3 for better coverage
+        results = hybrid_search(query, limit=DEFAULT_SEARCH_LIMIT)  # raised for better coverage
             
         if not results:
             return "No results found."
@@ -91,5 +91,43 @@ def query_graph(node_id: str, relations: str = "", depth: int = 2, *, config: Ru
     ]
     return json.dumps({"relatedPapers": papers, "relatedConcepts": concepts})
 
+@tool
+def get_full_text(paper_id: str, config: RunnableConfig) -> str:
+    """
+    Retrieve the full body text and key passages of ONE paper you already found
+    via search_papers. Use this only when the abstract is not enough to answer a
+    specific question and you need the paper's actual content. Pass the paper's
+    ID (the 'ID:' value from search_papers, e.g. 'openalex:W123' or 'arxiv:...').
+
+    Returns the paper's key passages plus a full-text excerpt, or a short notice
+    if full text is unavailable (in which case rely on the abstract).
+    """
+    uid = config.get("configurable", {}).get("uid")
+    graph = get_user_graph(uid) if uid else get_user_graph()
+
+    # Look up cached metadata (url/title) so Exa can resolve the document.
+    node = graph.get_node(paper_id) or {}
+    url = node.get("url", "") or ""
+    title = node.get("title", "") or ""
+
+    try:
+        ft = fetch_article_fulltext(paper_id, url=url, title=title, graph=graph)
+    except Exception as e:
+        return f"Could not retrieve full text for {paper_id}: {e}"
+
+    if not ft:
+        return (
+            f"Full text is unavailable for {paper_id} "
+            "(no Exa key, or the document could not be located). "
+            "Rely on the abstract from search_papers."
+        )
+
+    parts = [f"Full text for {paper_id}" + (f" — {title}" if title else "")]
+    if ft.get("highlights"):
+        parts.append("Key passages:\n- " + "\n- ".join(ft["highlights"]))
+    if ft.get("text"):
+        parts.append("Full text excerpt:\n" + ft["text"])
+    return "\n\n".join(parts)
+
 # ReAct agent (used for dialogue operations)
-react_agent = create_react_agent(llm, [search_papers, query_graph])
+react_agent = create_react_agent(llm, [search_papers, query_graph, get_full_text])
