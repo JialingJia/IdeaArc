@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
+import { ExampleMenu } from './ExampleMenu';
+import { exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 import { FloatingAnnotationMenu } from './FloatingAnnotationMenu';
 import { PassageSelectLayer } from './PassageSelectLayer';
 
@@ -305,7 +307,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         if (editor.isFocused) return;
         const incoming = buildEditorContent(activeTab.content);
         if (incoming !== editor.getHTML()) {
-            editor.commands.setContent(incoming, false);
+            editor.commands.setContent(incoming, { emitUpdate: false });
         }
     }, [activeTab?.content, editor, buildEditorContent]);
 
@@ -362,6 +364,14 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         root.addEventListener('click', onClick);
         return () => { root?.removeEventListener('click', onClick); };
     }, [editor, setActiveAnnotationId]);
+
+    // Load a ready-made example idea into a fresh tab (tool-learning phase). A new tab
+    // keeps the participant's current work untouched.
+    const loadExample = (e: ExampleIdea) => {
+        const id = uuidv4();
+        addTab({ id, title: e.title, content: exampleToHtml(e), historyCursor: null });
+        setActiveTab(id);
+    };
 
     // Fix 1: Clear entire session — editor content, annotations, references, backend KG
     const handleClearSession = async () => {
@@ -1230,6 +1240,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                 <HelpCircle size={14} /> Tutorial
                             </button>
                         )}
+                        <ExampleMenu onSelect={loadExample} />
                         <button
                             className="session-btn session-btn--danger"
                             onClick={handleClearSession}

@@ -3,6 +3,8 @@ import type { CSSProperties } from 'react';
 import { Send, Copy, Check, MessageSquare, Settings2, X, Crosshair, Plus, Square, ListOrdered, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
+import { ExampleMenu } from './ExampleMenu';
+import { exampleToPlainText, type ExampleIdea } from '../data/exampleIdeas';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -91,6 +93,21 @@ export function BaselineChat() {
     const createConversation = () => {
         const id = uuidv4();
         addTab({ id, title: 'New chat', content: '', historyCursor: null });
+        setActiveTab(id);
+    };
+    // Load a ready-made example idea into a fresh conversation (tool-learning phase),
+    // seeded as a single user message — reads as the participant's own idea, enables the
+    // scaffold chips, and fires no AI call. Written to the tab's history key BEFORE the
+    // switch so the tab-change load effect reads it back instead of overwriting it.
+    const loadExample = (e: ExampleIdea) => {
+        const id = uuidv4();
+        const msg: ChatMessage = {
+            id: Date.now().toString(),
+            role: 'user',
+            content: exampleToPlainText(e),
+        };
+        localStorage.setItem(historyKey(id), JSON.stringify([msg]));
+        addTab({ id, title: e.title, content: '', historyCursor: null });
         setActiveTab(id);
     };
     const deleteConversation = async (id: string) => {
@@ -910,6 +927,7 @@ export function BaselineChat() {
                                 ? <><X size={14} /> Close Tutorial</>
                                 : <><HelpCircle size={14} /> Tutorial</>}
                         </button>
+                        <ExampleMenu onSelect={loadExample} />
                         <button
                             className="session-btn session-btn--danger"
                             onClick={handleClearChat}
