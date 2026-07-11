@@ -163,6 +163,28 @@ export const useEditorStore = create<EditorState>()(
     )
 );
 
+const EDITOR_STORAGE_KEY = 'ideatracker-editor-storage';
+
+// --- CROSS-TAB SYNC ---
+// zustand's persist keeps each browser tab's store independent — a write in one
+// tab isn't seen by the others. But chat and editor can run in separate tabs
+// (e.g. "Add to editor" from the chat tab while the editor tab is open), and the
+// firestoreStorage always mirrors to localStorage immediately, so we can pick up
+// another tab's write via the `storage` event and rehydrate. The event only
+// fires in tabs OTHER than the writer, and rehydrate re-writing the identical
+// value doesn't emit another event, so this can't loop.
+//
+// Without this, the editor tab (a) never reflects the chat tab's append live, and
+// (b) later persists its own stale in-memory state back over localStorage, so a
+// refresh loses the appended content.
+if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (e) => {
+        if (e.key === EDITOR_STORAGE_KEY && e.newValue) {
+            useEditorStore.persist.rehydrate();
+        }
+    });
+}
+
 /**
  * Utility to manually trigger a re-sync when auth state changes.
  * This should be called by the AuthGate or top-level component.

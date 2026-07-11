@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
@@ -16,8 +16,9 @@ import {
     Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
     List, ListOrdered,
     X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, PlusCircle, Trash2,
-    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight
+    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight, MessageSquare
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
 import { FloatingAnnotationMenu } from './FloatingAnnotationMenu';
 import { PassageSelectLayer } from './PassageSelectLayer';
@@ -88,6 +89,7 @@ function mapSuggestionConfig(functionType: FunctionType, cfg: Record<string, any
 }
 
 export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
+    const navigate = useNavigate();
     const activeTabId = useEditorStore(state => state.activeTabId);
     const tabs = useEditorStore(state => state.tabs);
     const updateTabContent = useEditorStore(state => state.updateTabContent);
@@ -245,16 +247,24 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
     // Strip legacy refs blocks AND only *dangling* annotation marks (ids with no backing
     // store data for this tab). Marks that still have a live annotation are preserved so
     // annotations don't disappear when switching tabs.
+    // Normalize stored HTML for the editor: drop legacy refs blocks and any
+    // *dangling* annotation marks (ids with no backing store data for this tab).
+    // Shared by the tab-switch loader and the external-change sync below so both
+    // produce byte-identical content (otherwise the sync would false-positive).
+    const buildEditorContent = useCallback((raw: string | undefined) => {
+        const validIds = new Set(
+            useAnnotationStore.getState().annotations
+                .filter(a => a.tabId === activeTabId)
+                .map(a => a.id)
+        );
+        return stripLegacyRefsBlocks(raw || '')
+            .replace(/<span[^>]+data-annotation-id="([^"]*)"[^>]*>(.*?)<\/span>/gs,
+                (match, id, inner) => (validIds.has(id) ? match : inner));
+    }, [activeTabId]);
+
     useEffect(() => {
         if (editor && activeTab && !activeTab.isTutorial) {
-            const validIds = new Set(
-                useAnnotationStore.getState().annotations
-                    .filter(a => a.tabId === activeTabId)
-                    .map(a => a.id)
-            );
-            const stripped = stripLegacyRefsBlocks(activeTab.content || '')
-                .replace(/<span[^>]+data-annotation-id="([^"]*)"[^>]*>(.*?)<\/span>/gs,
-                    (match, id, inner) => (validIds.has(id) ? match : inner));
+            const stripped = buildEditorContent(activeTab.content);
             editor.commands.setContent(stripped);
 
             // Re-collapse superseded originals on (re)load — fold state is ephemeral,
@@ -279,6 +289,25 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             }
         }
     }, [activeTabId, editor]);
+
+    // Reflect EXTERNAL content changes into the live editor. The loader above only
+    // fires on tab switch (deps: activeTabId), so when another browser tab appends
+    // to this same idea — e.g. the chat tab's "Add to editor" propagating here via
+    // the cross-tab store sync — the store's content updates but the mounted editor
+    // wouldn't repaint. Re-seed it whenever the stored content diverges from what's
+    // on screen. Guards:
+    //   • !isFocused — never disrupt the user's own in-progress typing (local edits
+    //     round-trip through onUpdate and already match, so there's nothing to do).
+    //   • setContent(..., false) — don't emit an update, so this can't loop back
+    //     into the store and re-trigger itself.
+    useEffect(() => {
+        if (!editor || editor.isDestroyed || !activeTab || activeTab.isTutorial) return;
+        if (editor.isFocused) return;
+        const incoming = buildEditorContent(activeTab.content);
+        if (incoming !== editor.getHTML()) {
+            editor.commands.setContent(incoming, false);
+        }
+    }, [activeTab?.content, editor, buildEditorContent]);
 
     // Publish active tab's references to the floating panel.
     useEffect(() => {
@@ -1185,6 +1214,13 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
 
                     {/* Same pair, same order, same icons as the chat header. */}
                     <div className="session-actions">
+                        <button
+                            className="session-btn"
+                            onClick={() => navigate('/chat')}
+                            title="Switch to the chat interface"
+                        >
+                            <MessageSquare size={14} /> Chat
+                        </button>
                         {!isBaseline && (
                             <button
                                 className="session-btn"

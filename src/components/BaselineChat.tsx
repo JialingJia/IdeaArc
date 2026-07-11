@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Send, Copy, Check, MessageSquare, Settings2, X, Crosshair, Plus, Square, ListOrdered, Highlighter, Loader2, HelpCircle, Trash2 } from 'lucide-react';
+import { Send, Copy, Check, MessageSquare, Settings2, X, Crosshair, Plus, Square, ListOrdered, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
@@ -70,6 +71,7 @@ function loadHistory(tabId: string | null | undefined): ChatMessage[] {
 }
 
 export function BaselineChat() {
+    const navigate = useNavigate();
     const activeTabId = useEditorStore((state) => state.activeTabId);
     const activeTab = useEditorStore((state) => state.tabs.find(t => t.id === state.activeTabId));
     // Conversations reuse editor tabs (chat history is already keyed per-tab).
@@ -78,6 +80,7 @@ export function BaselineChat() {
     const setActiveTab = useEditorStore((state) => state.setActiveTab);
     const closeTab = useEditorStore((state) => state.closeTab);
     const updateTabContent = useEditorStore((state) => state.updateTabContent);
+    const updateTabReferences = useEditorStore((state) => state.updateTabReferences);
     // Conversation list excludes the tutorial tab.
     const conversations = tabs.filter((t) => !t.isTutorial);
     // Inline-rename state for a conversation title.
@@ -119,6 +122,7 @@ export function BaselineChat() {
     const [chatInput, setChatInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [addedId, setAddedId] = useState<string | null>(null);
     const [isBackendWaiting, setIsBackendWaiting] = useState(false);
     // Armed skills steer the NEXT send. ONE armed skill → single-scaffold behavior
     // (config via the gear popover). TWO OR MORE → the sequence flow: the backend
@@ -287,6 +291,32 @@ export function BaselineChat() {
         } catch (err) {
             console.error('Failed to copy text: ', err);
         }
+    };
+
+    // Append an assistant message to the shared editor document for this tab.
+    // The editor lives on a separate route (it isn't mounted here), so we write
+    // straight to the store — DocumentEditor seeds its content from the tab on
+    // mount, so the appended block appears when the user switches to the editor.
+    const handleAddToEditor = (msg: ChatMessage) => {
+        if (!activeTabId) return;
+        // Scaffold results already carry rendered HTML; plain replies are markdown.
+        // Either way, link citations to sessionRefs so they resolve in the editor.
+        const html = msg.html
+            ? citeLinksFromHtml(msg.html, sessionRefs)
+            : markdownToHtml(transformCitations(msg.content || '', sessionRefs));
+        if (!html.trim()) return;
+
+        const tab = useEditorStore.getState().tabs.find((t) => t.id === activeTabId);
+        updateTabContent(activeTabId, (tab?.content || '') + html);
+
+        // Carry over the message's references so the editor's References panel and
+        // any [n] citations in the appended block resolve.
+        if (msg.refsStructured && msg.refsStructured.length) {
+            updateTabReferences(activeTabId, mergeReferences(tab?.references, msg.refsStructured));
+        }
+
+        setAddedId(msg.id);
+        setTimeout(() => setAddedId(null), 2000);
     };
 
     const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -866,6 +896,13 @@ export function BaselineChat() {
                     <div className="session-actions">
                         <button
                             className="session-btn"
+                            onClick={() => navigate('/scaffold')}
+                            title="Switch to the editor interface"
+                        >
+                            <FileText size={14} /> Editor
+                        </button>
+                        <button
+                            className="session-btn"
                             onClick={() => setShowTutorial(v => !v)}
                             title="How the scaffolding functions work"
                         >
@@ -965,6 +1002,21 @@ export function BaselineChat() {
                                                     >
                                                         {copiedId === msg.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
                                                         {copiedId === msg.id ? 'Copied' : 'Copy'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleAddToEditor(msg)}
+                                                        style={{
+                                                            display: 'flex', alignItems: 'center', gap: '4px',
+                                                            background: 'none', border: '1px solid #e2e8f0',
+                                                            borderRadius: '4px', padding: '4px 8px',
+                                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
+                                                            transition: 'all 0.2s', backgroundColor: addedId === msg.id ? '#f0fdf4' : 'transparent',
+                                                            borderColor: addedId === msg.id ? '#bbf7d0' : '#e2e8f0'
+                                                        }}
+                                                        title="Append this message to the editor document"
+                                                    >
+                                                        {addedId === msg.id ? <Check size={12} color="#16a34a" /> : <FilePlus size={12} />}
+                                                        {addedId === msg.id ? 'Added' : 'Add to editor'}
                                                     </button>
                                                     <button
                                                         onClick={() => setTargetMessageId(targetMessageId === msg.id ? null : msg.id)}
