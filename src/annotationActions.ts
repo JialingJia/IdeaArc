@@ -43,7 +43,7 @@ export async function pregenerateAnnotation({
     title,
     description,
 }: PregenArgs): Promise<void> {
-    const { updateAnnotationOptions, setAnnotationTheories } = useAnnotationStore.getState();
+    const { updateAnnotationOptions, updateAnnotationConfig } = useAnnotationStore.getState();
     const { setGraphDelta, setActiveReferences } = useUiStore.getState();
 
     const needsPreGen = ['decompose', 'frame'].includes(functionType);
@@ -53,6 +53,31 @@ export async function pregenerateAnnotation({
     }
 
     updateAnnotationOptions(annotationId, null, 'loading');
+
+    // Decompose Stage 1: extract the concepts to pick from. Domain and framework
+    // breakdowns run on-demand inside DecomposeConfig once the user picks a concept.
+    if (functionType === 'decompose') {
+        try {
+            const res = await apiFetch('/api/agent', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    operation: 'decompose',
+                    selectedText,
+                    nodeContent: { title, description },
+                    userInput: { nodeId: tabId, subOperation: 'extract' },
+                }),
+            });
+            const data = await res.json();
+            const concepts: string[] = data.payload?.extractedConcepts || data.payload?.output || [];
+            updateAnnotationConfig(annotationId, { extractedConcepts: concepts, activeConcept: '', selectedConcepts: [] } as any);
+            updateAnnotationOptions(annotationId, {}, 'ready');
+        } catch (err) {
+            console.error('Pre-gen failed:', err);
+            updateAnnotationOptions(annotationId, null, 'error');
+        }
+        return;
+    }
     try {
         const res = await apiFetch('/api/agent', {
             method: 'POST',
@@ -91,25 +116,6 @@ export async function pregenerateAnnotation({
         }
 
         updateAnnotationOptions(annotationId, data.payload?.output, 'ready', data.payload?.refsStructured || []);
-
-        // For decompose: fire a parallel theory detection call (non-blocking)
-        if (functionType === 'decompose') {
-            apiFetch('/api/agent', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    operation: 'decompose',
-                    selectedText,
-                    nodeContent: { title, description },
-                    userInput: { nodeId: tabId, subOperation: 'theoretical_taxonomy' },
-                }),
-            }).then(r => r.json()).then(theoryData => {
-                const theories: Record<string, string[]> = theoryData.payload?.output || {};
-                if (Object.keys(theories).length > 0) {
-                    setAnnotationTheories(annotationId, theories);
-                }
-            }).catch(() => {});
-        }
     } catch (err) {
         console.error('Pre-gen failed:', err);
         updateAnnotationOptions(annotationId, null, 'error');

@@ -26,6 +26,8 @@ export interface ScaffoldConfigProps {
     options?: any;
     /** Known theoretical frameworks detected for Decompose. */
     theoreticalFrameworks?: Record<string, string[]>;
+    /** Replace the theoretical frameworks map (Decompose on-demand "find/more"). */
+    onFrameworksChange?: (frameworks: Record<string, string[]>) => void;
     /** The text the scaffold operates on (annotation span, or chat target). For
         frame/decompose in chat this is the highlighted message selection captured
         by the guided flow; in the editor it's the annotation span. */
@@ -107,22 +109,84 @@ export function effectiveFocus(focus: string | undefined, base: string): string 
 // ---------------------------------------------------------------------------
 // Decompose Config (formerly Distill)
 // ---------------------------------------------------------------------------
-export function DecomposeConfig({ config, options, theoreticalFrameworks, selectedText, tabId, onConfigChange, onOptionsChange }: ScaffoldConfigProps) {
+export function DecomposeConfig({ config, options, theoreticalFrameworks, selectedText, tabId, onConfigChange, onOptionsChange, onFrameworksChange }: ScaffoldConfigProps) {
     const setGraphDelta = useUiStore(s => s.setGraphDelta);
-    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const [busy, setBusy] = useState<null | 'domains' | 'frameworks' | string>(null);
     const [newDomainInput, setNewDomainInput] = useState('');
-    const [editingConcept, setEditingConcept] = useState<{ domain: string; oldName: string; value: string } | null>(null);
+    const [newConceptInput, setNewConceptInput] = useState('');
+    const [addingConcept, setAddingConcept] = useState(false);
+    const [addingDomain, setAddingDomain] = useState(false);
+    const [editing, setEditing] = useState<{ domain: string; oldName: string; value: string } | null>(null);
     const cfg = config as Extract<AnnotationConfig, { type: 'decompose' }>;
     const domains: Record<string, string[]> = options || {};
+    const frameworks: Record<string, string[]> = theoreticalFrameworks || {};
     const focusText = effectiveFocus(cfg.focus, selectedText);
+    const extracted = cfg.extractedConcepts || [];
+    const active = cfg.activeConcept || '';
+
+    // A backend decompose call, grounded on the active concept.
+    const call = async (subOperation: string, extra: Record<string, any>) => {
+        const res = await apiFetch('/api/agent', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                operation: 'decompose', selectedText: focusText,
+                nodeContent: tabTitleAndContent(tabId),
+                userInput: { nodeId: tabId, subOperation, concept: active, ...extra },
+            }),
+        });
+        const data = await res.json();
+        if (data.graphDelta) setGraphDelta(data.graphDelta);
+        return data.payload?.output || {};
+    };
+
+    // Pick a concept → auto-run BOTH breakdowns (domains + frameworks) for it.
+    const selectConcept = async (concept: string) => {
+        onConfigChange({ activeConcept: concept });
+        setBusy('domains');
+        try {
+            const [dom, fw] = await Promise.all([
+                apiFetch('/api/agent', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        operation: 'decompose', selectedText: focusText,
+                        nodeContent: tabTitleAndContent(tabId),
+                        userInput: { nodeId: tabId, subOperation: 'concept_domains', concept },
+                    }),
+                }).then(r => r.json()).then(d => d.payload?.output || {}),
+                apiFetch('/api/agent', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        operation: 'decompose', selectedText: focusText,
+                        nodeContent: tabTitleAndContent(tabId),
+                        userInput: { nodeId: tabId, subOperation: 'theoretical_taxonomy', concept },
+                    }),
+                }).then(r => r.json()).then(d => d.payload?.output || {}),
+            ]);
+            onOptionsChange?.(dom, 'ready');
+            onFrameworksChange?.(fw);
+        } catch (e) { console.error(e); }
+        finally { setBusy(null); }
+    };
+
+    // Editable extracted-concept pills.
+    const removeExtracted = (c: string) => {
+        onConfigChange({ extractedConcepts: extracted.filter(x => x !== c) });
+    };
+    const commitAddConcept = () => {
+        const v = newConceptInput.trim();
+        setAddingConcept(false);
+        setNewConceptInput('');
+        if (!v || extracted.includes(v)) return;
+        onConfigChange({ extractedConcepts: [...extracted, v] });
+    };
 
     const confirmRename = (domain: string, oldName: string, newName: string) => {
         const trimmed = newName.trim();
-        setEditingConcept(null);
+        setEditing(null);
         if (!trimmed || trimmed === oldName) return;
-        const nextOptions = { ...domains };
-        nextOptions[domain] = nextOptions[domain].map(c => c === oldName ? trimmed : c);
-        onOptionsChange?.(nextOptions, 'ready');
+        const next = { ...domains };
+        next[domain] = next[domain].map(c => c === oldName ? trimmed : c);
+        onOptionsChange?.(next, 'ready');
         if (cfg.selectedConcepts?.includes(oldName)) {
             onConfigChange({ selectedConcepts: cfg.selectedConcepts.map(c => c === oldName ? trimmed : c) });
         }
@@ -130,178 +194,211 @@ export function DecomposeConfig({ config, options, theoreticalFrameworks, select
 
     const toggleConcept = (concept: string) => {
         const current = cfg.selectedConcepts || [];
-        const next = current.includes(concept)
-            ? current.filter(c => c !== concept)
-            : [...current, concept];
+        const next = current.includes(concept) ? current.filter(c => c !== concept) : [...current, concept];
         onConfigChange({ selectedConcepts: next });
     };
 
-    const handleMoreDomains = async () => {
-        setIsLoadingMore(true);
-        try {
-            const res = await apiFetch('/api/agent', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    operation: 'decompose',
-                    selectedText: focusText,
-                    nodeContent: tabTitleAndContent(tabId),
-                    userInput: {
-                        nodeId: tabId,
-                        subOperation: 'more_domains',
-                        existingDomains: Object.keys(domains),
-                        newDomains: newDomainInput,
-                    },
-                }),
-            });
-            const data = await res.json();
-            if (data.graphDelta) setGraphDelta(data.graphDelta);
-            const output = data.payload?.output || {};
-            const next = { ...domains };
-            for (const [domain, concepts] of Object.entries(output)) {
-                if (!next[domain]) next[domain] = concepts as string[];
-            }
-            onOptionsChange?.(next, 'ready');
-            setNewDomainInput('');
-        } catch (e) { console.error(e); }
-        finally { setIsLoadingMore(false); }
-    };
-
+    // Within one domain, add more sub-concepts of the active concept.
     const handleMoreConcepts = async (domain: string) => {
-        setIsLoadingMore(true);
+        setBusy(domain);
         try {
-            const res = await apiFetch('/api/agent', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    operation: 'decompose',
-                    selectedText: focusText,
-                    nodeContent: tabTitleAndContent(tabId),
-                    userInput: {
-                        nodeId: tabId,
-                        subOperation: 'more_concepts',
-                        domain,
-                        existingConcepts: domains[domain] || [],
-                    },
-                }),
-            });
-            const data = await res.json();
-            if (data.graphDelta) setGraphDelta(data.graphDelta);
-            const output = data.payload?.output || {};
+            const output = await call('more_concepts', { domain, existingConcepts: domains[domain] || [] });
             const next = { ...domains };
             for (const [d, concepts] of Object.entries(output)) {
                 next[d] = Array.from(new Set([...(next[d] || []), ...(concepts as string[])]));
             }
             onOptionsChange?.(next, 'ready');
         } catch (e) { console.error(e); }
-        finally { setIsLoadingMore(false); }
+        finally { setBusy(null); }
     };
 
-    const hasTheories = theoreticalFrameworks && Object.keys(theoreticalFrameworks).length > 0;
+    // Add another domain (typed via the inline "+ Domain" chip) and render its block.
+    const commitAddDomain = async () => {
+        const v = newDomainInput.trim();
+        setAddingDomain(false);
+        setNewDomainInput('');
+        if (!v || domains[v]) return;
+        setBusy('domains');
+        try {
+            const output = await call('more_domains', { existingDomains: Object.keys(domains), newDomains: v });
+            const next = { ...domains };
+            for (const [domain, concepts] of Object.entries(output)) {
+                if (!next[domain]) next[domain] = concepts as string[];
+            }
+            onOptionsChange?.(next, 'ready');
+        } catch (e) { console.error(e); }
+        finally { setBusy(null); }
+    };
+
+    // Request additional theoretical framework(s) for the active concept.
+    const handleMoreFrameworks = async () => {
+        setBusy('frameworks');
+        try {
+            const output = await call('more_frameworks', { existingFrameworks: Object.keys(frameworks) });
+            const merged = { ...frameworks };
+            for (const [fw, subs] of Object.entries(output)) {
+                merged[fw] = Array.from(new Set([...(merged[fw] || []), ...(subs as string[])]));
+            }
+            onFrameworksChange?.(merged);
+        } catch (e) { console.error(e); }
+        finally { setBusy(null); }
+    };
+
+    const hasDomains = Object.keys(domains).length > 0;
+    const hasFrameworks = Object.keys(frameworks).length > 0;
+
+    const renderChip = (domain: string, concept: string) => {
+        const isEditing = editing?.domain === domain && editing?.oldName === concept;
+        const isSelected = cfg.selectedConcepts?.includes(concept) ?? false;
+        if (isEditing) {
+            return (
+                <input
+                    key={concept}
+                    autoFocus
+                    className="concept-chip-edit"
+                    value={editing.value}
+                    onChange={e => setEditing({ ...editing, value: e.target.value })}
+                    onBlur={() => confirmRename(domain, concept, editing.value)}
+                    onKeyDown={e => {
+                        if (e.key === 'Enter') confirmRename(domain, concept, editing.value);
+                        if (e.key === 'Escape') setEditing(null);
+                    }}
+                />
+            );
+        }
+        return (
+            <label
+                key={concept}
+                className={`concept-chip ${isSelected ? 'selected' : ''}`}
+                title="Click to select · Double-click to rename"
+                onDoubleClick={e => { e.preventDefault(); setEditing({ domain, oldName: concept, value: concept }); }}
+            >
+                <input type="checkbox" checked={isSelected} onChange={() => toggleConcept(concept)} style={{ display: 'none' }} />
+                {concept}
+            </label>
+        );
+    };
 
     return (
         <div className="config-panel">
-            {hasTheories && (
+            {/* Concept picker: choose ONE concept to break down two ways. */}
+            <p className="config-label">Which concept to break down?</p>
+            <div className="concept-chips" style={{ marginBottom: 8 }}>
+                {extracted.map(c => (
+                    <span key={c} className={`concept-chip ${active === c ? 'selected' : ''}`} style={{ cursor: 'pointer' }}>
+                        <span onClick={() => selectConcept(c)}>{c}</span>
+                        <X size={10} style={{ marginLeft: 4, opacity: 0.6 }} onClick={(e) => { e.stopPropagation(); removeExtracted(c); }} />
+                    </span>
+                ))}
+                {addingConcept ? (
+                    <input
+                        autoFocus
+                        className="concept-chip-edit"
+                        placeholder="concept…"
+                        value={newConceptInput}
+                        onChange={e => setNewConceptInput(e.target.value)}
+                        onBlur={commitAddConcept}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter') commitAddConcept();
+                            if (e.key === 'Escape') { setAddingConcept(false); setNewConceptInput(''); }
+                        }}
+                    />
+                ) : (
+                    <span className="concept-chip add-chip" style={{ borderStyle: 'dashed', cursor: 'pointer' }} onClick={() => setAddingConcept(true)}>
+                        + Concept
+                    </span>
+                )}
+            </div>
+
+            {active && (
                 <>
-                    <p className="config-label theory-label">
-                        <BookOpen size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                        Known Frameworks
+                    <div className="theory-divider" />
+                    <p className="selection-summary" style={{ color: SKILL_COLORS.decompose, marginBottom: 6 }}>
+                        Breaking down: <strong>{active}</strong>
+                        {busy === 'domains' && <Loader2 size={11} className="spin" style={{ marginLeft: 6, verticalAlign: 'middle' }} />}
                     </p>
-                    {Object.entries(theoreticalFrameworks!).map(([framework, subtypes]) => (
-                        <div key={framework} className="distill-domain-group">
+
+                    {/* BY FRAMEWORK */}
+                    <div className="domain-header">
+                        <span className="config-label theory-label" style={{ margin: 0 }}>
+                            <BookOpen size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                            By theoretical framework
+                        </span>
+                        <button className="btn-xs" onClick={handleMoreFrameworks} disabled={busy !== null}>
+                            {busy === 'frameworks' ? <Loader2 size={11} className="spin" /> : '+ More'}
+                        </button>
+                    </div>
+                    {hasFrameworks
+                        ? Object.entries(frameworks).map(([framework, subtypes]) => (
+                            <div key={framework} className="distill-domain-group">
+                                <div className="domain-header">
+                                    <span className="domain-title theory-framework-name">{framework}</span>
+                                </div>
+                                <div className="concept-chips">
+                                    {subtypes.map(subtype => (
+                                        <label
+                                            key={subtype}
+                                            className={`concept-chip ${cfg.selectedConcepts.includes(subtype) ? 'selected' : ''}`}
+                                            onClick={() => toggleConcept(subtype)}
+                                        >
+                                            {subtype}
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        ))
+                        : busy !== 'domains' && <p className="config-hint">No well-known frameworks found.</p>}
+
+                    <div className="theory-divider" />
+
+                    {/* BY DOMAIN */}
+                    <p className="config-label">By research domain</p>
+                    {hasDomains && Object.entries(domains).map(([domain, concepts]) => (
+                        <div key={domain} className="distill-domain-group">
                             <div className="domain-header">
-                                <span className="domain-title theory-framework-name">{framework}</span>
+                                <span className="domain-title">{domain}</span>
+                                <button className="btn-xs" onClick={() => handleMoreConcepts(domain)} disabled={busy !== null}>
+                                    {busy === domain ? <Loader2 size={11} className="spin" /> : '+ More'}
+                                </button>
                             </div>
                             <div className="concept-chips">
-                                {subtypes.map(subtype => (
-                                    <label
-                                        key={subtype}
-                                        className={`concept-chip ${cfg.selectedConcepts.includes(subtype) ? 'selected' : ''}`}
-                                        onClick={() => toggleConcept(subtype)}
-                                    >
-                                        {subtype}
-                                    </label>
-                                ))}
+                                {(concepts as string[]).map(concept => renderChip(domain, concept))}
                             </div>
                         </div>
                     ))}
-                    <div className="theory-divider" />
-                </>
-            )}
-            <p className="config-label">Suggested Domains</p>
-            {Object.entries(domains).map(([domain, concepts]) => (
-                <div key={domain} className="distill-domain-group">
-                    <div className="domain-header">
-                        <span className="domain-title">{domain}</span>
-                        <button className="btn-xs" onClick={() => handleMoreConcepts(domain)} disabled={isLoadingMore}>
-                            + More
-                        </button>
-                    </div>
                     <div className="concept-chips">
-                        {(concepts as string[]).map(concept => {
-                            const isEditing = editingConcept?.domain === domain && editingConcept?.oldName === concept;
-                            const isSelected = cfg.selectedConcepts?.includes(concept) ?? false;
-                            if (isEditing) {
-                                return (
-                                    <input
-                                        key={concept}
-                                        autoFocus
-                                        className="concept-chip-edit"
-                                        value={editingConcept.value}
-                                        onChange={e => setEditingConcept({ ...editingConcept, value: e.target.value })}
-                                        onBlur={() => confirmRename(domain, concept, editingConcept.value)}
-                                        onKeyDown={e => {
-                                            if (e.key === 'Enter') confirmRename(domain, concept, editingConcept.value);
-                                            if (e.key === 'Escape') setEditingConcept(null);
-                                        }}
-                                    />
-                                );
-                            }
-                            return (
-                                <label
-                                    key={concept}
-                                    className={`concept-chip ${isSelected ? 'selected' : ''}`}
-                                    title="Click to select · Double-click to rename"
-                                    onDoubleClick={e => {
-                                        e.preventDefault();
-                                        setEditingConcept({ domain, oldName: concept, value: concept });
-                                    }}
-                                >
-                                    <input
-                                        type="checkbox"
-                                        checked={isSelected}
-                                        onChange={() => toggleConcept(concept)}
-                                        style={{ display: 'none' }}
-                                    />
-                                    {concept}
-                                </label>
-                            );
-                        })}
+                        {addingDomain ? (
+                            <input
+                                autoFocus
+                                className="concept-chip-edit"
+                                placeholder="domain…"
+                                value={newDomainInput}
+                                onChange={e => setNewDomainInput(e.target.value)}
+                                onBlur={commitAddDomain}
+                                onKeyDown={e => {
+                                    if (e.key === 'Enter') commitAddDomain();
+                                    if (e.key === 'Escape') { setAddingDomain(false); setNewDomainInput(''); }
+                                }}
+                            />
+                        ) : (
+                            <span className="concept-chip add-chip" style={{ borderStyle: 'dashed', cursor: 'pointer' }} onClick={() => setAddingDomain(true)}>
+                                {busy === 'domains' ? <Loader2 size={11} className="spin" /> : '+ Domain'}
+                            </span>
+                        )}
                     </div>
-                </div>
-            ))}
-            <div className="more-domain-row">
-                <input
-                    className="input-sm"
-                    placeholder="Suggest a domain..."
-                    value={newDomainInput}
-                    onChange={e => setNewDomainInput(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') handleMoreDomains(); }}
-                />
-                <button className="btn-sm" onClick={handleMoreDomains} disabled={isLoadingMore}>
-                    {isLoadingMore ? <Loader2 size={12} className="spin" /> : '+ Domain'}
-                </button>
-            </div>
-            <label className="toggle-row">
-                <input
-                    type="checkbox"
-                    checked={cfg.appendExplanations}
-                    onChange={e => onConfigChange({ appendExplanations: e.target.checked })}
-                />
-                <span>Include explanations</span>
-            </label>
-            {cfg.selectedConcepts?.length > 0 && (
-                <p className="selection-summary" style={{ color: SKILL_COLORS.decompose }}>{cfg.selectedConcepts.length} concept(s) selected</p>
+
+                    <label className="toggle-row">
+                        <input
+                            type="checkbox"
+                            checked={cfg.appendExplanations}
+                            onChange={e => onConfigChange({ appendExplanations: e.target.checked })}
+                        />
+                        <span>Include explanations</span>
+                    </label>
+                    {cfg.selectedConcepts?.length > 0 && (
+                        <p className="selection-summary" style={{ color: SKILL_COLORS.decompose }}>{cfg.selectedConcepts.length} concept(s) selected</p>
+                    )}
+                </>
             )}
         </div>
     );

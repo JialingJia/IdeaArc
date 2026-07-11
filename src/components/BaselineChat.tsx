@@ -808,31 +808,28 @@ export function BaselineChat() {
         // picked in the guided flow (cfg.focus); fall back to the whole idea.
         const focus = (configFor(key) as any).focus?.trim?.() || description;
         try {
+            if (key === 'decompose') {
+                // Stage 1 only: extract the concepts to pick from. Domain and
+                // framework breakdowns run on-demand once the user picks a concept
+                // (handled inside DecomposeConfig).
+                const res = await apiFetch('/api/agent', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ operation: 'decompose', selectedText: focus, nodeContent: { title, description }, userInput: { nodeId: activeTabId, subOperation: 'extract' } }),
+                });
+                const data = await res.json();
+                const concepts: string[] = data.payload?.extractedConcepts || data.payload?.output || [];
+                patchConfig('decompose', { extractedConcepts: concepts, activeConcept: '', selectedConcepts: [] });
+                setSkillOptions(prev => ({ ...prev, decompose: {} }));
+                setSkillTheories(prev => ({ ...prev, decompose: {} }));
+                return;
+            }
+            // frame: pre-generate the framing options as before.
             const res = await apiFetch('/api/agent', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ operation: key, selectedText: focus, nodeContent: { title, description }, userInput: { nodeId: activeTabId } }),
             });
             const data = await res.json();
-            setSkillOptions(prev => ({ ...prev, [key]: data.payload?.output ?? (key === 'frame' ? [] : {}) }));
-
-            // For decompose: fire a parallel theoretical-taxonomy detection call
-            // (non-blocking) so theory-grounded concepts get canonical, framework-
-            // anchored definitions at finalize — parity with the editor version.
-            if (key === 'decompose') {
-                apiFetch('/api/agent', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        operation: 'decompose', selectedText: focus,
-                        nodeContent: { title, description },
-                        userInput: { nodeId: activeTabId, subOperation: 'theoretical_taxonomy' },
-                    }),
-                }).then(r => r.json()).then(theoryData => {
-                    const theories: Record<string, string[]> = theoryData.payload?.output || {};
-                    if (Object.keys(theories).length > 0) {
-                        setSkillTheories(prev => ({ ...prev, decompose: theories }));
-                    }
-                }).catch(() => {});
-            }
+            setSkillOptions(prev => ({ ...prev, [key]: data.payload?.output ?? [] }));
         } catch (err) { console.error('Option pre-gen failed:', err); }
     };
 
@@ -1300,7 +1297,7 @@ export function BaselineChat() {
                                 >
                                     {guideLoading
                                         ? <><Loader2 size={12} className="spin" /> Generating…</>
-                                        : `Generate ${popoverSkill === 'frame' ? 'framings' : 'domains'}`}
+                                        : `${popoverSkill === 'frame' ? 'Generate framings' : 'Find key concepts'}`}
                                 </button>
                             </div>
                         </div>
@@ -1310,6 +1307,7 @@ export function BaselineChat() {
                             config={configFor(popoverSkill)}
                             options={skillOptions[popoverSkill]}
                             theoreticalFrameworks={skillTheories[popoverSkill]}
+                            onFrameworksChange={(fw) => setSkillTheories(prev => ({ ...prev, [popoverSkill]: fw }))}
                             selectedText={targetContent().description}
                             tabId={activeTabId}
                             onConfigChange={(patch) => patchConfig(popoverSkill, patch)}

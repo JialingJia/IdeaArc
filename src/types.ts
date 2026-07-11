@@ -95,7 +95,7 @@ export type AnnotationConfig =
     | { type: 'thinkOutsideBox'; seed: string }
     | { type: 'elaborate'; motivation: string; paperIds: string[]; paperObjects: any[] }
     // convergent
-    | { type: 'decompose'; selectedConcepts: string[]; appendExplanations: boolean; focus?: string }
+    | { type: 'decompose'; selectedConcepts: string[]; appendExplanations: boolean; focus?: string; extractedConcepts?: string[]; activeConcept?: string }
     | { type: 'critique'; mode: 'direct' | 'freeform'; selectedSets: string[]; freeformPrompt: string }
     | { type: 'synthesize'; selectedAnnotationIds: string[]; direction: string; sourceItems?: SynthSource[] }
 

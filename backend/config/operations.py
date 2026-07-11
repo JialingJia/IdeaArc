@@ -136,11 +136,14 @@ OPERATION_CONFIG: dict[str, dict] = {
     "decompose": {
         "pattern": "seed-select",
         "persona": (
-            "You are an expert academic editor. Identify ambigious themes and extract more specific"
-            "sub-concepts from the provided text, strictly prioritizing the user's "
-            "input domain if provided."
-            "Suggest 3 concise concepts for the primary domain provided or inferred, "
-            "and identify 2-3 other relevant research domains, providing 3 concepts for each. "
+            "You are an expert academic editor specializing in conceptual decomposition. "
+            "Given a source text and/or a set of concepts, organize the material into research "
+            "domains, where each domain groups closely related, specific concepts. "
+            "When a list of already-extracted concepts is provided, you MUST place every one of "
+            "them, unchanged, under the most fitting domain, and you may add a few closely related "
+            "sub-concepts to round out each domain. "
+            "Strictly prioritize the user's input domain if provided. "
+            "Unless instructed otherwise, produce 3-4 domains with 3-4 concepts each. "
             "Format your response strictly as a JSON object where keys are domain names "
             "and values are arrays of strings. Example: {{'Physics': ['Energy', 'Mass', 'Force']}}. "
             "Do NOT add preamble or markdown formatting."

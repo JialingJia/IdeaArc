@@ -34,6 +34,7 @@ function ConfigureTab({ activeAnnotationId, annotations, activeTabId }: { active
     const setActiveAnnotationId = useAnnotationStore(s => s.setActiveAnnotationId);
     const updateAnnotationConfig = useAnnotationStore(s => s.updateAnnotationConfig);
     const updateAnnotationOptions = useAnnotationStore(s => s.updateAnnotationOptions);
+    const setAnnotationTheories = useAnnotationStore(s => s.setAnnotationTheories);
     const stepProgress = useAnnotationStore(s => s.stepProgress);
     const synthSelectAnnotationId = useUiStore(s => s.synthSelectAnnotationId);
     const setSynthSelectAnnotationId = useUiStore(s => s.setSynthSelectAnnotationId);
@@ -137,6 +138,7 @@ function ConfigureTab({ activeAnnotationId, annotations, activeTabId }: { active
                     config={annotation.config}
                     options={annotation.options}
                     theoreticalFrameworks={annotation.theoreticalFrameworks}
+                    onFrameworksChange={(fw) => setAnnotationTheories(annotation.id, fw)}
                     selectedText={annotation.selectedText}
                     tabId={annotation.tabId}
                     onConfigChange={patch => updateAnnotationConfig(annotation.id, patch as any)}

@@ -92,6 +92,117 @@ def _parse_paper_block(block: str) -> dict:
     return result
 
 
+# ---------------------------------------------------------------------------
+# Decompose helpers: literal concept extraction + per-concept theory frameworks
+# ---------------------------------------------------------------------------
+_EXTRACT_CONCEPTS_PERSONA = (
+    "You are an expert academic editor. From the provided text, identify the 1-3 concepts "
+    "that are the TRUE SUBJECT of the text." 
+    "If the text defines or centers on a single term (patterns like "
+    "'X refers to...', 'X is...', 'X means...', 'X describes...'), then X is the primary "
+    "concept. The attributes, qualities, examples, outcomes, dimensions, or categories used "
+    "to DESCRIBE or illustrate X belong to its explanation — do NOT return them as separate "
+    "top concepts unless the text is genuinely arguing about one of them in its own right. "
+    "Use terms as they appear in the text; do NOT invent, generalize, or add ideas not present. "
+    "Return ONLY a strict JSON array of short concept strings (1-5 words each). "
+    "Example — for 'Social value refers to the benefits ... that enhance well-being, equity, "
+    "inclusion, or sustainability ...', return [\"social value\"] and NOT well-being, equity, "
+    "inclusion, or sustainability (those only describe it). "
+    "No preamble, no markdown."
+)
+
+_TAXONOMY_PERSONA = (
+    "You are an expert in academic research frameworks and theoretical literature. "
+    "Given a SINGLE concept or term, identify the established theoretical frameworks, models, "
+    "theories, or taxonomies that scholars use to conceptualize, classify, measure, or study it. "
+    "Be generous but accurate: most substantive academic concepts are addressed by at least one "
+    "recognized framework — surface the strongest 1-3 that genuinely apply. "
+    "Return a JSON object where each key is 'Framework Name (Author(s), Year)' and the value is "
+    "an array of that framework's main sub-types, dimensions, or constituent constructs. "
+    "Prefer well-known, widely-cited frameworks and use real author/year attributions; do NOT "
+    "invent framework or author names. "
+    "Only return an empty JSON object {} if the term is truly not a scholarly concept. "
+    "Return ONLY the JSON object — no markdown, no preamble, no explanation."
+)
+
+
+def _extract_literal_concepts(selected_text: str) -> list:
+    """Pick the 1-3 most important concepts from the text, ordered by importance
+    (grounded in the text's own terms; no reframing/generalization)."""
+    if not (selected_text or "").strip():
+        return []
+    raw = _run_chain(_EXTRACT_CONCEPTS_PERSONA, f"Text: {selected_text}")
+    try:
+        data = json.loads(clean_json_string(raw))
+        if isinstance(data, list):
+            # De-dup while preserving order.
+            seen, out = set(), []
+            for c in data:
+                s = str(c).strip()
+                key = s.lower()
+                if s and key not in seen:
+                    seen.add(key)
+                    out.append(s)
+            return out
+    except Exception as e:
+        print(f"[decompose/extract] JSON parse failed: {e}")
+    return []
+
+
+_MAX_FRAMEWORKS_PER_CONCEPT = 3  # hard cap; the persona targets 1-3
+
+
+def _frameworks_for_concept(concept: str) -> dict:
+    """Framework->subtypes map for one concept ({} if none well-known). Capped at 3."""
+    raw = _run_chain(_TAXONOMY_PERSONA, f"Concept: {concept}")
+    try:
+        d = json.loads(clean_json_string(raw))
+        if not isinstance(d, dict):
+            return {}
+        return dict(list(d.items())[:_MAX_FRAMEWORKS_PER_CONCEPT])
+    except Exception:
+        return {}
+
+
+def _frameworks_for_concepts(concepts: list) -> dict:
+    """Per-concept theory lookup (parallel), merged into one framework->subtypes map."""
+    merged: dict = {}
+    concepts = [c for c in (concepts or []) if str(c).strip()][:12]  # bound cost
+    if not concepts:
+        return merged
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+        results = list(ex.map(_frameworks_for_concept, concepts))
+    for d in results:
+        for framework, subtypes in d.items():
+            if not isinstance(subtypes, list):
+                continue
+            bucket = merged.setdefault(framework, [])
+            for s in subtypes:
+                if s not in bucket:
+                    bucket.append(s)
+    return merged
+
+
+def _more_frameworks_for_concept(concept: str, existing: list) -> dict:
+    """Additional framework->subtypes for a concept, excluding ones already shown."""
+    if not (concept or "").strip():
+        return {}
+    persona = _TAXONOMY_PERSONA + (
+        " The following frameworks are ALREADY listed; do NOT repeat any of them: "
+        f"{json.dumps(existing or [])}."
+    )
+    raw = _run_chain(persona, f"Concept: {concept}")
+    try:
+        d = json.loads(clean_json_string(raw))
+        if not isinstance(d, dict):
+            return {}
+    except Exception:
+        return {}
+    ex = {str(e).strip().lower() for e in (existing or [])}
+    filtered = {k: v for k, v in d.items() if isinstance(v, list) and k.strip().lower() not in ex}
+    return dict(list(filtered.items())[:_MAX_FRAMEWORKS_PER_CONCEPT])
+
+
 def _enrich_with_papers(graph, node_id: str, query: str, max_papers: int = 8):
     """
     Return (abstracts_ctx, refs_text) for a node.
@@ -445,58 +556,100 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         user_reflection = user_input.get("userReflections", "")
         
         if sub_op == "initial":
+            # Stage 1: extract the concepts stated literally in the text.
+            literal_concepts = _extract_literal_concepts(selected_text)
+
+            # Stage 2: organize those extracted concepts into research domains
+            # (grouping them + adding a few closely related sub-concepts per domain).
             persona = cfg["persona"]
-            # Pass 1: Identify domains and initial concepts
-            result = _run_chain(
-                persona,
+            human = (
                 f"User reflections/primary domain focus: {json.dumps(user_reflection)}\n"
-                f"Text to strictly modify: {selected_text}"
+                f"Source text: {selected_text}\n"
+                f"Concepts extracted literally from the text (include EVERY one of these, "
+                f"unchanged, under the most fitting domain): {json.dumps(literal_concepts)}\n"
+                "Task: Organize the extracted concepts into 3-4 research domains. Under each "
+                "domain, place the relevant extracted concepts and add 1-2 closely related "
+                "sub-concepts to round it out. Prioritize the user's domain focus if given."
             )
+            result = _run_chain(persona, human)
             try:
                 result_map = json.loads(clean_json_string(result))
             except Exception as e:
                 print(f"[OperationService] JSON parse failed for decompose: {e}")
                 return {"output": {"Error": ["Concept extraction failed. Please try again."]}, "refs": "", "paperIds": []}
-            
-            # Lazy Loading: Return domains immediately without fetching literature
+
+            # Lazy Loading: Return domains immediately without fetching literature.
+            # `extractedConcepts` lets the client feed the SAME concepts into the
+            # theoretical_taxonomy call for consistent per-concept framework lookup.
+            return {"output": result_map, "refs": "", "paperIds": [], "extractedConcepts": literal_concepts}
+
+        elif sub_op == "extract":
+            # Stage 1 only: return the concepts to pick from (no breakdown yet).
+            concepts = _extract_literal_concepts(selected_text)
+            return {"output": concepts, "extractedConcepts": concepts, "refs": "", "paperIds": []}
+
+        elif sub_op == "concept_domains":
+            # Concept-centric: break ONE concept down across research domains,
+            # each domain giving facets of the concept as that field sees it.
+            concept = (user_input.get("concept") or selected_text or "").strip()
+            human = (
+                f"User reflections/primary domain focus: {json.dumps(user_reflection)}\n"
+                f"Concept to break down: {json.dumps(concept)}\n"
+                f"Context (the passage the concept came from): {selected_text}\n"
+                "Task: Break down this ONE concept across 3 DISTINCT research domains — "
+                "different academic fields or disciplines that study it (for example HCI, "
+                "Sociology, Philosophy). For EACH domain, provide 3 sub-concepts or facets of "
+                "the concept AS THAT DOMAIN understands it. Prioritize the user's domain focus "
+                "if given. Return ONLY a strict JSON object mapping each domain name to an "
+                "array of sub-concept strings. No preamble, no markdown."
+            )
+            result = _run_chain(cfg["persona"], human)
+            try:
+                result_map = json.loads(clean_json_string(result))
+            except Exception as e:
+                print(f"[decompose/concept_domains] JSON parse failed: {e}")
+                return {"output": {"Error": ["Domain breakdown failed. Please try again."]}, "refs": "", "paperIds": []}
             return {"output": result_map, "refs": "", "paperIds": []}
 
         elif sub_op == "theoretical_taxonomy":
-            taxonomy_persona = (
-                "You are an expert in academic research frameworks and theoretical literature. "
-                "Given a concept or term, identify whether well-established, peer-reviewed theoretical "
-                "taxonomies or classification frameworks exist for it. "
-                "Return a JSON object where each key is 'Framework Name (Author(s), Year)' and the value "
-                "is an array of the named sub-types or categories defined by that framework. "
-                "Only include frameworks that are genuinely well-known and cited in the literature. "
-                "If no well-known theoretical taxonomy exists for this concept, return an empty JSON object {}. "
-                "Return ONLY the JSON object — no markdown, no preamble, no explanation."
-            )
-            result = _run_chain(taxonomy_persona, f"Concept: {selected_text}")
-            try:
-                result_map = json.loads(clean_json_string(result))
-                if not isinstance(result_map, dict):
-                    result_map = {}
-            except Exception as e:
-                print(f"[decompose/theoretical_taxonomy] JSON parse failed: {e}")
-                result_map = {}
+            # Framework breakdown. Prefer a single explicitly chosen concept; else fall
+            # back to a client-supplied concept list, else self-extract from the text.
+            single = (user_input.get("concept") or "").strip()
+            if single:
+                concepts = [single]
+            else:
+                concepts = user_input.get("extractedConcepts") or _extract_literal_concepts(selected_text)
+            result_map = _frameworks_for_concepts(concepts)
+            return {"output": result_map, "refs": "", "paperIds": []}
+
+        elif sub_op == "more_frameworks":
+            # Additional framework block(s) for the concept, excluding existing ones.
+            concept = (user_input.get("concept") or selected_text or "").strip()
+            existing_frameworks = user_input.get("existingFrameworks", [])
+            result_map = _more_frameworks_for_concept(concept, existing_frameworks)
             return {"output": result_map, "refs": "", "paperIds": []}
 
         elif sub_op == "more_domains":
+            # Add another domain in which to break the concept down.
+            concept = (user_input.get("concept") or selected_text or "").strip()
             existing_domains = user_input.get("existingDomains", [])
             new_domains = user_input.get("newDomains", "")
-            
+
             prompt = (
-                f"Based on the text: {selected_text}\n"
-                f"And the existing decomposition domains: {json.dumps(existing_domains)}\n"
+                f"Concept being broken down: {json.dumps(concept)}\n"
+                f"Context: {selected_text}\n"
+                f"Existing domains already covered: {json.dumps(existing_domains)}\n"
             )
             if new_domains:
-                prompt += f"The user has specifically requested to explore this domain: {new_domains}. You MUST include this requested domain as a key in your response.\n"
-            
+                prompt += f"The user has specifically requested this domain: {new_domains}. You MUST include it as a key in your response.\n"
+            else:
+                prompt += "Propose 1-2 NEW research domains (academic fields) that study this concept.\n"
+
             prompt += (
-                "Suggest 3 sub-concepts under user suggested domain. "
-                "CRITICAL: Do NOT include any of the existing domains listed above as keys. Only output NEW domain keys. "
-                "Output ONLY a strict JSON object with domain keys and concept array values."
+                "For each new domain, give 3 sub-concepts or facets of the concept as that "
+                "domain understands it. "
+                "CRITICAL: Do NOT reuse any of the existing domains above as keys — only NEW domains. "
+                "Output ONLY a strict JSON object mapping domain name to an array of sub-concept strings."
             )
             result = _run_chain(cfg["persona"], prompt)
             try:
@@ -504,16 +657,19 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             except (json.JSONDecodeError, ValueError) as e:
                 print(f"[decompose/more_domains] JSON parse failed: {e}")
                 return {"output": {"Error": ["Failed to extract new domains. Please try again."]}, "refs": "", "paperIds": []}
-            
+
             return {"output": result_map, "refs": "", "paperIds": []}
 
         elif sub_op == "more_concepts":
+            # More sub-concepts of the concept within one existing domain.
+            concept = (user_input.get("concept") or selected_text or "").strip()
             target_domain = user_input.get("domain", "")
             existing_concepts = user_input.get("existingConcepts", [])
             prompt = (
-                f"Based on the text: {selected_text}\n"
-                f"The domain '{target_domain}' already has these concepts: {json.dumps(existing_concepts)}.\n"
-                f"Suggest 3 MORE sub-concepts for this domain that are DIFFERENT from the existing ones. "
+                f"Concept being broken down: {json.dumps(concept)}\n"
+                f"Within the domain '{target_domain}', these sub-concepts already exist: {json.dumps(existing_concepts)}.\n"
+                "Suggest 3 MORE sub-concepts or facets of the concept within this domain, "
+                "DIFFERENT from the existing ones. "
                 "Output ONLY a flat JSON array of 3 strings."
             )
             result = _run_chain(cfg["persona"], prompt)
