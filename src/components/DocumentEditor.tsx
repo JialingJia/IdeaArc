@@ -16,7 +16,7 @@ import {
     Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
     List, ListOrdered,
     X as XIcon, FileText, BookOpen, HelpCircle, Undo, Redo, PlusCircle, Trash2,
-    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight, MessageSquare
+    Sparkles, Loader2, RefreshCw, Check, ChevronLeft, ChevronRight, MessageSquare, Download
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
@@ -28,7 +28,7 @@ import { PassageSelectLayer } from './PassageSelectLayer';
 import { apiFetch } from '../services/api';
 import { purgeSession } from '../services/session';
 import { AuthButton } from './AuthGate';
-// import { downloadLogs } from '../services/logger';
+import { downloadLogs, logFinalContent } from '../services/logger';
 import { stripLegacyRefsBlocks, mergeReferences, tagContent } from '../utils';
 import { CitationMark } from '../tiptap/CitationMark';
 import { AnnotationMark } from '../tiptap/AnnotationMark';
@@ -1184,16 +1184,19 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                         >
                             <Redo size={16} />
                         </button>
-                        {/* <div className="toolbar-divider" />
+                        <div className="toolbar-divider" />
                         <button
-                            onClick={() => {
-                                const count = downloadLogs(activeTabId);
+                            onClick={async () => {
+                                // Capture the final idea (current editor body) before export
+                                // so the download reflects the participant's end state.
+                                logFinalContent(activeTabId, activeTab?.title || '', editor?.getHTML() ?? activeTab?.content ?? '');
+                                const count = await downloadLogs(activeTabId);
                                 if (count === 0) alert('No log data to download for this tab yet.');
                             }}
                             title="Download log data for this tab"
                         >
                             <Download size={16} /> Logs
-                        </button> */}
+                        </button>
                         {!isBaseline && (
                             <>
                                 {/* <div className="toolbar-divider" />

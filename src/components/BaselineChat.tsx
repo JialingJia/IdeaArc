@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Send, Copy, Check, MessageSquare, Settings2, X, Crosshair, Plus, Square, ListOrdered, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus } from 'lucide-react';
+import { Send, Copy, Check, MessageSquare, Settings2, X, Crosshair, Plus, Square, ListOrdered, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
 import { ExampleMenu } from './ExampleMenu';
-import { exampleToPlainText, type ExampleIdea } from '../data/exampleIdeas';
+import { exampleToPlainText, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -19,7 +19,7 @@ import { useChatPipeline, type Idea } from '../hooks/useChatPipeline';
 import { useUiStore } from '../store/useUiStore';
 import { apiFetch } from '../services/api';
 import { purgeSession, recordSessionTurns, type SessionTurn } from '../services/session';
-import { logChatMessage, logEditorSnapshot, logPromptConfigToggle } from '../services/logger';
+import { logUserInput, logOutputRender, logFinalContent, downloadLogs } from '../services/logger';
 
 interface ChatMessage {
     id: string;
@@ -107,7 +107,11 @@ export function BaselineChat() {
             content: exampleToPlainText(e),
         };
         localStorage.setItem(historyKey(id), JSON.stringify([msg]));
-        addTab({ id, title: e.title, content: '', historyCursor: null });
+        // Seed the shared idea-node body too, not just the visible chat message:
+        // baseline_chat and every scaffold ground on nodeContent.description
+        // (targetContent → activeTab.content). Without this the backend sees an
+        // empty idea and asks the user to restate it when they say "revise it".
+        addTab({ id, title: e.title, content: exampleToHtml(e), historyCursor: null });
         setActiveTab(id);
     };
     const deleteConversation = async (id: string) => {
@@ -201,11 +205,9 @@ export function BaselineChat() {
             : (willArm ? [key] : []);
         armedSkillsRef.current = next;
         setArmedSkills(next);
-        // Picking a new scaffold implicitly disarms the previous one — log that too.
-        for (const prev of armedSkills) {
-            if (!next.includes(prev)) logPromptConfigToggle(activeTabId, prev, skillByKey[prev]?.label || prev, false);
-        }
-        if (willArm) logPromptConfigToggle(activeTabId, key, skillByKey[key]?.label || key, true);
+        // Arming isn't logged on its own: the chosen scaffold and its configuration
+        // ride on the user_input event at send time (see sendChatMessage /
+        // runStructuredSkill), so a mind-changed arm-then-switch leaves no orphan event.
         if (!willArm) {
             // Disarming — close its config card if open.
             if (popoverSkill === key) setPopoverSkill(null);
@@ -240,7 +242,6 @@ export function BaselineChat() {
         if (!key) return;
         armedSkillsRef.current = [];
         setArmedSkills([]);
-        logPromptConfigToggle(activeTabId, key, skillByKey[key]?.label || key, false);
     };
 
     const chatEndRef = useRef<HTMLDivElement>(null);
@@ -402,8 +403,11 @@ export function BaselineChat() {
         const label = armedSkills.map(k => skillByKey[k].label).join(' · ');
         const displayText = typed ? `${typed}\n\n_(sequence: ${label})_` : `Plan a sequence: ${label}`;
         setChatHistory(prev => [...prev, { id: Date.now().toString(), role: 'user', content: displayText }]);
-        logChatMessage(activeTabId, 'user', displayText, armedSkills);
-        logEditorSnapshot(activeTabId, activeTab?.title || '', activeTab?.content || '');
+        logUserInput(activeTabId, activeTab?.title || '', {
+            query: displayText,
+            scaffold: armedSkills.join(', '),
+            scaffoldAction: armedSkills.map(k => ({ skill: k, config: configFor(k) })),
+        });
         void recordSessionTurns(activeTabId, [{ role: 'user', content: displayText }]);
         setChatInput('');
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
@@ -441,7 +445,11 @@ export function BaselineChat() {
                     content: out.rationale, html: out.sectionHtml, plainText: out.plainText,
                     skill: out.functionType, refsStructured: out.refsStructured,
                 }]);
-                logChatMessage(activeTabId, 'assistant', out.plainText);
+                logOutputRender(activeTabId, activeTab?.title || '', {
+                    response: out.plainText,
+                    resultType: 'scaffolded',
+                    scaffold: out.functionType,
+                });
                 producedTurns.push({
                     role: 'assistant',
                     content: `[${skillByKey[out.functionType].label} scaffold result]\n\n${out.plainText}`,
@@ -494,8 +502,11 @@ export function BaselineChat() {
 
         const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
         setChatHistory((prev) => [...prev, userMessage]);
-        logChatMessage(activeTabId, 'user', displayText, armedSkill ? [armedSkill] : []);
-        logEditorSnapshot(activeTabId, activeTab?.title || '', activeTab?.content || '');
+        logUserInput(activeTabId, activeTab?.title || '', {
+            query: displayText,
+            scaffold: armedSkill ?? undefined,
+            scaffoldAction: armedSkill ? configFor(armedSkill) : undefined,
+        });
         setChatInput('');
         if (textareaRef.current) {
             textareaRef.current.style.height = 'auto';
@@ -585,8 +596,14 @@ export function BaselineChat() {
                                 : msg
                         )
                     );
-                    // Study log: the completed assistant response.
-                    logChatMessage(activeTabId, 'assistant', currentAssistantContent);
+                    // Study log: the completed assistant response. Streamed replies
+                    // carry no rendered html, so they log as a plain LLM response
+                    // (a prose scaffold, if armed, still streams plain text).
+                    logOutputRender(activeTabId, activeTab?.title || '', {
+                        response: currentAssistantContent,
+                        resultType: 'plain',
+                        scaffold: armedSkill ?? undefined,
+                    });
                 }
                 if (parsed.error) {
                     console.error('SSE Error:', parsed.error);
@@ -767,7 +784,11 @@ export function BaselineChat() {
         const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
         const aiId = (Date.now() + 1).toString();
         setChatHistory(prev => [...prev, userMessage, { id: aiId, role: 'assistant', content: '', skill: key }]);
-        logChatMessage(activeTabId, 'user', displayText, [key]);
+        logUserInput(activeTabId, activeTab?.title || '', {
+            query: displayText,
+            scaffold: key,
+            scaffoldAction: cfg,
+        });
         setChatInput('');
         // Applying the scaffold — close its config panel and disarm the chip so the
         // next scaffold starts clean.
@@ -786,7 +807,11 @@ export function BaselineChat() {
             const { html, citedRefs } = outputToSectionHtml(key, cfg, data.payload?.output, sessionRefs, payloadRefs);
             const plain = visibleText(html);
             setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: '', html, plainText: plain, refsStructured: citedRefs } : m));
-            logChatMessage(activeTabId, 'assistant', plain);
+            logOutputRender(activeTabId, activeTab?.title || '', {
+                response: plain,
+                resultType: 'scaffolded',
+                scaffold: key,
+            });
             await recordScaffoldTurn(key, displayText, plain);
         } catch (err) {
             console.error('Structured skill failed:', err);
@@ -948,6 +973,18 @@ export function BaselineChat() {
                                 : <><HelpCircle size={14} /> Tutorial</>}
                         </button>
                         <ExampleMenu onSelect={loadExample} />
+                        <button
+                            className="session-btn"
+                            onClick={async () => {
+                                // Snapshot the final idea (the shared editor body) before export.
+                                logFinalContent(activeTabId, activeTab?.title || '', activeTab?.content || '');
+                                const count = await downloadLogs(activeTabId);
+                                if (count === 0) alert('No log data to download for this idea yet.');
+                            }}
+                            title="Download log data for this idea"
+                        >
+                            <Download size={14} /> Logs
+                        </button>
                         <button
                             className="session-btn session-btn--danger"
                             onClick={handleClearChat}

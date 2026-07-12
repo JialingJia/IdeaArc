@@ -1,33 +1,43 @@
 // --- STUDY LOG STORAGE (IndexedDB) ---
-// Backing store for the study event log. Lives in IndexedDB rather than
+// Backing store for the unified study event log. Lives in IndexedDB rather than
 // localStorage because the log is append-only for the length of a session and
 // carries full editor snapshots; the ~5 MB localStorage origin budget cannot
 // hold that, and overflowing it silently truncated the research record.
 //
 // Two object stores:
-//   events → one record per logged event, partitioned by (condition, tabId)
+//   events → one record per logged event, grouped by tabId (the idea node)
 //   blobs  → content-addressed document bodies, keyed by SHA-256 of the text
 //
 // Document bodies are deduplicated because `stateBefore` of an edit is always
-// byte-identical to `stateAfter` of the edit before it, and an editor snapshot
-// repeats the whole document even when it has not changed since the last one.
-// Events reference a `contentHash`; export() rehydrates the text.
+// byte-identical to `stateAfter` of the edit before it, an editor output repeats
+// the whole document, and its `response` mirrors `stateAfter`. Events reference a
+// `<field>Hash`; export() rehydrates the text.
 
-const DB_NAME = 'ideatracker-logs';
+// Fresh DB name for the unified schema (kind/surface, tabId-grouped) so any
+// records written by the old condition-partitioned logger are never mixed in.
+const DB_NAME = 'ideatracker-logs-v2';
 const DB_VERSION = 1;
 const EVENTS = 'events';
 const BLOBS = 'blobs';
 
-// IndexedDB keys may not be null, and the (condition, tabId) index needs a
-// usable value, so an absent tab is filed under an explicit sentinel.
+// IndexedDB keys may not be null, and the tabId index needs a usable value, so
+// an absent tab is filed under an explicit sentinel.
 export const UNKNOWN_TAB = '__unknown__';
 
 export interface StoredEvent {
     eventId: string;
     sessionId: string;
-    condition: string;
+    // Which surface produced the event — derived from the route at capture time
+    // ('chat' | 'editor' | 'other'). Replaces the old route-derived `condition`.
+    surface: string;
+    // The idea node this event belongs to. One idea now spans both surfaces, so
+    // the log groups by tabId, not by surface.
     tabId: string;
-    type: string;
+    // Human-readable idea title captured alongside the event, so an export can
+    // label each idea without cross-referencing the editor store.
+    tabTitle: string;
+    // 'user_input' | 'output' | 'final'.
+    kind: string;
     clientTs: number;
     clientISO: string;
     // Monotonic per page load. clientTs has millisecond resolution, so events
@@ -53,9 +63,8 @@ export function openLogDb(): Promise<IDBDatabase> {
             const db = req.result;
             if (!db.objectStoreNames.contains(EVENTS)) {
                 const store = db.createObjectStore(EVENTS, { keyPath: 'eventId' });
-                store.createIndex('partition', ['condition', 'tabId']);
                 store.createIndex('tabId', 'tabId');
-                store.createIndex('condition', 'condition');
+                store.createIndex('surface', 'surface');
                 store.createIndex('clientTs', 'clientTs');
             }
             if (!db.objectStoreNames.contains(BLOBS)) {
@@ -122,36 +131,38 @@ export async function getBlob(hash: string): Promise<string | null> {
 }
 
 /**
- * Read events, optionally narrowed to one partition. Omitting both filters
+ * Read events, optionally narrowed by tab and/or surface. Omitting both filters
  * returns the whole log. Results are ordered oldest-first.
  */
-export async function readEvents(filter?: { condition?: string; tabId?: string }): Promise<StoredEvent[]> {
+export async function readEvents(filter?: { surface?: string; tabId?: string }): Promise<StoredEvent[]> {
     const db = await openLogDb();
     const tx = db.transaction(EVENTS, 'readonly');
     const store = tx.objectStore(EVENTS);
 
     let events: StoredEvent[];
-    if (filter?.condition && filter?.tabId) {
-        events = await promisify(store.index('partition').getAll([filter.condition, filter.tabId]));
-    } else if (filter?.tabId) {
+    if (filter?.tabId) {
         events = await promisify(store.index('tabId').getAll(filter.tabId));
-    } else if (filter?.condition) {
-        events = await promisify(store.index('condition').getAll(filter.condition));
+        if (filter.surface) events = events.filter((e) => e.surface === filter.surface);
+    } else if (filter?.surface) {
+        events = await promisify(store.index('surface').getAll(filter.surface));
     } else {
         events = await promisify(store.getAll());
     }
     return events.sort(byOrder);
 }
 
-/** Distinct (condition, tabId) partitions currently present in the log. */
-export async function listPartitions(): Promise<{ condition: string; tabId: string; count: number }[]> {
+/** Per-idea (tabId) inventory currently present in the log. */
+export async function listPartitions(): Promise<{ tabId: string; tabTitle: string; count: number }[]> {
     const events = await readEvents();
-    const seen = new Map<string, { condition: string; tabId: string; count: number }>();
+    const seen = new Map<string, { tabId: string; tabTitle: string; count: number }>();
     for (const e of events) {
-        const key = `${e.condition}/${e.tabId}`;
-        const hit = seen.get(key);
-        if (hit) hit.count++;
-        else seen.set(key, { condition: e.condition, tabId: e.tabId, count: 1 });
+        const hit = seen.get(e.tabId);
+        if (hit) {
+            hit.count++;
+            if (e.tabTitle) hit.tabTitle = e.tabTitle;
+        } else {
+            seen.set(e.tabId, { tabId: e.tabId, tabTitle: e.tabTitle || '', count: 1 });
+        }
     }
     return [...seen.values()];
 }

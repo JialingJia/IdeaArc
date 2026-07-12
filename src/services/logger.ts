@@ -1,22 +1,28 @@
-// --- STUDY EVENT LOGGER ---
-// Append-only logging for research analysis. Events are only ever appended, so
-// the log is a faithful record of what happened and when.
+// --- UNIFIED STUDY EVENT LOGGER ---
+// Append-only logging for research analysis. Editor and chat are now one idea
+// node (a tab), so the log is unified: events are grouped by `tabId` and each
+// carries a `surface` ('chat' | 'editor') and a `kind`:
 //
-// Storage:  IndexedDB (see logDb.ts), partitioned by (condition, tabId) so each
-// interface version and each idea tab form their own separate log. Full editor
-// bodies are stored once in a content-addressed blob store and referenced by
-// hash; export() rehydrates them.
+//   kind='user_input'  → what the participant did to steer the tool
+//       chat:   { query, scaffold?, scaffoldAction? }
+//       editor: { annotation, scaffold?, scaffoldAction? }
+//   kind='output'      → what the tool rendered back
+//       chat:   { response, resultType: 'scaffolded' | 'plain' }
+//       editor: { response, resultType: 'scaffolded' | 'manual_edit'
+//                 | 'added_message' | 'restore', stateBefore, stateAfter }
+//   kind='final'       → { finalContent }  (captured when the log is downloaded)
 //
-// Event types are kept distinct *per condition* so the two never conflate:
-//   baseline  → chat_message, editor_snapshot, editor_edit
-//   scaffold  → scaffold_action  (plus editor_snapshot where applicable)
-// In the baseline condition every editor change is an `editor_edit` carrying a
-// `source` ('manual_edit' | 'chat_apply' | 'restore'), NOT a `scaffold_action`,
-// because there are no scaffolds there — only typing and applying chat output.
+// `scaffold` is the chosen scaffolding function; `scaffoldAction` is its full
+// configuration (the AnnotationConfig the participant set). Both ride on the same
+// user_input event — there are no separate arm/disarm toggle events.
 //
-// A write that fails is NEVER discarded: the event is held in memory, the log
-// is marked degraded, and subscribers are notified. A visible error is better
-// than a silent gap in the research record.
+// Storage:  IndexedDB (see logDb.ts), grouped by tabId. Full document bodies
+// (editor state, responses, final content) are stored once in a content-addressed
+// blob store and referenced by hash; export() rehydrates them.
+//
+// A write that fails is NEVER discarded: the event is held in memory, the log is
+// marked degraded, and subscribers are notified. A visible error is better than a
+// silent gap in the research record.
 
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -30,29 +36,21 @@ import {
     hashText,
 } from './logDb';
 
-const LEGACY_LOG_KEY = 'ideatracker-logs';
-const MIGRATED_FLAG = 'ideatracker-logs/migrated-to-idb';
-
 // One session id per page load. A participant refreshing mid-task therefore
 // starts a new sessionId within the same tab's log.
 const sessionId = uuidv4();
 
-export type Condition = 'baseline' | 'scaffold' | 'other';
+export type Surface = 'chat' | 'editor' | 'other';
+export type Kind = 'user_input' | 'output' | 'final';
 
-// Condition is route-driven. Matched explicitly rather than as an else-branch,
-// so a non-workspace route (e.g. /graph) is not silently filed as 'scaffold'.
-function currentCondition(): Condition {
+// Surface is route-driven. Matched explicitly rather than as an else-branch, so a
+// non-workspace route (e.g. /graph) is not silently filed as 'editor'.
+function currentSurface(): Surface {
     const path = window.location.pathname;
-    if (path.startsWith('/chat')) return 'baseline';
-    if (path.startsWith('/scaffold')) return 'scaffold';
+    if (path.startsWith('/chat')) return 'chat';
+    if (path.startsWith('/scaffold')) return 'editor';
     return 'other';
 }
-
-type EventType = 'chat_message' | 'editor_snapshot' | 'scaffold_action' | 'editor_edit' | 'prompt_config_toggle';
-
-// How a baseline `editor_edit` came about. Mirrors what produced the change so
-// baseline edits stay distinguishable without inspecting the HTML diff.
-type EditSource = 'manual_edit' | 'chat_apply' | 'restore';
 
 // --- degraded-state signalling ----------------------------------------------
 
@@ -131,19 +129,25 @@ let seq = 0;
 /**
  * Build the event synchronously, at the moment the interaction happened.
  *
- * Timestamp, sequence, condition and tab are all captured here rather than when
- * the write drains: the write is queued behind async hashing, and a participant
- * who navigates in between would otherwise have the event stamped with the
- * route they landed on, filing it under the wrong condition.
+ * Timestamp, sequence, surface, tab and title are all captured here rather than
+ * when the write drains: the write is queued behind async hashing, and a
+ * participant who navigates in between would otherwise have the event stamped
+ * with the route they landed on, filing it under the wrong surface.
  */
-function baseEvent(type: EventType, tabId: string | null | undefined, payload: Record<string, any>): StoredEvent {
+function baseEvent(
+    kind: Kind,
+    tabId: string | null | undefined,
+    tabTitle: string | null | undefined,
+    payload: Record<string, any>,
+): StoredEvent {
     const now = Date.now();
     return {
         eventId: uuidv4(),
         sessionId,
-        condition: currentCondition(),
+        surface: currentSurface(),
         tabId: tabId ?? UNKNOWN_TAB,
-        type,
+        tabTitle: tabTitle ?? '',
+        kind,
         clientTs: now,
         clientISO: new Date(now).toISOString(),
         seq: seq++,
@@ -152,8 +156,13 @@ function baseEvent(type: EventType, tabId: string | null | undefined, payload: R
 }
 
 /** Log an event whose payload is small enough to store inline. */
-function logEvent(type: EventType, tabId: string | null | undefined, payload: Record<string, any>): void {
-    enqueue(baseEvent(type, tabId, payload), new Map());
+function logEvent(
+    kind: Kind,
+    tabId: string | null | undefined,
+    tabTitle: string | null | undefined,
+    payload: Record<string, any>,
+): void {
+    enqueue(baseEvent(kind, tabId, tabTitle, payload), new Map());
 }
 
 /**
@@ -161,12 +170,13 @@ function logEvent(type: EventType, tabId: string | null | undefined, payload: Re
  * payload field name to its text; each is stored by hash rather than inline.
  */
 function logEventWithBodies(
-    type: EventType,
+    kind: Kind,
     tabId: string | null | undefined,
+    tabTitle: string | null | undefined,
     payload: Record<string, any>,
     bodies: Record<string, string>,
 ): void {
-    const event = baseEvent(type, tabId, payload);
+    const event = baseEvent(kind, tabId, tabTitle, payload);
     // Hashing is async; fold it into the same serialized chain as the write so
     // events reach the store in the order they were logged.
     chain = chain
@@ -187,75 +197,83 @@ function logEventWithBodies(
 // --- public logging API ------------------------------------------------------
 
 /**
- * Log one chat turn (user query or assistant response).
- *
- * `activeConfigIds` records which prompt-configs (e.g. 'study_proposal') were
- * toggled on when a user message was sent, so the steering applied to that
- * query is recoverable. Omitted/empty for assistant turns and unsteered queries.
+ * Log a participant's steering input. `surface` is inferred from the route:
+ *   chat   → { query, scaffold?, scaffoldAction? }
+ *   editor → { annotation, scaffold?, scaffoldAction? }
+ * `scaffold` is the chosen scaffolding function (e.g. 'frame'); `scaffoldAction`
+ * is its full configuration object. Both are optional (plain chat / plain edit).
  */
-export function logChatMessage(
+export function logUserInput(
     tabId: string | null | undefined,
-    role: 'user' | 'assistant',
-    content: string,
-    activeConfigIds?: string[],
+    tabTitle: string | null | undefined,
+    input: {
+        query?: string;
+        annotation?: string;
+        scaffold?: string;
+        scaffoldAction?: unknown;
+    },
 ): void {
-    const payload: Record<string, any> = { role, content };
-    if (activeConfigIds && activeConfigIds.length) payload.activeConfigIds = activeConfigIds;
-    logEvent('chat_message', tabId, payload);
-}
-
-/** Log a prompt-config (e.g. 'study_proposal') being toggled on or off. */
-export function logPromptConfigToggle(
-    tabId: string | null | undefined,
-    configId: string,
-    label: string,
-    enabled: boolean,
-): void {
-    logEvent('prompt_config_toggle', tabId, { configId, label, enabled });
-}
-
-/** Log a snapshot of the editor's main content. */
-export function logEditorSnapshot(
-    tabId: string | null | undefined,
-    title: string,
-    content: string,
-): void {
-    logEventWithBodies('editor_snapshot', tabId, { title }, { content });
-}
-
-/** Map a baseline editor change's scaffoldType onto a clear edit source. */
-function editSourceFor(scaffoldType: string): EditSource {
-    if (scaffoldType === 'baseline_chat') return 'chat_apply';
-    if (scaffoldType.startsWith('Restored to version')) return 'restore';
-    return 'manual_edit';
+    const payload: Record<string, any> = {};
+    if (input.query !== undefined) payload.query = input.query;
+    if (input.annotation !== undefined) payload.annotation = input.annotation;
+    if (input.scaffold) payload.scaffold = input.scaffold;
+    if (input.scaffoldAction !== undefined) payload.scaffoldAction = input.scaffoldAction;
+    logEvent('user_input', tabId, tabTitle, payload);
 }
 
 /**
- * Log an editor change with the content before/after.
- *
- * The single call site (addTrajectoryEvent) fires in both conditions, so we
- * split here on the route-derived condition to keep the two from conflating:
- *   - scaffold condition → `scaffold_action` (the real scaffold that ran)
- *   - baseline condition → `editor_edit` with a `source` describing the change
- *     ('manual_edit' | 'chat_apply' | 'restore'). No `scaffold_action` events
- *     are ever emitted in baseline, since there are no scaffolds there.
- *
- * `stateBefore` is byte-identical to the previous edit's `stateAfter`, so the
- * blob store collapses them to a single copy.
+ * Log a rendered output. `response` is the produced content; for editor outputs
+ * the full editor HTML before/after is carried too. `resultType` distinguishes
+ * scaffolded results from plain replies / manual edits / added messages / restores.
+ * All bodies go through the blob store, so an editor output's `response`
+ * (== stateAfter) and its stateBefore (== the prior output's stateAfter) dedup.
  */
-export function logScaffoldAction(
+export function logOutputRender(
     tabId: string | null | undefined,
-    scaffoldType: string,
-    level: string,
-    stateBefore: string,
-    stateAfter: string,
+    tabTitle: string | null | undefined,
+    output: {
+        response: string;
+        resultType: string;
+        scaffold?: string;
+        level?: string;
+        stateBefore?: string;
+        stateAfter?: string;
+    },
 ): void {
-    const bodies = { stateBefore, stateAfter };
-    if (currentCondition() === 'baseline') {
-        logEventWithBodies('editor_edit', tabId, { source: editSourceFor(scaffoldType) }, bodies);
-        return;
-    }
-    logEventWithBodies('scaffold_action', tabId, { scaffoldType, level }, bodies);
+    const payload: Record<string, any> = { resultType: output.resultType };
+    if (output.scaffold) payload.scaffold = output.scaffold;
+    if (output.level) payload.level = output.level;
+
+    const bodies: Record<string, string> = { response: output.response };
+    if (output.stateBefore !== undefined) bodies.stateBefore = output.stateBefore;
+    if (output.stateAfter !== undefined) bodies.stateAfter = output.stateAfter;
+
+    logEventWithBodies('output', tabId, tabTitle, payload, bodies);
+}
+
+/** Log the final idea content — the editor body at the moment the log is downloaded. */
+export function logFinalContent(
+    tabId: string | null | undefined,
+    tabTitle: string | null | undefined,
+    finalContent: string,
+): void {
+    logEventWithBodies('final', tabId, tabTitle, {}, { finalContent });
+}
+
+/**
+ * Classify an editor output by the trajectory event's `scaffoldType`:
+ *   a scaffolding function → 'scaffolded'
+ *   'manual'               → 'manual_edit'
+ *   'append'/'baseline_chat' → 'added_message' (content pushed in from chat)
+ *   'Restored to version…' → 'restore'
+ * Anything else (e.g. a scaffold insert whose type wasn't a function key) falls
+ * back to 'scaffolded'.
+ */
+export function editorResultType(scaffoldType: string): string {
+    if (scaffoldType === 'manual') return 'manual_edit';
+    if (scaffoldType === 'append' || scaffoldType === 'baseline_chat') return 'added_message';
+    if (scaffoldType.startsWith('Restored to version')) return 'restore';
+    return 'scaffolded';
 }
 
 // --- read / export -----------------------------------------------------------
@@ -281,9 +299,51 @@ async function rehydrate(events: StoredEvent[]): Promise<StoredEvent[]> {
     return out;
 }
 
-/** Fully rehydrated events, optionally narrowed to one condition and/or tab. */
-export async function getLogs(filter?: { condition?: Condition; tabId?: string }): Promise<StoredEvent[]> {
+/** Fully rehydrated events, optionally narrowed to one tab and/or surface. */
+export async function getLogs(filter?: { surface?: Surface; tabId?: string }): Promise<StoredEvent[]> {
     return rehydrate(await readEvents(filter));
+}
+
+// Base fields that describe the event envelope rather than the interaction; the
+// export lifts everything else onto the entry as-is.
+const ENVELOPE_FIELDS = new Set([
+    'eventId', 'sessionId', 'tabId', 'tabTitle', 'clientTs', 'seq',
+]);
+
+/** One export entry: a timestamped, typed record of a single interaction. */
+interface LogEntry {
+    timestamp: string;
+    kind: string;
+    surface: string;
+    [key: string]: any;
+}
+
+interface TabLog {
+    tabId: string;
+    title: string;
+    entries: LogEntry[];
+}
+
+/** Shape rehydrated, time-ordered events into per-idea (tab) trees. */
+function toTabLogs(events: StoredEvent[]): TabLog[] {
+    const tabs = new Map<string, TabLog>();
+    for (const e of events) {
+        let tab = tabs.get(e.tabId);
+        if (!tab) {
+            tab = { tabId: e.tabId, title: e.tabTitle || '', entries: [] };
+            tabs.set(e.tabId, tab);
+        }
+        // Keep the most recent non-empty title the idea was seen under.
+        if (e.tabTitle) tab.title = e.tabTitle;
+
+        const entry: LogEntry = { timestamp: e.clientISO, kind: e.kind, surface: e.surface };
+        for (const key of Object.keys(e)) {
+            if (ENVELOPE_FIELDS.has(key) || key === 'clientISO' || key === 'kind' || key === 'surface') continue;
+            entry[key] = e[key];
+        }
+        tab.entries.push(entry);
+    }
+    return [...tabs.values()];
 }
 
 function triggerDownload(payload: unknown, filename: string): void {
@@ -299,124 +359,58 @@ function triggerDownload(payload: unknown, filename: string): void {
 }
 
 /**
- * Download one tab's events as JSON, across both conditions.
+ * Download one idea's log as the unified per-tab tree.
  * Returns the number of events exported (0 if that tab has nothing logged yet).
  * Any events the logger could not persist are included under `unwritten`.
  */
 export async function downloadLogs(tabId: string | null | undefined): Promise<number> {
+    // Drain queued writes (e.g. a final-content event logged right before this)
+    // so the export sees them — reads bypass the serialized write chain.
+    await chain;
     const id = tabId ?? UNKNOWN_TAB;
     const events = await getLogs({ tabId: id });
     if (events.length === 0) return 0;
 
+    const [tab] = toTabLogs(events);
     triggerDownload(
         {
-            tabId: id,
             exportedAt: new Date().toISOString(),
             degraded,
             unwritten: unwritten.filter((e) => e.tabId === id),
-            events,
+            tab,
         },
-        `ideatracker-logs-${id}-${Date.now()}.json`,
+        `ideatracker-log-${id}-${Date.now()}.json`,
     );
     return events.length;
 }
 
-/** Download the entire log, grouped into its (condition, tabId) partitions. */
+/** Download the entire log as an array of per-idea (tab) trees. */
 export async function downloadAllLogs(): Promise<number> {
+    await chain;
     const events = await getLogs();
-    const partitions: Record<string, StoredEvent[]> = {};
-    for (const e of events) {
-        (partitions[`${e.condition}/${e.tabId}`] ??= []).push(e);
-    }
     triggerDownload(
         {
             exportedAt: new Date().toISOString(),
             degraded,
             unwritten,
-            partitions,
+            tabs: toTabLogs(events),
         },
-        `ideatracker-logs-all-${Date.now()}.json`,
+        `ideatracker-log-all-${Date.now()}.json`,
     );
     return events.length;
 }
 
-/** Partition inventory plus storage usage — useful for a study-status readout. */
+/** Per-idea inventory plus storage usage — useful for a study-status readout. */
 export async function logStats(): Promise<{
-    partitions: { condition: string; tabId: string; count: number }[];
+    tabs: { tabId: string; tabTitle: string; count: number }[];
     usage: { usage: number; quota: number } | null;
     degraded: boolean;
     unwritten: number;
 }> {
     return {
-        partitions: await listPartitions(),
+        tabs: await listPartitions(),
         usage: await estimateUsage(),
         degraded,
         unwritten: unwritten.length,
     };
 }
-
-// --- migration ---------------------------------------------------------------
-
-/**
- * Move any pre-existing localStorage log into IndexedDB. The legacy key is left
- * in place rather than deleted: it is the only copy of already-collected study
- * data, and it should be removed by hand once an export has been verified.
- */
-export async function migrateLegacyLog(): Promise<number> {
-    if (localStorage.getItem(MIGRATED_FLAG)) return 0;
-
-    let legacy: any[];
-    try {
-        const raw = localStorage.getItem(LEGACY_LOG_KEY);
-        if (!raw) {
-            localStorage.setItem(MIGRATED_FLAG, new Date().toISOString());
-            return 0;
-        }
-        legacy = JSON.parse(raw);
-        if (!Array.isArray(legacy)) return 0;
-    } catch (err) {
-        console.error('Legacy log unreadable, leaving it untouched:', err);
-        return 0;
-    }
-
-    let moved = 0;
-    for (let i = 0; i < legacy.length; i++) {
-        const old = legacy[i];
-        const blobs = new Map<string, string>();
-        const event: StoredEvent = {
-            ...old,
-            eventId: old.eventId ?? uuidv4(),
-            tabId: old.tabId ?? UNKNOWN_TAB,
-            condition: old.condition ?? 'other',
-            clientTs: old.clientTs ?? 0,
-            // The legacy log was an append-only array, so its index is the order
-            // the events were recorded in.
-            seq: old.seq ?? i,
-        };
-        for (const field of ['content', 'stateBefore', 'stateAfter']) {
-            const text = event[field];
-            if (typeof text !== 'string' || event.type === 'chat_message') continue;
-            delete event[field];
-            await byRef(field, text, event, blobs);
-        }
-        try {
-            await putEvent(event, blobs);
-            moved++;
-        } catch (err) {
-            console.error('Could not migrate legacy event', event.eventId, err);
-        }
-    }
-
-    if (moved === legacy.length) {
-        localStorage.setItem(MIGRATED_FLAG, new Date().toISOString());
-        console.info(`Migrated ${moved} legacy log events to IndexedDB. The old '${LEGACY_LOG_KEY}' key was kept as a backup — remove it once you have verified an export.`);
-    }
-    return moved;
-}
-
-// Run once per page load, before any new event is written, so migrated events
-// keep their original ordering ahead of this session's.
-chain = chain.then(() => migrateLegacyLog()).then(
-    () => undefined,
-    (err) => console.error('Legacy log migration failed:', err),
-);

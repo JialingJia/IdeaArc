@@ -7,6 +7,7 @@ import { transformCitations, markdownToHtml, mergeReferences, filterCitedReferen
 import type { FunctionType, Annotation, RefEntry } from '../types';
 import { metricsForSets } from '../types';
 import { skillByKey } from '../skills';
+import { logUserInput } from '../services/logger';
 
 // Returns just the output body. The collapsible title block is built by the
 // in-place replace handler (it sits above the original, separate from the body).
@@ -169,6 +170,16 @@ async function executeStep(
     const editorStore = useEditorStore.getState();
     const tab = editorStore.tabs.find(t => t.id === activeTabId);
     if (!tab) return null;
+
+    // Study log: the editor's user_input — the highlighted passage, the chosen
+    // scaffold, and its configuration — captured when the participant runs it.
+    // The scaffold's rendered output is logged separately as an editor `output`
+    // (addTrajectoryEvent → logOutputRender).
+    logUserInput(activeTabId, tab.title, {
+        annotation: annotation.selectedText,
+        scaffold: step,
+        scaffoldAction: annotation.config,
+    });
 
     const titleMatch = tab.content.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
     const itemTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled';

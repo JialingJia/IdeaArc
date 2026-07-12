@@ -4,7 +4,7 @@ import { EditorState } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { createFirestoreStorage } from './firestoreStorage';
 import { syncAnnotationsWithCloud, clearAnnotationData } from './useAnnotationStore';
-import { logScaffoldAction } from '../services/logger';
+import { logOutputRender, editorResultType } from '../services/logger';
 
 // Per-user Firestore-backed storage for the editor state (see firestoreStorage.ts).
 const firestoreStorage = createFirestoreStorage('editor_state');
@@ -65,8 +65,18 @@ export const useEditorStore = create<EditorState>()(
 
                 const usedNewMajor = !parentNode || parentNode.tabId !== event.tabId;
 
-                // Study log: scaffold action with the editor content before/after.
-                logScaffoldAction(event.tabId, event.scaffoldType, event.level, event.stateBefore, event.stateAfter);
+                // Study log: an editor `output` — the rendered result plus the full
+                // editor content before/after. resultType distinguishes a scaffolded
+                // result from a manual edit / added message / restore.
+                const tabTitle = state.tabs.find((t) => t.id === event.tabId)?.title ?? '';
+                logOutputRender(event.tabId, tabTitle, {
+                    response: event.stateAfter,
+                    resultType: editorResultType(event.scaffoldType),
+                    scaffold: event.scaffoldType,
+                    level: event.level,
+                    stateBefore: event.stateBefore,
+                    stateAfter: event.stateAfter,
+                });
 
                 return {
                     nextMajorVersion: usedNewMajor ? state.nextMajorVersion + 1 : state.nextMajorVersion,
