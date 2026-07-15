@@ -27,9 +27,12 @@ export const UNKNOWN_TAB = '__unknown__';
 export interface StoredEvent {
     eventId: string;
     sessionId: string;
-    // Which surface produced the event — derived from the route at capture time
-    // ('chat' | 'editor' | 'other'). Replaces the old route-derived `condition`.
+    // Which surface (version) produced the event — derived from the route at
+    // capture time ('chat' | 'editor' | 'other').
     surface: string;
+    // Study condition — derived from the route ('scaffold' | 'baseline' |
+    // 'other'). Orthogonal to `surface`: the 2×2 is version × condition.
+    condition: string;
     // The idea node this event belongs to. One idea now spans both surfaces, so
     // the log groups by tabId, not by surface.
     tabId: string;

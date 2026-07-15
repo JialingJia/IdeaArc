@@ -5254,6 +5254,7 @@ cite.inline-citation:focus {
 
 .chat-composer {
     position: relative;
+    width: 100%;
     max-width: 820px;
     margin: 0 auto;
 }

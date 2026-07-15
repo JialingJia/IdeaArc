@@ -41,14 +41,26 @@ import {
 const sessionId = uuidv4();
 
 export type Surface = 'chat' | 'editor' | 'other';
+export type Condition = 'scaffold' | 'baseline' | 'other';
 export type Kind = 'user_input' | 'output' | 'final';
 
-// Surface is route-driven. Matched explicitly rather than as an else-branch, so a
-// non-workspace route (e.g. /graph) is not silently filed as 'editor'.
+// Surface (chat vs editor version) is route-driven. Matched explicitly rather
+// than as an else-branch, so a non-workspace route (e.g. /graph) is not silently
+// filed as 'editor'. Routes: /{editor,chat}/{scaffold,plain}.
 function currentSurface(): Surface {
     const path = window.location.pathname;
     if (path.startsWith('/chat')) return 'chat';
-    if (path.startsWith('/scaffold')) return 'editor';
+    if (path.startsWith('/editor')) return 'editor';
+    return 'other';
+}
+
+// Condition (with-scaffold vs without) is likewise route-driven: the plain
+// (baseline) conditions live under a `/plain` route, everything else under
+// `/scaffold`. A non-workspace route reports 'other'.
+function currentCondition(): Condition {
+    const path = window.location.pathname;
+    if (path.endsWith('/plain')) return 'baseline';
+    if (path.endsWith('/scaffold')) return 'scaffold';
     return 'other';
 }
 
@@ -145,6 +157,7 @@ function baseEvent(
         eventId: uuidv4(),
         sessionId,
         surface: currentSurface(),
+        condition: currentCondition(),
         tabId: tabId ?? UNKNOWN_TAB,
         tabTitle: tabTitle ?? '',
         kind,

@@ -36,41 +36,49 @@ import { BaselineChat } from './components/BaselineChat';
 import { ReferencesPanel } from './components/ReferencesPanel';
 import { useEditorStore } from './store/useEditorStore';
 
-function EditorWorkspace() {
+// The editor surface. In the scaffold condition it carries the full annotation
+// machinery + Configure sidebar; in the plain (baseline) condition `isBaseline`
+// strips every scaffold affordance, leaving a pure rich-text editor with no AI,
+// and the sidebar is not mounted (nothing to configure).
+function EditorWorkspace({ isBaseline = false }: { isBaseline?: boolean }) {
     const activeTabId = useEditorStore(state => state.activeTabId);
     return (
         <div className="app-container">
-            <DocumentEditor />
-            <AnnotationSidebar activeTabId={activeTabId} />
+            <DocumentEditor isBaseline={isBaseline} />
+            {!isBaseline && <AnnotationSidebar activeTabId={activeTabId} />}
         </div>
     );
 }
 
-function BaselineWorkspace() {
-    // Editor-less: the chat is now the sole surface and hosts every scaffold as a
-    // "skill" armed on the input (see BaselineChat). No DocumentEditor here.
+// The chat surface. Scaffold condition hosts every scaffold as a "skill" armed on
+// the input; plain condition (`isBaseline`) hides all scaffold UI and leaves a
+// plain AI chat (baseline_chat). See BaselineChat.
+function ChatWorkspace({ isBaseline = false }: { isBaseline?: boolean }) {
     return (
         <div className="app-container app-container--chat-only">
-            <BaselineChat />
+            <BaselineChat isBaseline={isBaseline} />
         </div>
     );
 }
 
-// The floating References panel belongs to the editor-based scaffold surface;
-// the editor-less chat baseline doesn't use it.
+// The floating References panel belongs only to the scaffold editor; the plain
+// editor produces no citations and both chat surfaces don't use it.
 function RouteAwareReferences() {
     const { pathname } = useLocation();
-    if (pathname.startsWith('/chat')) return null;
-    return <ReferencesPanel />;
+    if (pathname.startsWith('/editor/scaffold')) return <ReferencesPanel />;
+    return null;
 }
 
 export default function App() {
     return (
         <BrowserRouter>
             <Routes>
-                <Route path="/" element={<Navigate to="/scaffold" replace />} />
-                <Route path="/scaffold" element={<EditorWorkspace />} />
-                <Route path="/chat" element={<BaselineWorkspace />} />
+                <Route path="/" element={<Navigate to="/editor/scaffold" replace />} />
+                {/* 2×2 study conditions: {editor, chat} × {scaffold, plain}. */}
+                <Route path="/editor/scaffold" element={<EditorWorkspace />} />
+                <Route path="/editor/plain" element={<EditorWorkspace isBaseline />} />
+                <Route path="/chat/scaffold" element={<ChatWorkspace />} />
+                <Route path="/chat/plain" element={<ChatWorkspace isBaseline />} />
                 <Route path="/graph" element={<KnowledgeGraphExplorer />} />
             </Routes>
             <GlobalGraphDeltaToast />

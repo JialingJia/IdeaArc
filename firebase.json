@@ -3,6 +3,7 @@
     "rules": "firestore.rules"
   },
   "hosting": {
+    "site": "research-ideation-tracking",
     "public": "dist",
     "ignore": [
       "firebase.json",

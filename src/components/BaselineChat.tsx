@@ -72,7 +72,7 @@ function loadHistory(tabId: string | null | undefined): ChatMessage[] {
     }
 }
 
-export function BaselineChat() {
+export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     const navigate = useNavigate();
     const activeTabId = useEditorStore((state) => state.activeTabId);
     const activeTab = useEditorStore((state) => state.tabs.find(t => t.id === state.activeTabId));
@@ -958,20 +958,22 @@ export function BaselineChat() {
                     <div className="session-actions">
                         <button
                             className="session-btn"
-                            onClick={() => navigate('/scaffold')}
+                            onClick={() => navigate(isBaseline ? '/editor/plain' : '/editor/scaffold')}
                             title="Switch to the editor interface"
                         >
                             <FileText size={14} /> Editor
                         </button>
-                        <button
-                            className="session-btn"
-                            onClick={() => setShowTutorial(v => !v)}
-                            title="How the scaffolding functions work"
-                        >
-                            {showTutorial
-                                ? <><X size={14} /> Close Tutorial</>
-                                : <><HelpCircle size={14} /> Tutorial</>}
-                        </button>
+                        {!isBaseline && (
+                            <button
+                                className="session-btn"
+                                onClick={() => setShowTutorial(v => !v)}
+                                title="How the scaffolding functions work"
+                            >
+                                {showTutorial
+                                    ? <><X size={14} /> Close Tutorial</>
+                                    : <><HelpCircle size={14} /> Tutorial</>}
+                            </button>
+                        )}
                         <ExampleMenu onSelect={loadExample} />
                         <button
                             className="session-btn"
@@ -1093,6 +1095,7 @@ export function BaselineChat() {
                                                         {addedId === msg.id ? <Check size={12} color="#16a34a" /> : <FilePlus size={12} />}
                                                         {addedId === msg.id ? 'Added' : 'Add to editor'}
                                                     </button>
+                                                    {!isBaseline && (
                                                     <button
                                                         onClick={() => setTargetMessageId(targetMessageId === msg.id ? null : msg.id)}
                                                         style={{
@@ -1108,7 +1111,8 @@ export function BaselineChat() {
                                                         <Crosshair size={12} color={targetMessageId === msg.id ? '#2563eb' : undefined} />
                                                         {targetMessageId === msg.id ? 'Target' : 'Use as target'}
                                                     </button>
-                                                    {synthesizeSelecting && (() => {
+                                                    )}
+                                                    {!isBaseline && synthesizeSelecting && (() => {
                                                         const sel = isSynthSelected(msg.id);
                                                         return (
                                                             <button
@@ -1181,7 +1185,10 @@ export function BaselineChat() {
                             </div>
 
                             <div className="chat-input-area"><div className="chat-composer">
-                                {/* Skill bar — two groups (divergent / convergent), from src/skills.ts */}
+                                {/* Skill bar — two groups (divergent / convergent), from src/skills.ts.
+                                    Hidden entirely in the plain (baseline) condition, leaving a bare
+                                    AI chat with no scaffolds. */}
+                                {!isBaseline && (
                                 <div className="skill-bar">
                                     {[{ label: GROUP_LABELS.divergent, skills: DIVERGENT_SKILLS }, { label: GROUP_LABELS.convergent, skills: CONVERGENT_SKILLS }].map(group => (
                                         <div key={group.label} className="skill-group">
@@ -1219,14 +1226,15 @@ export function BaselineChat() {
                                         </div>
                                     ))}
                                 </div>
+                                )}
 
-                                {noConversation && (
+                                {!isBaseline && noConversation && (
                                     <div className="skill-target-chip">
                                         <MessageSquare size={11} /> Start the conversation first to use a scaffold
                                     </div>
                                 )}
 
-                                {targetMessageId && (
+                                {!isBaseline && targetMessageId && (
                                     <div className="skill-target-chip">
                                         <Crosshair size={11} /> Targeting a message
                                         <button className="btn-icon" onClick={() => setTargetMessageId(null)} title="Clear target"><X size={11} /></button>
@@ -1250,7 +1258,9 @@ export function BaselineChat() {
                                                 handleSend();
                                             }
                                         }}
-                                        placeholder={SEQUENCE_MODE_ENABLED && armedSkills.length >= 2
+                                        placeholder={isBaseline
+                                            ? 'Type a message...'
+                                            : SEQUENCE_MODE_ENABLED && armedSkills.length >= 2
                                             ? 'Add context (optional) and send to plan the sequence…'
                                             : armedSkill ? `${skillByKey[armedSkill].label} — type a message or just send…` : 'Type a message...'}
                                         style={{
@@ -1299,7 +1309,7 @@ export function BaselineChat() {
 
             {/* Floating right config card — opened only via the gear on an armed
                 chip. Mirrors the editor's Configure panel layout. */}
-            {popoverSkill && (
+            {!isBaseline && popoverSkill && (
                 <aside className="chat-config-card">
                     <div className="annotation-header" style={{ borderLeftColor: skillByKey[popoverSkill].color }}>
                         <div className="annotation-header-top">
@@ -1362,7 +1372,7 @@ export function BaselineChat() {
             {/* Floating config modal for a PLAN STEP (sequence preview). Same
                 floating card as the single-scaffold popover; edits patch the
                 pending plan. Height is content-driven, capped at the viewport. */}
-            {configuringStep && (
+            {!isBaseline && configuringStep && (
                 <aside className="chat-config-card">
                     <div className="annotation-header" style={{ borderLeftColor: skillByKey[configuringStep.functionType].color }}>
                         <div className="annotation-header-top">

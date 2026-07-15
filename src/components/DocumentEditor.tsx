@@ -1229,7 +1229,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                     <div className="session-actions">
                         <button
                             className="session-btn"
-                            onClick={() => navigate('/chat')}
+                            onClick={() => navigate(isBaseline ? '/chat/plain' : '/chat/scaffold')}
                             title="Switch to the chat interface"
                         >
                             <MessageSquare size={14} /> Chat
