@@ -20,10 +20,9 @@ export type SkillGroup = 'divergent' | 'convergent';
     annotation → configure → pipeline card):
     - 'option-card': seed op returns options rendered as clickable cards; picking
       one runs the finalize op.
-    - 'prose': streams a persona reply into the thread.
     - 'config-card': the shared config component (popover) is filled first, then a
       single structured result card is produced. */
-export type SkillInteraction = 'option-card' | 'prose' | 'config-card';
+export type SkillInteraction = 'option-card' | 'config-card';
 
 export interface Skill {
     key: FunctionType;
@@ -33,10 +32,8 @@ export interface Skill {
     description: string;
     /** One-line conceptual/theoretical grounding, shown as guidance. */
     theoryRoot: string;
-    /** Backend operation name used by the CHAT surface. */
-    backendOp: string;
-    /** Backend operation used by the EDITOR annotation pipeline (node-producing).
-        Defaults to `backendOp` when the same op serves both surfaces. */
+    /** Backend operation used by both the CHAT structured-result call and the
+        EDITOR annotation pipeline (node-producing). */
     editorBackendOp: string;
     interaction: SkillInteraction;
 }
@@ -50,7 +47,6 @@ export const SKILLS: Skill[] = [
         color: '#f59e0b', // amber
         description: FUNCTION_DESCRIPTIONS.frame,
         theoryRoot: 'Problem finding & framing (Getzels & Csikszentmihalyi 1976; Schön 1983; Dorst 2011)',
-        backendOp: 'frame',
         editorBackendOp: 'frame',
         interaction: 'option-card',
     },
@@ -61,7 +57,6 @@ export const SKILLS: Skill[] = [
         color: '#14b8a6', // teal
         description: FUNCTION_DESCRIPTIONS.associate,
         theoryRoot: 'Associative & bisociative creativity (Mednick 1962; Koestler 1964; Gentner 1983)',
-        backendOp: 'associate',
         editorBackendOp: 'associate-node',
         interaction: 'config-card',
     },
@@ -72,7 +67,6 @@ export const SKILLS: Skill[] = [
         color: '#3b82f6', // blue
         description: FUNCTION_DESCRIPTIONS.thinkOutsideBox,
         theoryRoot: 'Lateral thinking & breaking mental set (De Bono 1967; Duncker 1945)',
-        backendOp: 'think-outside-the-box',
         editorBackendOp: 'think-outside-the-box-node',
         interaction: 'config-card',
     },
@@ -83,7 +77,6 @@ export const SKILLS: Skill[] = [
         color: '#22c55e', // green
         description: FUNCTION_DESCRIPTIONS.elaborate,
         theoryRoot: 'Elaboration in divergent thinking (Guilford 1967; Torrance 1966)',
-        backendOp: 'elaborate',
         editorBackendOp: 'elaborate',
         interaction: 'config-card',
     },
@@ -95,7 +88,6 @@ export const SKILLS: Skill[] = [
         color: '#8b5cf6', // violet
         description: FUNCTION_DESCRIPTIONS.decompose,
         theoryRoot: 'Analytic decomposition (Simon 1969; Bloom 1956)',
-        backendOp: 'decompose',
         editorBackendOp: 'decompose',
         interaction: 'option-card',
     },
@@ -106,7 +98,6 @@ export const SKILLS: Skill[] = [
         color: '#ef4444', // red
         description: FUNCTION_DESCRIPTIONS.critique,
         theoryRoot: 'Falsification & evaluative judgment (Popper 1963; Wallas 1926)',
-        backendOp: 'critique',
         editorBackendOp: 'critique',
         interaction: 'config-card',
     },
@@ -117,7 +108,6 @@ export const SKILLS: Skill[] = [
         color: '#ec4899', // pink
         description: FUNCTION_DESCRIPTIONS.synthesize,
         theoryRoot: 'Combinational creativity & conceptual blending (Boden 1990; Fauconnier & Turner 2002)',
-        backendOp: 'synthesize',
         editorBackendOp: 'synthesize',
         interaction: 'config-card',
     },

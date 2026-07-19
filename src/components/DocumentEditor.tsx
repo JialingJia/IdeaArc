@@ -154,6 +154,18 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         }
     }, [hydrated, tabs.length, addTab, setActiveTab]);
 
+    // In the plain (baseline) condition the tutorial tab is hidden from the tab
+    // bar. If a tutorial tab persisted from a prior scaffold session happens to be
+    // the active one on load, move focus to a real idea tab so the hidden view
+    // isn't left showing.
+    useEffect(() => {
+        if (!isBaseline) return;
+        if (activeTab?.isTutorial) {
+            const realTab = tabs.find(t => !t.isTutorial);
+            if (realTab) setActiveTab(realTab.id);
+        }
+    }, [isBaseline, activeTab?.isTutorial, tabs, setActiveTab]);
+
     const editor = useEditor({
         extensions: [
             StarterKit.configure({
@@ -1091,9 +1103,10 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
 
     return (
         <div className={`document-editor-container${trajectoryMarkersVisible ? ' trajectory-mode' : ''}`}>
-            {/* Tab Navigation */}
+            {/* Tab Navigation. The tutorial tab is a scaffold-only view, so it's
+                hidden entirely in the plain (baseline) condition. */}
             <div className="editor-tabs-bar">
-                {tabs.map((tab) => (
+                {(isBaseline ? tabs.filter(t => !t.isTutorial) : tabs).map((tab) => (
                     <div
                         key={tab.id}
                         className={`editor-tab-item ${tab.id === activeTabId ? 'active' : ''}`}

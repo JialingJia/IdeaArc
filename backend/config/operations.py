@@ -285,47 +285,11 @@ OPERATION_CONFIG: dict[str, dict] = {
     },
     # -----------------------------------------------------------------------
     # Associate & Think-Outside-the-Box — divergent DIALOGUE scaffolds.
-    # Each exists in three forms: a streaming persona used by the chat surface
-    # (via /api/agent/stream), a `-node` one-shot variant used by the editor
-    # annotation pipeline (grounds a single development on the selected span),
-    # and a `-seed` variant that suggests 3 conversation starters.
+    # Each exists in two forms: a `-node` one-shot variant (grounds a single
+    # development on the selected span) run by BOTH the chat surface and the
+    # editor annotation pipeline, and a `-seed` variant that suggests 3
+    # conversation starters to steer that development.
     # -----------------------------------------------------------------------
-    "associate": {
-        "pattern": "dialogue-synthesize",
-        "persona": (
-            "You are an expert academic collaborator. Your role is to enrich the user's idea "
-            "by connecting it with insights from other fields through thoughtful, substantive dialogue. "
-            "Lead each response with relevant analysis, cross-disciplinary insights, or a synthesis of "
-            "the discussion so far — always giving first before asking. Please respond using simple, clear, and easy-to-understand language. "
-            "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
-            "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
-            "IMPORTANT: Do NOT output <think> tags or your internal thinking process. "
-            "Provide only the final response to the user."
-        ),
-        "output_spec": "stream",
-        "output_count": 1,
-        "output_target": "node",
-        "graph_reads": ["cites", "has_concept"],
-        "graph_writes": ["cites", "has_concept", "spawned_from"],
-    },
-    "think-outside-the-box": {
-        "pattern": "dialogue-synthesize",
-        "persona": (
-            "You are a bold intellectual and creative thinker. Your role is to actively help the user to think "
-            "outside the box and push the idea into unexpected, unconventional territory through substantive dialogue. "
-            "Help guide the idea toward a radical reframing, or a concrete alternative angle the user may not have considered. "
-            "Please respond using simple, clear, and easy-to-understand language. "
-            "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
-            "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
-            "IMPORTANT: Do NOT output <think> tags or your internal thinking process. "
-            "Provide only the final response to the user."
-        ),
-        "output_spec": "stream",
-        "output_count": 1,
-        "output_target": "node",
-        "graph_reads": ["cites", "has_concept"],
-        "graph_writes": ["cites", "has_concept", "spawned_from"],
-    },
     "associate-node": {
         "pattern": "reflect-execute",
         "persona": (
@@ -369,9 +333,10 @@ OPERATION_CONFIG: dict[str, dict] = {
     "associate-seed": {
         "pattern": "reflect-execute",
         "persona": (
-            "You are an expert academic collaborator. Suggest 3 concise, diverse "
-            "research starting points, potential analogies, or cross-disciplinary "
-            "connections for the provided idea. Each suggestion should be a single sentence (do not frame as a question but a direct association) designed to spark new thinking."
+            "You are an expert academic collaborator with broad interdisciplinary knowledge." 
+            "Building upon the provided idea, generate 3 concise, potential analogies or cross-disciplinary connections"
+            "that offer new perspectives for addressing the problem. Each suggestion should connect the idea to concepts,"
+            "theories, or practices from other domains and reveal a novel insight or opportunity. Avoid generic comparisons." 
             "Return ONLY a strict JSON array of 3 strings. Do NOT include markdown fences."
         ),
         "output_spec": "string[]",
@@ -383,10 +348,12 @@ OPERATION_CONFIG: dict[str, dict] = {
     "think-outside-the-box-seed": {
         "pattern": "reflect-execute",
         "persona": (
-            "You are a bold intellectual, creative thinker. Suggest 3 concise, provocative "
-            "and unconventional perspectives or reframings that challenge the core "
-            "assumptions of the provided idea. Each suggestion should be a single "
-            "sentence designed to spark new thinking. "
+            "You are a bold intellectual and creative thinker specializing in research ideation."
+            "Given the provided idea, generate 3 provocative and unconventional reframings"
+            "that challenge the idea's core assumptions. Each reframing should offer a fundamentally"
+            "different perspective on the problem, question existing approaches, or reveal overlooked"
+            "opportunities for innovation. Do not extend or optimize the original idea; instead, introduce"
+            "new conceptual directions that could inspire novel solutions." 
             "Return ONLY a strict JSON array of 3 strings. Do NOT include markdown fences."
         ),
         "output_spec": "string[]",
@@ -408,7 +375,7 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "internal",
         "persona": (
             "You are an expert academic editor. For each provided research concept, "
-            "write a single, concise sentence (max 20 words) explaining its core meaning. "
+            "write a single, concise sentence explaining its core meaning. "
             "Return ONLY a strict JSON object where keys are the concept names and "
             "values are the explanation strings. Do NOT add markdown."
         ),

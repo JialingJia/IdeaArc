@@ -42,6 +42,11 @@ interface ChatMessage {
 // turned off: users arm exactly one scaffold at a time. Flip to true to restore.
 const SEQUENCE_MODE_ENABLED = false;
 
+// When no message is explicitly targeted, a scaffold grounds on the last few
+// conversation turns (both sides) instead of the static editor document, so it
+// builds on what was just discussed.
+const RECENT_CONTEXT_MESSAGES = 6;
+
 // Default config for a freshly-armed skill (mirrors the annotation store's
 // defaultConfig so the editor and chat start scaffolds from the same state).
 function defaultSkillConfig(type: FunctionType): AnnotationConfig {
@@ -351,12 +356,34 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
     // The idea/context a scaffold operates on: the picked target message if any,
     // otherwise the running conversation is grounded by the backend session.
-    const targetContent = () => {
-        const target = targetMessageId ? chatHistory.find(m => m.id === targetMessageId) : null;
+    // Resolve the { title, description } a chat action grounds on. With an explicit
+    // target message, that message is the idea. Without one, `recentDefault` decides
+    // the fallback: scaffolds ground on the recent conversation (the last few turns),
+    // while plain baseline_chat keeps grounding on the editor document.
+    const targetContent = ({ recentDefault = false }: { recentDefault?: boolean } = {}) => {
         // Scaffold result bubbles keep their text in plainText and leave content empty
         // (sequence steps put only the rationale there), so prefer plainText.
-        const targetText = target ? (target.plainText?.trim() || target.content) : '';
-        return { title: activeTab?.title || '', description: targetText || activeTab?.content || '' };
+        const messageText = (m: ChatMessage) => (m.plainText?.trim() || m.content || '').trim();
+        const title = activeTab?.title || '';
+
+        // Explicit target → ground on that single message.
+        const target = targetMessageId ? chatHistory.find(m => m.id === targetMessageId) : null;
+        if (target) {
+            return { title, description: messageText(target) || activeTab?.content || '' };
+        }
+
+        if (recentDefault) {
+            // No target → ground on the recent conversation: the last few turns
+            // (both sides), instead of the static editor document.
+            const recent = chatHistory
+                .map(m => ({ role: m.role, text: messageText(m) }))
+                .filter(m => m.text)
+                .slice(-RECENT_CONTEXT_MESSAGES)
+                .map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
+                .join('\n\n');
+            if (recent) return { title, description: recent };
+        }
+        return { title, description: activeTab?.content || '' };
     };
 
     // Scaffold results are rendered as cards rather than streamed, so /api/agent and
@@ -380,7 +407,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             return;
         }
         const skill = armedSkill ? skillByKey[armedSkill] : null;
-        if (skill && skill.interaction !== 'prose') {
+        if (skill) {
             runStructuredSkill(armedSkill!);
         } else {
             sendChatMessage();
@@ -495,7 +522,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const seed = cfg?.seed?.trim?.() || cfg?.motivation?.trim?.() || '';
         if (!typed && !seed || isLoading) return;
 
-        const operation = skill && skill.interaction === 'prose' ? skill.backendOp : 'baseline_chat';
+        const operation = 'baseline_chat';
         const steer = seed ? `Focus / starting point: ${seed}` : '';
         const displayText = typed || (skill ? `${skill.label}${seed ? `: ${seed}` : ''}` : '');
         const userText = typed && steer ? `${typed}\n\n---\n${steer}` : (typed || steer);
@@ -711,7 +738,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const skill = skillByKey[key];
         const cfg = configFor(key) as any;
         const typed = chatInput.trim();
-        const { title, description } = targetContent();
+        const { title, description } = targetContent({ recentDefault: true });
         // Frame/decompose ground on the message text the user highlighted in the
         // guided flow (stored as cfg.focus); everything else falls back to the whole
         // idea/conversation. Elaborate/critique/synthesize always use the whole idea.
@@ -828,7 +855,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     const ensureOptions = async (key: FunctionType) => {
         if (key !== 'frame' && key !== 'decompose') return;
         if (skillOptions[key]) return;
-        const { title, description } = targetContent();
+        const { title, description } = targetContent({ recentDefault: true });
         // Ground the framings/domains on the highlighted message text the user
         // picked in the guided flow (cfg.focus); fall back to the whole idea.
         const focus = (configFor(key) as any).focus?.trim?.() || description;
@@ -1355,7 +1382,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                             options={skillOptions[popoverSkill]}
                             theoreticalFrameworks={skillTheories[popoverSkill]}
                             onFrameworksChange={(fw) => setSkillTheories(prev => ({ ...prev, [popoverSkill]: fw }))}
-                            selectedText={targetContent().description}
+                            selectedText={targetContent({ recentDefault: true }).description}
                             tabId={activeTabId}
                             onConfigChange={(patch) => patchConfig(popoverSkill, patch)}
                             onOptionsChange={(opts) => setSkillOptions(prev => ({ ...prev, [popoverSkill]: opts }))}
@@ -1388,7 +1415,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                         functionType={configuringStep.functionType}
                         config={configuringStep.config}
                         options={configuringStep.options}
-                        selectedText={configuringStep.selectedText || targetContent().description}
+                        selectedText={configuringStep.selectedText || targetContent({ recentDefault: true }).description}
                         tabId={activeTabId}
                         onConfigChange={(patch) => patchPlanStepConfig(configuringStep.id, patch)}
                         onOptionsChange={(opts) => patchPlanStepOptions(configuringStep.id, opts)}

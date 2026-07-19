@@ -22,13 +22,14 @@ from services import pipeline_orchestrator as orchestrator
 pipeline_bp = Blueprint('pipeline_bp', __name__)
 
 # Short aliases the frontend can pass as `plannerModel`. The executor always stays the
-# shared text_agent.llm (Qwen); only the planner/controller model varies.
+# shared text_agent.llm (Claude Sonnet 4.6); only the planner/controller model varies.
 PLANNER_MODELS = {
     "qwen": "qwen.qwen3-next-80b-a3b",
     "deepseek": "deepseek.v3.2",
     "gpt-oss": "openai.gpt-oss-120b-1:0",
     "minimax": "minimax.minimax-m2",
     "claude-haiku": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "claude-sonnet-4-6": "us.anthropic.claude-sonnet-4-6",
 }
 
 
