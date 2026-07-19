@@ -337,9 +337,14 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         updateTabContent(activeTabId, (tab?.content || '') + html);
 
         // Carry over the message's references so the editor's References panel and
-        // any [n] citations in the appended block resolve.
+        // any [n] citations in the appended block resolve. Update BOTH the tab
+        // references (persisted) AND activeReferences (what the floating panel
+        // reads) — mirroring the pipeline path; relying on the DocumentEditor
+        // sync effect alone left the panel empty after a chat "Add to editor".
         if (msg.refsStructured && msg.refsStructured.length) {
-            updateTabReferences(activeTabId, mergeReferences(tab?.references, msg.refsStructured));
+            const merged = mergeReferences(tab?.references, msg.refsStructured);
+            updateTabReferences(activeTabId, merged);
+            useUiStore.getState().setActiveReferences(merged);
         }
 
         setAddedId(msg.id);
@@ -833,7 +838,13 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // citations. The rationale line is omitted for single scaffolds (no plan).
             const { html, citedRefs } = outputToSectionHtml(key, cfg, data.payload?.output, sessionRefs, payloadRefs);
             const plain = visibleText(html);
-            setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: '', html, plainText: plain, refsStructured: citedRefs } : m));
+            // Prefer the frontend-derived cited subset, but fall back to the
+            // backend's already-cited payloadRefs — the backend filters refs to
+            // the papers actually cited in the output, so this recovers refs
+            // whenever the html-based re-filter comes up empty (e.g. a cite mark
+            // was stripped) instead of silently dropping them from the panel.
+            const msgRefs = citedRefs.length ? citedRefs : payloadRefs;
+            setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: '', html, plainText: plain, refsStructured: msgRefs } : m));
             logOutputRender(activeTabId, activeTab?.title || '', {
                 response: plain,
                 resultType: 'scaffolded',

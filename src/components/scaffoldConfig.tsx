@@ -387,14 +387,6 @@ export function DecomposeConfig({ config, options, theoreticalFrameworks, select
                         )}
                     </div>
 
-                    <label className="toggle-row">
-                        <input
-                            type="checkbox"
-                            checked={cfg.appendExplanations}
-                            onChange={e => onConfigChange({ appendExplanations: e.target.checked })}
-                        />
-                        <span>Include explanations</span>
-                    </label>
                     {cfg.selectedConcepts?.length > 0 && (
                         <p className="selection-summary" style={{ color: SKILL_COLORS.decompose }}>{cfg.selectedConcepts.length} concept(s) selected</p>
                     )}

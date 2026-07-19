@@ -5,7 +5,7 @@ import concurrent.futures
 import arxiv
 
 from services.search_service import fetch_article_abstract, fetch_article_fulltext, hybrid_search, DEFAULT_SEARCH_LIMIT
-from services.graph_service import ingest_paper_unified, _is_real_abstract, ingest_selected_candidates
+from services.graph_service import ingest_paper_unified, _is_real_abstract, ingest_selected_candidates, record_search_candidates, peek_search_candidates
 from agents.text_agent import _run_chain, clean_json_string, parse_llm_json
 from agents.dialogue_agent import react_agent
 from config.operations import get_session_history
@@ -30,6 +30,25 @@ def _dedup_citations(text: str) -> str:
     result = re.sub(r'(;\s*)+', '; ', result)
     result = re.sub(r';\s*$', '', result.strip())
     return result
+
+
+_PAPER_TAG_RE = re.compile(r'\[PAPER:([^\]]+)\]')
+
+
+def _cited_paper_ids(*texts) -> list:
+    """Unique paper ids actually referenced via [PAPER:id] tags in the given
+    generated text(s), in first-seen order. This is the citation-driven signal
+    for which enrich candidates should be persisted to the graph."""
+    seen, out = set(), []
+    for t in texts:
+        if not t:
+            continue
+        for m in _PAPER_TAG_RE.finditer(str(t)):
+            pid = m.group(1).strip()
+            if pid and pid not in seen:
+                seen.add(pid)
+                out.append(pid)
+    return out
 
 
 def _apa_author_string(authors: list) -> str:
@@ -332,17 +351,20 @@ If no relevant papers can be found, return an empty list: [].
     if not isinstance(selected_ids, list):
         selected_ids = [p.get("id") for p in existing_papers]
 
-    # Deferred ingestion: the search tool only stashed candidates, so now write
-    # ONLY the papers the agent selected (plus re-link reused existing ones).
-    # This is what keeps unrelated search hits out of the graph.
+    # Citation-driven ingestion: DO NOT write the agent's selections to the graph
+    # here. We only surface them to the consuming LLM as citable context; the
+    # caller ingests the subset it actually CITES (see _cited_paper_ids +
+    # ingest_selected_candidates). This is what keeps unrelated, uncited papers
+    # out of the KG — the agent routinely over-selects, and the direct-search
+    # fallback below is completely ungated.
     active_node_id = node_ids[0] if node_ids else None
-    ingest_selected_candidates(graph, selected_ids, link_to_node=active_node_id)
 
     # ROBUST FALLBACK: if the agent couldn't pick any papers AND the graph had
     # no existing papers for this node, do a single direct hybrid_search so we
-    # always return *some* grounded literature for the LLM to cite.
-    # This keeps frame / elaborate / critique / infer / etc. from silently rendering
-    # zero citations on cold-start nodes whenever the ReAct agent stalls.
+    # always return *some* grounded literature for the LLM to cite. These hits
+    # are only STASHED as candidates (not written) — citation still decides what
+    # persists — so a cold-start node no longer gets ~10 tangential papers dumped
+    # into it on every finalize.
     if not selected_ids and not existing_papers:
         try:
             # Query on the idea itself (title + description), NOT the conversational
@@ -356,69 +378,66 @@ If no relevant papers can be found, return an empty list: [].
             if query:
                 print(f"[_gap_aware_enrich] Direct-search fallback. Query: {query[:150]}")
                 direct_results = hybrid_search(query, limit=10)
+                record_search_candidates(direct_results)
                 for p in direct_results[:10]:
-                    norm_id = ingest_paper_unified(graph, p, link_to_node=active_node_id)
-                    # None => paper was skipped (no usable abstract); don't select it.
-                    if norm_id:
-                        selected_ids.append(norm_id)
+                    pid = p.get("id")
+                    if pid:
+                        selected_ids.append(pid)
         except Exception as search_err:
             print(f"[_gap_aware_enrich] Direct-search fallback failed: {search_err}")
 
-    # Gather selected papers from the graph
+    # Build the citable literature context WITHOUT touching the graph: existing
+    # (already-linked) papers are read from the graph; newly found candidates are
+    # read from the deferred-ingest cache. Author repair here is in-memory only.
+    candidate_map = peek_search_candidates(selected_ids)
     abstracts_parts, refs_parts, paper_ids, refs_structured = [], [], [], []
     for i, pid in enumerate(selected_ids[:10], start=start_index):  # Cap at 10 total for context limits
         node = graph.get_node(pid)
-        if node and node.get("type") == "Paper":
-            abstract_full = (node.get("abstract", "") or "").strip()
-            # Skip title-only paper nodes — nothing citable for the LLM.
-            if len(abstract_full) < 30:
-                continue
-            title = node.get("title", "Unknown")
-            abstract = abstract_full[:600]
-            venue = node.get("venue", "")
-            url = node.get("url", "")
-            authors = node.get("authors") or []
-            year = node.get("year")
+        src = node if (node and node.get("type") == "Paper") else candidate_map.get(pid)
+        if not src:
+            continue
+        abstract_full = (src.get("abstract", "") or "").strip()
+        # Skip title-only papers — nothing citable for the LLM.
+        if len(abstract_full) < 30:
+            continue
+        title = src.get("title", "Unknown") or "Unknown"
+        abstract = abstract_full[:600]
+        venue = src.get("venue", "") or ""
+        url = src.get("url", "") or ""
+        authors = src.get("authors") or []
+        year = src.get("year")
 
-            # If authors are missing, try a live title search to repair the node.
-            if not authors and title and title != "Unknown":
-                try:
-                    fresh = hybrid_search(title, limit=3)
-                    for r in fresh:
-                        if (r.get("title") or "").lower().strip() == title.lower().strip() and r.get("authors"):
-                            graph.add_paper({
-                                "id": pid,
-                                "title": title,
-                                "abstract": node.get("abstract", ""),
-                                "authors": r["authors"],
-                                "year": r.get("year") or year,
-                                "venue": r.get("venue") or venue,
-                                "url": r.get("url") or url,
-                            })
-                            authors = r["authors"]
-                            year = r.get("year") or year
-                            venue = r.get("venue") or venue
-                            url = r.get("url") or url
-                            break
-                except Exception:
-                    pass
-            author_str = _apa_author_string(authors)
-            author_date = f"({author_str}, {year})" if year else f"({author_str})"
+        # If authors are missing, try a live title search to fill the citation
+        # (in-memory only — no graph write; the paper persists later iff cited).
+        if not authors and title and title != "Unknown":
+            try:
+                fresh = hybrid_search(title, limit=3)
+                for r in fresh:
+                    if (r.get("title") or "").lower().strip() == title.lower().strip() and r.get("authors"):
+                        authors = r["authors"]
+                        year = r.get("year") or year
+                        venue = r.get("venue") or venue
+                        url = r.get("url") or url
+                        break
+            except Exception:
+                pass
+        author_str = _apa_author_string(authors)
+        author_date = f"({author_str}, {year})" if year else f"({author_str})"
 
-            abstracts_parts.append(
-                f"[{i}] PaperId: {pid} | Cite as: {author_date}[PAPER:{pid}]\n"
-                f"Title: {title}\nAbstract: {abstract}"
-            )
-            refs_parts.append(f"[{i}] {title}. {venue}. {url}" if url else f"[{i}] {title}. {venue}.")
-            paper_ids.append(pid)
-            refs_structured.append({
-                "paperId": pid,
-                "authors": authors if isinstance(authors, list) else [],
-                "year": year if isinstance(year, int) else (int(year) if year and str(year).isdigit() else None),
-                "title": title,
-                "venue": venue or "",
-                "url": url or "",
-            })
+        abstracts_parts.append(
+            f"[{i}] PaperId: {pid} | Cite as: {author_date}[PAPER:{pid}]\n"
+            f"Title: {title}\nAbstract: {abstract}"
+        )
+        refs_parts.append(f"[{i}] {title}. {venue}. {url}" if url else f"[{i}] {title}. {venue}.")
+        paper_ids.append(pid)
+        refs_structured.append({
+            "paperId": pid,
+            "authors": authors if isinstance(authors, list) else [],
+            "year": year if isinstance(year, int) else (int(year) if year and str(year).isdigit() else None),
+            "title": title,
+            "venue": venue or "",
+            "url": url or "",
+        })
 
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts), paper_ids, refs_structured
 
@@ -692,7 +711,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
         elif sub_op == "finalize":
             selected_concepts = user_input.get("selectedConcepts", [])
-            append_explanations = user_input.get("appendExplanations", False)
+            append_explanations = user_input.get("appendExplanations", True)
             theoretical_frameworks = user_input.get("theoreticalFrameworks", {})
 
             # Separate theory-grounded concepts from LLM-suggested ones
@@ -704,17 +723,6 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             theory_concepts = [c for c in selected_concepts if c in concept_to_framework]
             regular_concepts = [c for c in selected_concepts if c not in concept_to_framework]
 
-            # Literature enrichment (used for regular concepts' explanations)
-            task_context_str = ", ".join(selected_concepts)
-            abs_ctx, refs, p_ids, refs_structured = _gap_aware_enrich(
-                graph,
-                node_id,
-                idea_title=node_content.get('title', ''),
-                idea_description=node_content.get('description', ''),
-                task_context=f"Grounding these specific extracted concepts: {task_context_str}. Source text: {selected_text}",
-                recursion_limit=7
-            )
-
             # Link all selected concepts to the KG safely
             for concept in selected_concepts[:10]:
                 graph.add_idea_node(node_id)
@@ -723,9 +731,13 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
             from config.operations import OPERATION_CONFIG as _OP_CFG
             explanations = {}
+            # Literature refs are produced ONLY by the domain-concept route below;
+            # the theory route never touches the graph search.
+            refs, p_ids, refs_structured = "", [], []
 
             if append_explanations:
-                # Theory-grounded concepts: return canonical definitions from the framework
+                # ROUTE 1 — Theory-grounded concepts: canonical definitions straight
+                # from the framework. No gap-aware enrich, no literature lookup.
                 if theory_concepts:
                     lines = [
                         "For each concept below, provide its canonical one-sentence academic definition "
@@ -742,8 +754,18 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                         for c in theory_concepts:
                             explanations[c] = ""
 
-                # Regular concepts: context-situated explanations grounded in literature
+                # ROUTE 2 — Domain concepts: context-situated explanations grounded in
+                # literature. Gap-aware enrich runs ONLY here, and only when there are
+                # such concepts to ground — so a pure-theory selection pays nothing.
                 if regular_concepts:
+                    abs_ctx, refs, p_ids, refs_structured = _gap_aware_enrich(
+                        graph,
+                        node_id,
+                        idea_title=node_content.get('title', ''),
+                        idea_description=node_content.get('description', ''),
+                        task_context=f"Grounding these specific extracted concepts: {', '.join(regular_concepts)}. Source text: {selected_text}",
+                        recursion_limit=7,
+                    )
                     paper_section = _build_paper_section(abs_ctx)
                     extra_format_rules = (
                         "\n\nADDITIONAL RULES for explanations:\n"
@@ -764,6 +786,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                     except Exception:
                         for c in regular_concepts:
                             explanations[c] = ""
+                    # Persist ONLY the papers the explanations actually cite.
+                    ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
 
             return {"output": {"explanations": explanations}, "refs": refs, "paperIds": p_ids, "refsStructured": refs_structured}
 
@@ -848,6 +872,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         result = _run_chain(cfg["persona"].format(count=1), prompt)
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = parse_llm_json(result)
+        # Persist ONLY the papers the problem statement actually cites.
+        ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
@@ -1063,6 +1089,10 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = parse_llm_json(result)
+        # Persist ONLY the papers this inference actually cites (no-op when
+        # literature grounding was off — nothing was stashed as a candidate).
+        if needs_literature:
+            ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
@@ -1236,6 +1266,11 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = parse_llm_json(result)
 
+        # User-selected article_ids were already ingested + linked above. The
+        # gap-aware candidates were NOT linked; persist only the ones the
+        # elaboration actually cites (relinking article_ids here is idempotent).
+        ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
+
         if isinstance(result_json, dict) and "description" in result_json:
             result_json["abstractsContext"] = {
                 "abstracts": abstracts_context,
@@ -1306,6 +1341,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
             match = re.search(r'\{.*\}', result, re.DOTALL)
             result_json = parse_llm_json(result)
+            # Persist ONLY the papers this critique actually cites.
+            ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
             return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
         abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
@@ -1334,6 +1371,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\[.*\]', result, re.DOTALL)
         result_json = parse_llm_json(result)
+        # Persist ONLY the papers this critique actually cites.
+        ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------

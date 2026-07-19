@@ -6,7 +6,7 @@ from langchain_core.messages import AIMessageChunk
 from config.operations import OPERATION_CONFIG, get_session_history, clear_session
 from knowledge_graph import get_user_graph, DEFAULT_UID
 from services.operation_service import dispatch_operation
-from services.graph_service import ingest_paper_unified, extract_concepts_for
+from services.graph_service import extract_concepts_for, ingest_selected_candidates
 from agents.text_agent import _filter_and_renumber_refs, _filter_cited_refs
 from agents.dialogue_agent import react_agent
 
@@ -235,7 +235,9 @@ def agent_stream():
         content_yielded = False  # Track whether any visible content was streamed
         try:
             # Pass session_id and uid in config so tools can use them
-            config = {"configurable": {"node_id": session_id, "uid": uid}, "recursion_limit": 20}
+            # defer_ingest: the search tool only STASHES candidates instead of
+            # linking every hit; we ingest only the papers the answer cites below.
+            config = {"configurable": {"node_id": session_id, "uid": uid, "defer_ingest": True}, "recursion_limit": 20}
             for event in react_agent.stream(
                 {"messages": current_messages},
                 config=config,
@@ -305,33 +307,17 @@ def agent_stream():
                         except Exception:
                             pass
 
-                # Link papers found during dialogue to the graph
+                # Citation-driven ingestion: the search tool only STASHED its hits
+                # (defer_ingest), so persist ONLY the papers the answer actually
+                # cites via [PAPER:id]. This keeps uncited search results out of the
+                # graph. cited_pids is reused below for the refs filter + concepts.
                 stream_graph = get_user_graph(uid)
-                for ref_block in references:
-                    ref_text = _get_content_text(ref_block)
-                    for paper in ref_text.split("\n\n---\n\n"):
-                        p_str = _get_content_text(paper).strip()
-                        lines = p_str.split("\n")
-                        p_title, p_url, p_abstract = "", "", ""
-                        for line in lines:
-                            if line.startswith("Title: "):
-                                p_title = line[7:]
-                            elif line.startswith("URL: "):
-                                p_url = line[5:]
-                            elif line.startswith("Abstract: "):
-                                p_abstract = line[10:]
-                        if p_title:
-                            paper_id = p_url.split("/")[-1] if p_url else p_title
-                            # Link to the idea node under discussion so the paper
-                            # isn't orphaned (unlinked papers are no longer written).
-                            ingest_paper_unified(stream_graph, {
-                                "id": paper_id,
-                                "title": p_title,
-                                "abstract": p_abstract,
-                                "authors": [],
-                                "year": None,
-                                "venue": "OpenAlex",
-                            }, link_to_node=session_id or None)
+                answer_text = " ".join(
+                    _get_content_text(n_m.content) for n_m in new_messages
+                    if getattr(n_m, "type", None) == "ai"
+                )
+                cited_pids = set(re.findall(r'\[PAPER:([^\]\s]+)\]', answer_text))
+                ingest_selected_candidates(stream_graph, list(cited_pids), link_to_node=session_id or None)
 
                 reference_appendix = ""
                 refs_structured = []
@@ -391,11 +377,7 @@ def agent_stream():
                 # so the References panel and Add-to-Editor don't pick up uncited
                 # papers. If the reply cited nothing, keep the full list rather than
                 # silently dropping everything (mirrors _filter_cited_refs).
-                answer_text = " ".join(
-                    _get_content_text(n_m.content) for n_m in new_messages
-                    if getattr(n_m, "type", None) == "ai"
-                )
-                cited_pids = set(re.findall(r'\[PAPER:([^\]\s]+)\]', answer_text))
+                # cited_pids was computed above for citation-driven ingestion.
                 if cited_pids:
                     refs_structured = [r for r in refs_structured if r.get("paperId") in cited_pids]
 

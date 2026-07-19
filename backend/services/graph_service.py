@@ -72,6 +72,16 @@ def record_search_candidates(papers) -> None:
                 _SEARCH_CANDIDATES[pid] = p
 
 
+def peek_search_candidates(ids) -> Dict[str, dict]:
+    """Return cached candidate paper dicts for the given ids WITHOUT consuming them.
+
+    Used to build citation context from papers a search surfaced but that have
+    NOT been written to the graph yet — the caller ingests only the subset it
+    actually cites (see ingest_selected_candidates)."""
+    with _SEARCH_CANDIDATES_LOCK:
+        return {pid: _SEARCH_CANDIDATES[pid] for pid in (ids or []) if pid in _SEARCH_CANDIDATES}
+
+
 def ingest_selected_candidates(graph, ids, link_to_node=None, extract_concepts=False) -> list:
     """Ingest ONLY the chosen papers (selected by the agent / cited in output).
 

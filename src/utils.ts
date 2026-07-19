@@ -247,6 +247,21 @@ export function stripUntaggedCitations(text: string): string {
     if (!text) return text;
     // Leaked "Cite as:" prefix from the search-result hint format.
     let out = text.replace(/\bCite as:\s*/gi, '');
+    // Unwrap markdown emphasis around a TAGGED citation so "(Author, Year)[PAPER:id]"
+    // stays contiguous. Models frequently bold the author-date, e.g.
+    // "**(Smith, 2024)**[PAPER:id]". The stray markers between ')' and '[PAPER:'
+    // otherwise defeat the untagged-citation guard just below (its negative
+    // lookahead sees '**', not '[PAPER:', and strips the author name) and the
+    // downstream citation transforms — leaving a bare "(paperId)" with no author.
+    {
+        const cite = String.raw`\([^()\n]{1,200}?\)`;
+        const tag = String.raw`\s*\[PAPER:[^\]\s]+\]`;
+        const emph = String.raw`(?:\*{1,3}|_{1,3})`;
+        // **(Author, Year)**[PAPER:id]  and  (Author, Year)**[PAPER:id]
+        out = out.replace(new RegExp(`${emph}?(${cite})${emph}(${tag})`, 'g'), '$1$2');
+        // **(Author, Year)[PAPER:id]**
+        out = out.replace(new RegExp(`${emph}(${cite}${tag})${emph}`, 'g'), '$1');
+    }
     // Author-date parenthetical not immediately followed by a [PAPER:<id>] tag.
     out = out.replace(/\(\s*[A-Z][^()\n]{0,80}?,\s*\d{4}[a-z]?\s*\)(?!\s*\[PAPER:)/g, '');
     // Tidy fallout: space before punctuation, doubled spaces, and lines left with
