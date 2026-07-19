@@ -14,7 +14,7 @@ EXA_KEY = os.environ.get("EXA_API_KEY")
 
 # Default number of candidates a search returns. This is a request ceiling —
 # the abstract filter and title dedup below often trim the actual count lower.
-DEFAULT_SEARCH_LIMIT = 15
+DEFAULT_SEARCH_LIMIT = 8
 
 # ---------------------------------------------------------------------------
 # OpenAlex Helpers

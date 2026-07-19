@@ -4,12 +4,12 @@ import json
 from langgraph.prebuilt import create_react_agent
 from agents.text_agent import llm
 from services.search_service import hybrid_search, fetch_article_fulltext, DEFAULT_SEARCH_LIMIT
-from services.graph_service import ingest_paper_unified
+from services.graph_service import ingest_paper_unified, record_search_candidates
 from knowledge_graph import get_user_graph
 
 @tool
 def search_papers(
-    query: str, 
+    query: str,
     config: RunnableConfig
 ) -> str:
     """
@@ -18,20 +18,29 @@ def search_papers(
     """
     uid = config.get("configurable", {}).get("uid")
     node_id = config.get("configurable", {}).get("node_id")
-    
+    # When True, don't write search hits to the graph here — the caller ingests
+    # only the papers it actually selects/cites (see ingest_selected_candidates).
+    defer_ingest = config.get("configurable", {}).get("defer_ingest", False)
+
     # Get the user's graph instance
     graph = get_user_graph(uid) if uid else get_user_graph()
-    
+
     try:
         results = hybrid_search(query, limit=DEFAULT_SEARCH_LIMIT)  # raised for better coverage
-            
+
         if not results:
             return "No results found."
-            
+
+        # Deferred mode: stash candidates for later selective ingestion instead
+        # of writing every hit (which pollutes the graph with unrelated papers).
+        if defer_ingest:
+            record_search_candidates(results)
+
         formatted = []
         for paper_dict in results:
-            # Using the new unified ingestion logic so we don't get duplicates!
-            ingest_paper_unified(graph, paper_dict, link_to_node=node_id)
+            if not defer_ingest:
+                # Using the new unified ingestion logic so we don't get duplicates!
+                ingest_paper_unified(graph, paper_dict, link_to_node=node_id)
             authors_list = paper_dict.get('authors') or []
             authors_str = ', '.join(authors_list) if isinstance(authors_list, list) else str(authors_list)
             year = paper_dict.get('year') or ''

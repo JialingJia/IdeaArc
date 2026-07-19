@@ -6,7 +6,7 @@ from langchain_core.messages import AIMessageChunk
 from config.operations import OPERATION_CONFIG, get_session_history, clear_session
 from knowledge_graph import get_user_graph, DEFAULT_UID
 from services.operation_service import dispatch_operation
-from services.graph_service import ingest_paper_unified
+from services.graph_service import ingest_paper_unified, extract_concepts_for
 from agents.text_agent import _filter_and_renumber_refs, _filter_cited_refs
 from agents.dialogue_agent import react_agent
 
@@ -140,6 +140,9 @@ def unified_agent():
             new_out, new_structured = _filter_cited_refs(result_payload.get("output"), result_payload["refsStructured"])
             result_payload["output"] = new_out
             result_payload["refsStructured"] = new_structured
+            # Concept extraction is deferred at ingest time; now that we know
+            # which papers were actually cited, extract concepts for just those.
+            extract_concepts_for(graph, [r.get("paperId") for r in new_structured])
 
     except Exception as e:
         print(f"Error in /api/agent ({operation}): {e}")
@@ -319,6 +322,8 @@ def agent_stream():
                                 p_abstract = line[10:]
                         if p_title:
                             paper_id = p_url.split("/")[-1] if p_url else p_title
+                            # Link to the idea node under discussion so the paper
+                            # isn't orphaned (unlinked papers are no longer written).
                             ingest_paper_unified(stream_graph, {
                                 "id": paper_id,
                                 "title": p_title,
@@ -326,7 +331,7 @@ def agent_stream():
                                 "authors": [],
                                 "year": None,
                                 "venue": "OpenAlex",
-                            }, link_to_node=None)
+                            }, link_to_node=session_id or None)
 
                 reference_appendix = ""
                 refs_structured = []
@@ -381,6 +386,19 @@ def agent_stream():
                             "url": (node.get("url") or "") if node else "",
                         })
 
+                # The dialogue surfaces every searched paper as a candidate ref.
+                # Filter to only papers actually cited (`[PAPER:id]`) in the answer
+                # so the References panel and Add-to-Editor don't pick up uncited
+                # papers. If the reply cited nothing, keep the full list rather than
+                # silently dropping everything (mirrors _filter_cited_refs).
+                answer_text = " ".join(
+                    _get_content_text(n_m.content) for n_m in new_messages
+                    if getattr(n_m, "type", None) == "ai"
+                )
+                cited_pids = set(re.findall(r'\[PAPER:([^\]\s]+)\]', answer_text))
+                if cited_pids:
+                    refs_structured = [r for r in refs_structured if r.get("paperId") in cited_pids]
+
                 # Build appendix string for history persistence only (not streamed)
                 reference_appendix = "\n\n**References:**\n"
                 for ref_entry in refs_structured:
@@ -394,6 +412,11 @@ def agent_stream():
                         if hasattr(n_m, "content") and isinstance(n_m.content, str):
                             n_m.content += reference_appendix
                         break
+
+                # Concept extraction is deferred at ingest time; run it for the
+                # papers actually cited in the answer (cited_pids computed above).
+                if cited_pids:
+                    extract_concepts_for(stream_graph, list(cited_pids))
 
                 for n_m in new_messages:
                     content_str = _get_content_text(n_m.content)

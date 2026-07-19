@@ -5,8 +5,8 @@ import concurrent.futures
 import arxiv
 
 from services.search_service import fetch_article_abstract, fetch_article_fulltext, hybrid_search, DEFAULT_SEARCH_LIMIT
-from services.graph_service import ingest_paper_unified
-from agents.text_agent import _run_chain, clean_json_string
+from services.graph_service import ingest_paper_unified, _is_real_abstract, ingest_selected_candidates
+from agents.text_agent import _run_chain, clean_json_string, parse_llm_json
 from agents.dialogue_agent import react_agent
 from config.operations import get_session_history
 
@@ -133,7 +133,7 @@ def _extract_literal_concepts(selected_text: str) -> list:
         return []
     raw = _run_chain(_EXTRACT_CONCEPTS_PERSONA, f"Text: {selected_text}")
     try:
-        data = json.loads(clean_json_string(raw))
+        data = parse_llm_json(raw)
         if isinstance(data, list):
             # De-dup while preserving order.
             seen, out = set(), []
@@ -156,7 +156,7 @@ def _frameworks_for_concept(concept: str) -> dict:
     """Framework->subtypes map for one concept ({} if none well-known). Capped at 3."""
     raw = _run_chain(_TAXONOMY_PERSONA, f"Concept: {concept}")
     try:
-        d = json.loads(clean_json_string(raw))
+        d = parse_llm_json(raw)
         if not isinstance(d, dict):
             return {}
         return dict(list(d.items())[:_MAX_FRAMEWORKS_PER_CONCEPT])
@@ -193,7 +193,7 @@ def _more_frameworks_for_concept(concept: str, existing: list) -> dict:
     )
     raw = _run_chain(persona, f"Concept: {concept}")
     try:
-        d = json.loads(clean_json_string(raw))
+        d = parse_llm_json(raw)
         if not isinstance(d, dict):
             return {}
     except Exception:
@@ -308,18 +308,16 @@ If no relevant papers can be found, return an empty list: [].
     
     try:
         active_node_id = node_ids[0] if node_ids else None
-        config = {"configurable": {"node_id": active_node_id, "uid": graph.uid}, "recursion_limit": recursion_limit}
+        # defer_ingest: the search tool stashes candidates instead of writing
+        # every hit; we ingest only the papers the agent selects below.
+        config = {"configurable": {"node_id": active_node_id, "uid": graph.uid, "defer_ingest": True}, "recursion_limit": recursion_limit}
         final_state = react_agent.invoke({"messages": messages}, config=config)
         
         final_msg = final_state["messages"][-1]
         result = final_msg.content if isinstance(final_msg.content, str) else ""
         
         # Parse JSON list from result
-        match = re.search(r'\[.*\]', result, re.DOTALL)
-        if match:
-            selected_ids = json.loads(match.group(0))
-        else:
-            selected_ids = json.loads(clean_json_string(result))
+        selected_ids = parse_llm_json(result)
             
         print(f"[_gap_aware_enrich] LLM selected IDs: {selected_ids}")
             
@@ -334,6 +332,12 @@ If no relevant papers can be found, return an empty list: [].
     if not isinstance(selected_ids, list):
         selected_ids = [p.get("id") for p in existing_papers]
 
+    # Deferred ingestion: the search tool only stashed candidates, so now write
+    # ONLY the papers the agent selected (plus re-link reused existing ones).
+    # This is what keeps unrelated search hits out of the graph.
+    active_node_id = node_ids[0] if node_ids else None
+    ingest_selected_candidates(graph, selected_ids, link_to_node=active_node_id)
+
     # ROBUST FALLBACK: if the agent couldn't pick any papers AND the graph had
     # no existing papers for this node, do a single direct hybrid_search so we
     # always return *some* grounded literature for the LLM to cite.
@@ -341,16 +345,22 @@ If no relevant papers can be found, return an empty list: [].
     # zero citations on cold-start nodes whenever the ReAct agent stalls.
     if not selected_ids and not existing_papers:
         try:
+            # Query on the idea itself (title + description), NOT the conversational
+            # task_context — task_context ("Elaborate based on user motivation: ...")
+            # makes a noisy query that returns tangential papers.
             query = (idea_title or "").strip()
-            if task_context:
-                # Trim task_context to keep the search query focused.
-                query = f"{query} {task_context}".strip()[:300]
+            desc = _strip_cite_tags(idea_description or "").strip()
+            if desc:
+                query = f"{query}. {desc}".strip()
+            query = query[:300]
             if query:
                 print(f"[_gap_aware_enrich] Direct-search fallback. Query: {query[:150]}")
                 direct_results = hybrid_search(query, limit=10)
                 for p in direct_results[:10]:
-                    norm_id = ingest_paper_unified(graph, p, link_to_node=node_ids[0] if node_ids else None)
-                    selected_ids.append(norm_id)
+                    norm_id = ingest_paper_unified(graph, p, link_to_node=active_node_id)
+                    # None => paper was skipped (no usable abstract); don't select it.
+                    if norm_id:
+                        selected_ids.append(norm_id)
         except Exception as search_err:
             print(f"[_gap_aware_enrich] Direct-search fallback failed: {search_err}")
 
@@ -513,7 +523,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
         result = _run_chain(cfg["persona"], prompt)
         try:
-            items = json.loads(clean_json_string(result))
+            items = parse_llm_json(result)
             if not isinstance(items, list):
                 items = []
         except Exception as e:
@@ -573,7 +583,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             )
             result = _run_chain(persona, human)
             try:
-                result_map = json.loads(clean_json_string(result))
+                result_map = parse_llm_json(result)
             except Exception as e:
                 print(f"[OperationService] JSON parse failed for decompose: {e}")
                 return {"output": {"Error": ["Concept extraction failed. Please try again."]}, "refs": "", "paperIds": []}
@@ -605,7 +615,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             )
             result = _run_chain(cfg["persona"], human)
             try:
-                result_map = json.loads(clean_json_string(result))
+                result_map = parse_llm_json(result)
             except Exception as e:
                 print(f"[decompose/concept_domains] JSON parse failed: {e}")
                 return {"output": {"Error": ["Domain breakdown failed. Please try again."]}, "refs": "", "paperIds": []}
@@ -653,7 +663,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             )
             result = _run_chain(cfg["persona"], prompt)
             try:
-                result_map = json.loads(clean_json_string(result))
+                result_map = parse_llm_json(result)
             except (json.JSONDecodeError, ValueError) as e:
                 print(f"[decompose/more_domains] JSON parse failed: {e}")
                 return {"output": {"Error": ["Failed to extract new domains. Please try again."]}, "refs": "", "paperIds": []}
@@ -674,7 +684,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             )
             result = _run_chain(cfg["persona"], prompt)
             try:
-                concepts = json.loads(clean_json_string(result))
+                concepts = parse_llm_json(result)
             except (json.JSONDecodeError, ValueError) as e:
                 print(f"[decompose/more_concepts] JSON parse failed: {e}")
                 return {"output": {"Error": ["Failed to extract more concepts."]}, "refs": "", "paperIds": []}
@@ -727,7 +737,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                         lines.append(f'- "{concept}" from {concept_to_framework[concept]}')
                     theory_result = _run_chain(_OP_CFG["decompose-explain"]["persona"], "\n".join(lines))
                     try:
-                        explanations.update(json.loads(clean_json_string(theory_result)))
+                        explanations.update(parse_llm_json(theory_result))
                     except Exception:
                         for c in theory_concepts:
                             explanations[c] = ""
@@ -750,7 +760,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                     )
                     result = _run_chain(_OP_CFG["decompose-explain"]["persona"], prompt)
                     try:
-                        explanations.update(json.loads(clean_json_string(result)))
+                        explanations.update(parse_llm_json(result))
                     except Exception:
                         for c in regular_concepts:
                             explanations[c] = ""
@@ -798,7 +808,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         result = _run_chain(persona, prompt)
         match = re.search(r'\[.*\]', result, re.DOTALL)
         try:
-            framings = json.loads(match.group(0) if match else clean_json_string(result))
+            framings = parse_llm_json(result)
         except (json.JSONDecodeError, ValueError) as e:
             print(f"[frame] JSON parse failed: {e}")
             return {"output": [], "refs": "", "paperIds": [], "refsStructured": []}
@@ -837,7 +847,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         )
         result = _run_chain(cfg["persona"].format(count=1), prompt)
         match = re.search(r'\{.*\}', result, re.DOTALL)
-        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        result_json = parse_llm_json(result)
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
@@ -875,7 +885,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         result = _run_chain(cfg["persona"].format(count=1), prompt)
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\{.*\}', result, re.DOTALL)
-        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        result_json = parse_llm_json(result)
         return {"output": result_json, "refs": "", "paperIds": [], "refsStructured": []}
 
     # -----------------------------------------------------------------------
@@ -894,7 +904,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         result = _run_chain(cfg["persona"], prompt)
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\{.*\}', result, re.DOTALL)
-        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        result_json = parse_llm_json(result)
         return {"output": result_json, "refs": "", "paperIds": [], "refsStructured": []}
 
     # -----------------------------------------------------------------------
@@ -923,7 +933,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         # Preferred shape: a single JSON array of strings.
         try:
             match = re.search(r'\[.*\]', result, re.DOTALL)
-            parsed = json.loads(match.group(0) if match else clean_json_string(result))
+            parsed = parse_llm_json(result)
             if isinstance(parsed, list):
                 seeds = parsed
         except (json.JSONDecodeError, ValueError):
@@ -1052,7 +1062,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         result = _run_chain(cfg["persona"].format(inference_label=inference_label), prompt)
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\{.*\}', result, re.DOTALL)
-        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        result_json = parse_llm_json(result)
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
@@ -1145,12 +1155,20 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             )
             reference_list.append(f"[{current_idx}] {title}. {source}. {url}" if url else f"[{current_idx}] {title}. {source}.")
 
+            # These are papers the user explicitly selected. When Layer 1
+            # (OpenAlex/ArXiv) has no abstract, fall back to the Layer 2 Exa
+            # content (highlights + full-text excerpt) so the paper is still
+            # grounded and persisted instead of being dropped as abstract-less.
+            ingest_abstract = abstract_body
+            if not _is_real_abstract(ingest_abstract) and extra:
+                ingest_abstract = extra[:4000]
+
             # Fix: Use unified ingestion and correctly link to node
             ingest_paper_unified(graph, {
                 "id": aid,
                 "title": title,
                 "url": url,
-                "abstract": abstract_body,
+                "abstract": ingest_abstract,
                 "authors": authors,
                 "year": year,
                 "venue": source,
@@ -1216,7 +1234,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             )
         result = _run_chain(cfg["persona"].format(count=1), human_prompt)
         match = re.search(r'\{.*\}', result, re.DOTALL)
-        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        result_json = parse_llm_json(result)
 
         if isinstance(result_json, dict) and "description" in result_json:
             result_json["abstractsContext"] = {
@@ -1287,7 +1305,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             )
             result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
             match = re.search(r'\{.*\}', result, re.DOTALL)
-            result_json = json.loads(match.group(0) if match else clean_json_string(result))
+            result_json = parse_llm_json(result)
             return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
         abstracts_ctx, refs_text, paper_ids, refs_structured = _gap_aware_enrich(
@@ -1315,7 +1333,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         )
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\[.*\]', result, re.DOTALL)
-        result_json = json.loads(match.group(0) if match else clean_json_string(result))
+        result_json = parse_llm_json(result)
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
@@ -1334,7 +1352,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         )
         result = _run_chain(cfg["persona"], prompt)
         try:
-            explanations = json.loads(clean_json_string(result))
+            explanations = parse_llm_json(result)
         except:
             explanations = {term: "" for term in concept_terms}
         

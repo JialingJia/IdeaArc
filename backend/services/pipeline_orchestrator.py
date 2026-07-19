@@ -37,6 +37,7 @@ import agents.text_agent as text_agent
 from agents.text_agent import clean_json_string
 from config.operations import OPERATION_CONFIG
 from services.operation_service import dispatch_operation
+from services.graph_service import extract_concepts_for
 from services.pipeline_render import (
     markdown_to_html,
     transform_citations,
@@ -496,6 +497,9 @@ def _run_step_and_record(graph, idea, step, node_id, state, emit, planner_llm):
     if result:
         state["document"] += result["sectionHtml"]
         state["refs"] = merge_references(state["refs"], result.get("refsStructured", []))
+        # Concept extraction is deferred at ingest time; now that the step's
+        # cited references are known, extract concepts for just those papers.
+        extract_concepts_for(graph, [r.get("paperId") for r in result.get("refsStructured", [])])
         _emit(emit, "step_output", stepId=step["id"], functionType=step["functionType"],
               sectionHtml=result["sectionHtml"], plainText=result["plainText"],
               refsStructured=result["refsStructured"], paperIds=result["paperIds"])

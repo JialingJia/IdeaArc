@@ -9,6 +9,7 @@ gunicorn
 arxiv
 beautifulsoup4
 exa-py
+json_repair==0.44.1
 # Pin langchain + langgraph + boto3 to the versions tested locally.
 # Without pins, `pip install` pulls the latest on build day and has caused
 # the DeepSeek ReAct agent to loop / drop streaming content in production.

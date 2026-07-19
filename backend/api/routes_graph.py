@@ -106,3 +106,11 @@ def graph_remove_node(node_id):
     removed = graph.remove_idea_subgraph(node_id)
     graph.flush()
     return jsonify({"status": "ok", **removed})
+
+@graph_bp.route('/prune-orphans', methods=['POST'])
+def graph_prune_orphans():
+    """Remove Paper/Concept nodes no IdeaNode reaches (unlinked orphans)."""
+    graph = get_user_graph(_get_uid())
+    removed = graph.prune_orphan_papers()
+    graph.flush()
+    return jsonify({"status": "ok", **removed})

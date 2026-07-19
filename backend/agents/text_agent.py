@@ -104,6 +104,45 @@ def clean_json_string(s: any) -> str:
     print(f"[clean_json_string] Fallback cleaned result (first 100 chars): {cleaned[:100]}...")
     return cleaned
 
+
+def parse_llm_json(raw: any, expect: type = None):
+    """Parse JSON from an LLM response, tolerant of common malformations.
+
+    LLMs routinely emit prose that is *almost* JSON: an unescaped quote inside a
+    string value (e.g. a description that literally says the "reformulation
+    checklist"), a stray trailing comma, or literal newlines. Strict json.loads
+    then dies with errors like `Expecting ',' delimiter`, dropping the whole
+    result. We first try a strict parse of the cleaned string, then fall back to
+    json_repair, which repairs those cases instead of losing the output.
+
+    `expect` optionally asserts the top-level type (dict or list); if the repair
+    yields the wrong type it is treated as a failure so callers still see None.
+    """
+    cleaned = clean_json_string(raw)
+    try:
+        parsed = json.loads(cleaned)
+    except (json.JSONDecodeError, ValueError) as e:
+        print(f"[parse_llm_json] strict parse failed ({e}); attempting repair")
+        try:
+            from json_repair import repair_json
+        except ImportError:
+            print("[parse_llm_json] json_repair not installed; re-raising")
+            raise
+        parsed = repair_json(cleaned, return_objects=True)
+        # repair_json returns "" when it cannot recover anything; try the raw
+        # (unclipped) text once more in case clean_json_string over-trimmed.
+        if parsed == "" or parsed is None:
+            parsed = repair_json(str(raw), return_objects=True)
+        if parsed == "" or parsed is None:
+            raise ValueError(f"json_repair could not recover JSON from: {cleaned[:200]}")
+        print("[parse_llm_json] recovered JSON via json_repair")
+
+    if expect is not None and not isinstance(parsed, expect):
+        raise ValueError(
+            f"parse_llm_json expected {expect.__name__}, got {type(parsed).__name__}"
+        )
+    return parsed
+
 # ---------------------------------------------------------------------------
 # Citation Extraction & Alignment
 # ---------------------------------------------------------------------------

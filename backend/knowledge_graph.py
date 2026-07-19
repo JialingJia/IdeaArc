@@ -360,6 +360,64 @@ class UserKnowledgeGraph:
 
         return removed
 
+    def prune_orphan_papers(self) -> Dict[str, int]:
+        """Remove Paper/Concept nodes that no IdeaNode can reach.
+
+        A paper joins the graph through a `cites` edge from an IdeaNode; a
+        concept hangs off a paper. Anything not reachable from some surviving
+        IdeaNode is an orphan (e.g. papers ingested before the link_to_node
+        rule, or left behind by earlier edits). Also drops any dangling edges
+        that touch a removed node. Returns counts of what was removed.
+        """
+        with self._lock:
+            # Everything reachable from any IdeaNode (following src -> tgt edges)
+            # is kept; the rest of the Paper/Concept nodes are orphans.
+            roots = [
+                nid for nid, attrs in self._nodes.items()
+                if attrs.get("type") == "IdeaNode"
+            ]
+            keep: set = set(roots)
+            frontier = list(roots)
+            while frontier:
+                current = frontier.pop()
+                for (src, _etype, tgt) in self._edges.keys():
+                    if src == current and tgt not in keep:
+                        keep.add(tgt)
+                        frontier.append(tgt)
+
+            orphans = {
+                nid for nid, attrs in self._nodes.items()
+                if attrs.get("type") in ("Paper", "Concept") and nid not in keep
+            }
+            if not orphans:
+                return {"removedPapers": 0, "removedConcepts": 0, "removedEdges": 0}
+
+            doomed_edges = [
+                key for key in self._edges
+                if key[0] in orphans or key[2] in orphans
+            ]
+
+            removed = {
+                "removedPapers": sum(1 for n in orphans if self._nodes[n].get("type") == "Paper"),
+                "removedConcepts": sum(1 for n in orphans if self._nodes[n].get("type") == "Concept"),
+                "removedEdges": len(doomed_edges),
+            }
+
+            for key in doomed_edges:
+                del self._edges[key]
+            for nid in orphans:
+                del self._nodes[nid]
+                self._concept_events.pop(nid, None)
+
+            self._paper_count -= removed["removedPapers"]
+            self._concept_count -= removed["removedConcepts"]
+            self._edge_count -= removed["removedEdges"]
+
+            self._delete_from_firestore(orphans, doomed_edges)
+            self._mark_dirty()
+
+        return removed
+
     # ------------------------------------------------------------------
     # Node upsert helpers
     # ------------------------------------------------------------------
