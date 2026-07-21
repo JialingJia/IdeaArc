@@ -61,11 +61,12 @@ function ChatWorkspace({ isBaseline = false }: { isBaseline?: boolean }) {
     );
 }
 
-// The floating References panel belongs only to the scaffold editor; the plain
-// editor produces no citations and both chat surfaces don't use it.
+// The floating References panel belongs to both editor conditions: the scaffold
+// editor cites papers directly, and the plain editor can receive inline
+// citations applied from the chat. Neither chat surface uses it.
 function RouteAwareReferences() {
     const { pathname } = useLocation();
-    if (pathname.startsWith('/editor/scaffold')) return <ReferencesPanel />;
+    if (pathname.startsWith('/editor/')) return <ReferencesPanel />;
     return null;
 }
 

@@ -13,6 +13,8 @@ let mermaidCounter = 0;
 
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 4;
+// Fit-to-view may shrink further than the interactive zoom-out floor.
+const FIT_MIN_SCALE = 0.05;
 
 export const DEFAULT_MERMAID_HEIGHT = 360;
 const MIN_HEIGHT = 160;
@@ -56,6 +58,7 @@ interface MermaidDiagramProps {
  */
 export function MermaidDiagram({ source, height, onHeightChange, onDelete }: MermaidDiagramProps) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const viewportRef = useRef<HTMLDivElement>(null);
     const [error, setError] = useState<string | null>(null);
 
     // View transform state.
@@ -96,7 +99,34 @@ export function MermaidDiagram({ source, height, onHeightChange, onDelete }: Mer
     const zoomIn = () => setScale(s => clampScale(s + 0.25));
     const zoomOut = () => setScale(s => clampScale(s - 0.25));
     const rotate = () => setRotation(r => (r + 90) % 360);
-    const reset = () => { setScale(1); setRotation(0); setPan({ x: 0, y: 0 }); };
+
+    // Fit the whole diagram inside the current viewport. Uses the diagram's
+    // untransformed layout size (offsetWidth/Height ignore the CSS transform)
+    // against the viewport's available area (minus padding), then picks the
+    // largest scale that fits both dimensions. Rotation/pan are reset so the
+    // measurement is axis-aligned and the fit is centered.
+    const fitView = () => {
+        const viewport = viewportRef.current;
+        const content = containerRef.current;
+        setRotation(0);
+        setPan({ x: 0, y: 0 });
+        if (!viewport || !content) { setScale(1); return; }
+        const vpStyle = getComputedStyle(viewport);
+        const padX = parseFloat(vpStyle.paddingLeft) + parseFloat(vpStyle.paddingRight);
+        const padY = parseFloat(vpStyle.paddingTop) + parseFloat(vpStyle.paddingBottom);
+        const availW = viewport.clientWidth - padX;
+        const availH = viewport.clientHeight - padY;
+        // offsetWidth/Height are the pre-transform layout box, so divide out
+        // nothing — they already reflect the natural (scale-1) footprint.
+        const naturalW = content.offsetWidth;
+        const naturalH = content.offsetHeight;
+        if (!naturalW || !naturalH || availW <= 0 || availH <= 0) { setScale(1); return; }
+        // Fit is allowed to shrink below the interactive MIN_SCALE so a tall/wide
+        // diagram can be reduced enough to sit entirely inside the viewport; only
+        // a tiny floor and MAX_SCALE bound it.
+        const raw = Math.min(availW / naturalW, availH / naturalH);
+        setScale(Math.max(FIT_MIN_SCALE, Math.min(MAX_SCALE, raw)));
+    };
 
     const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;
@@ -143,7 +173,7 @@ export function MermaidDiagram({ source, height, onHeightChange, onDelete }: Mer
                 <button type="button" onClick={zoomIn} title="Zoom in"><ZoomIn size={14} /></button>
                 <button type="button" onClick={zoomOut} title="Zoom out"><ZoomOut size={14} /></button>
                 <button type="button" onClick={rotate} title="Rotate 90°"><RotateCw size={14} /></button>
-                <button type="button" onClick={reset} title="Reset view"><Maximize2 size={14} /></button>
+                <button type="button" onClick={fitView} title="Fit to view"><Maximize2 size={14} /></button>
                 {onDelete && (
                     <>
                         <span className="mermaid-toolbar-sep" />
@@ -152,6 +182,7 @@ export function MermaidDiagram({ source, height, onHeightChange, onDelete }: Mer
                 )}
             </div>
             <div
+                ref={viewportRef}
                 className={`mermaid-viewport${scale > 1 ? ' pannable' : ''}`}
                 style={{ height: viewHeight }}
                 onPointerDown={onPointerDown}

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Search, X, Loader2, BookOpen, ExternalLink, Circle, CheckCircle2 } from 'lucide-react';
 import { apiFetch } from '../services/api';
@@ -847,6 +847,16 @@ function SeedConfig({ config, selectedText, tabId, onConfigChange, onOptionsChan
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const didAutoFetch = useRef(false);
+    const seedTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+    // Auto-grow the "write your own" textarea so a selected suggestion (which
+    // fills the seed) is fully visible instead of being clipped at 3 rows.
+    useLayoutEffect(() => {
+        const el = seedTextareaRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    }, [cfg.seed]);
 
     const fetchSeeds = async (existing: string[]) => {
         setIsLoading(true);
@@ -905,8 +915,9 @@ function SeedConfig({ config, selectedText, tabId, onConfigChange, onOptionsChan
             <div style={{ marginTop: 12 }}>
                 <p className="config-label" style={{ marginBottom: 6 }}>Or write your own:</p>
                 <textarea
+                    ref={seedTextareaRef}
                     className="motivation-textarea"
-                    style={{ '--focus-accent': accent } as React.CSSProperties}
+                    style={{ '--focus-accent': accent, resize: 'none', overflow: 'hidden' } as React.CSSProperties}
                     placeholder={placeholder}
                     value={cfg.seed ?? ''}
                     onChange={e => onConfigChange({ seed: e.target.value })}
