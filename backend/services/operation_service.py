@@ -69,6 +69,37 @@ def _strip_cite_tags(text: str) -> str:
     return re.sub(r'<cite[^>]*>(.*?)</cite>', r'\1', text, flags=re.DOTALL)
 
 
+def _derive_seed_tag(text: str, words: int = 4) -> str:
+    """Best-effort short label from a full seed sentence when the model omitted a
+    'tag'. Takes the first few words, trimmed of trailing punctuation."""
+    parts = (text or "").strip().split()
+    tag = " ".join(parts[:words]).rstrip(".,;:!?—-")
+    return tag or (text or "").strip()
+
+
+def _normalize_tagged_seeds(raw: list) -> list:
+    """Normalize seed suggestions into a stable [{tag, text}] shape.
+
+    The *-seed personas now ask for {tag, text} objects, but models still
+    sometimes emit bare strings (or objects using alternate keys). Coerce every
+    element to {tag, text}, deriving a short tag from the text when missing, and
+    drop anything without usable text.
+    """
+    out = []
+    for item in raw or []:
+        if isinstance(item, str):
+            text = item.strip()
+            if text:
+                out.append({"tag": _derive_seed_tag(text), "text": text})
+        elif isinstance(item, dict):
+            text = str(item.get("text") or item.get("suggestion") or item.get("value") or "").strip()
+            if not text:
+                continue
+            tag = str(item.get("tag") or item.get("label") or item.get("name") or "").strip()
+            out.append({"tag": tag or _derive_seed_tag(text), "text": text})
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Decompose helpers: literal concept extraction + per-concept theory frameworks
 # ---------------------------------------------------------------------------
@@ -975,27 +1006,26 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         # Strip any <think> reasoning block first — its stray brackets otherwise
         # corrupt the array match below (matches the -node/synthesize branches).
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
-        seeds = []
-        # Preferred shape: a single JSON array of strings.
+        raw = []
+        # Preferred shape: a single JSON array of {tag, text} objects.
         try:
-            match = re.search(r'\[.*\]', result, re.DOTALL)
             parsed = parse_llm_json(result)
             if isinstance(parsed, list):
-                seeds = parsed
+                raw = parsed
         except (json.JSONDecodeError, ValueError):
             pass
         # Fallback: the model sometimes emits one array per line (e.g.
-        # `["a"]\n["b"]\n["c"]`), which the greedy match above can't parse.
-        # Collect every individual bracketed array and flatten them.
-        if not seeds:
+        # `[{...}]\n[{...}]`), which the greedy match above can't parse. Collect
+        # every individual bracketed array and flatten them.
+        if not raw:
             for m in re.findall(r'\[[^\[\]]*\]', result, re.DOTALL):
                 try:
                     part = json.loads(m)
                     if isinstance(part, list):
-                        seeds.extend(part)
+                        raw.extend(part)
                 except (json.JSONDecodeError, ValueError):
                     continue
-        seeds = [s for s in seeds if isinstance(s, str) and s.strip()]
+        seeds = _normalize_tagged_seeds(raw)
         if not seeds:
             print(f"[{operation}] JSON parse failed; raw: {result[:300]!r}")
         return {"output": seeds, "refs": "", "paperIds": [], "refsStructured": []}

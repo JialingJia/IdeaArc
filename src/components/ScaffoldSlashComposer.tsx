@@ -1,0 +1,632 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, RefObject } from 'react';
+import { Send, X, Highlighter, Crosshair, Loader2, Search, ExternalLink, BookOpen } from 'lucide-react';
+import type { AnnotationConfig, FunctionType } from '../types';
+import { CRITIQUE_FRAMEWORKS } from '../types';
+import { SKILLS, skillByKey, SKILL_COLORS } from '../skills';
+import { ScaffoldPickerMenu } from './ScaffoldPickerMenu';
+import { normalizeSeedSuggestions } from './scaffoldConfig';
+import { apiFetch } from '../services/api';
+
+// ---------------------------------------------------------------------------
+// ScaffoldSlashComposer — the "/"-triggered scaffold composer. Slash mode is
+// PANEL-FREE: every scaffold is driven entirely from the composer.
+//
+//   type "/"  →  menu of the 7 scaffolds (keyboard-navigable, with descriptions)
+//   pick one  →  a breadcrumb chip ("/ Frame") + the scaffold's free-text field
+//                becomes the composer input
+//   options   →  AI suggestions / framings / concepts cascade as pickable rows
+//   targets   →  highlight a passage on the surface, select messages on the
+//                surface, or search papers inline — no configure panel
+//
+// BaselineChat still owns all state and the send/backend calls; this component is
+// the entire scaffold UI for slash mode.
+// ---------------------------------------------------------------------------
+
+// Scaffolds that need a target picked before Enter can run (highlight / on-surface
+// select); the rest are fully typeable inline.
+const PANEL_REQUIRED = new Set<FunctionType>(['frame', 'decompose', 'synthesize']);
+
+// The single config field each scaffold's inline free-text writes to. Decompose
+// has no inline text (its work is concept selection).
+const INLINE_FIELD: Partial<Record<FunctionType, string>> = {
+    associate: 'seed',
+    thinkOutsideBox: 'seed',
+    elaborate: 'motivation',
+    critique: 'freeformPrompt',
+    frame: 'refinement',
+    synthesize: 'direction',
+};
+
+const INLINE_PLACEHOLDER: Partial<Record<FunctionType, string>> = {
+    associate: 'connect this to biology, economics, a specific analogy… (or leave blank)',
+    thinkOutsideBox: 'what assumption should we overturn? (or leave blank)',
+    elaborate: 'what aspect to expand with detail…',
+    critique: 'focus on one point, e.g. “is the evidence sufficient?”',
+    frame: 'optional refinement to guide the framings…',
+    synthesize: 'what to synthesize, e.g. a unifying framework…',
+    decompose: 'pick concepts above, then send…',
+};
+
+const FRAME_TYPE_LABELS: Record<string, string> = {
+    gap: 'Gap', tension: 'Tension', anomaly: 'Anomaly', design: 'Design Problem',
+};
+
+export interface ScaffoldSlashComposerProps {
+    armedSkill: FunctionType | null;
+    chatInput: string;
+    onChatInput: (v: string) => void;
+    busy: boolean;
+    noConversation: boolean;
+    configFor: (key: FunctionType) => AnnotationConfig;
+    skillOptions: Record<string, any>;
+    skillTheories: Record<string, Record<string, string[]>>;
+    /** Arm a scaffold (BaselineChat resets frame/decompose state, pre-fetches seeds). */
+    onSelectSkill: (key: FunctionType) => void;
+    /** Disarm + clear the breadcrumb. */
+    onClearSkill: () => void;
+    patchConfig: (key: FunctionType, patch: Record<string, any>) => void;
+    /** Frame/Decompose: generate framings / extract concepts from the highlighted focus. */
+    onGenerateOptions: (key: FunctionType) => Promise<void> | void;
+    /** Decompose: pick an extracted concept → fetch its sub-concepts. */
+    onPickConcept: (concept: string) => Promise<void> | void;
+    /** Decompose: grow sub-concepts — more under a domain, more domains, more frameworks. */
+    onDecomposeMore: (kind: 'concepts' | 'domains' | 'frameworks', domain?: string) => Promise<void> | void;
+    /** Text of the message picked via "Use as target" (null when none). */
+    targetSnippet: string | null;
+    /** Clear the active target message. */
+    onClearTarget: () => void;
+    /** Run the armed scaffold (or send a plain message when nothing is armed). */
+    onSend: () => void;
+    textareaRef: RefObject<HTMLTextAreaElement>;
+}
+
+type CascadeRow = { tag: string; text: string; selected: boolean; pick: () => void; multi: boolean; keepOpen?: boolean };
+
+export function ScaffoldSlashComposer({
+    armedSkill, chatInput, onChatInput, busy, noConversation,
+    configFor, skillOptions, skillTheories,
+    onSelectSkill, onClearSkill, patchConfig, onGenerateOptions, onPickConcept, onDecomposeMore,
+    targetSnippet, onClearTarget, onSend, textareaRef,
+}: ScaffoldSlashComposerProps) {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [menuLevel, setMenuLevel] = useState<'skills' | 'options'>('skills');
+    const [hi, setHi] = useState(0);
+    const [generating, setGenerating] = useState(false);
+    const [decomposeBusy, setDecomposeBusy] = useState<string | null>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+
+    // Elaborate inline paper search (with scroll pagination).
+    const PAGE_SIZE = 10;
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState<any[]>([]);
+    const [isSearching, setIsSearching] = useState(false);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const [hasMore, setHasMore] = useState(false);
+    const nextOffsetRef = useRef(0);
+    const activeQueryRef = useRef('');
+
+    const cfg = armedSkill ? (configFor(armedSkill) as any) : null;
+    const inlineField = armedSkill ? INLINE_FIELD[armedSkill] : undefined;
+    const accent = armedSkill ? SKILL_COLORS[armedSkill] : '#3b82f6';
+
+    // The composer input is bound to the armed scaffold's inline field (what you
+    // type IS the parameter); with nothing armed it's a plain chat message.
+    const inputValue = inlineField && cfg ? (cfg[inlineField] ?? '') : chatInput;
+    const setInputValue = (v: string) => {
+        if (armedSkill && inlineField) patchConfig(armedSkill, { [inlineField]: v });
+        else onChatInput(v);
+    };
+
+    // Auto-grow the composer textarea to fit its content (per wrapped line, capped).
+    // With box-sizing: border-box, scrollHeight excludes the border, so add the
+    // border back (offsetHeight − clientHeight) or a single line overflows by ~2px
+    // and shows a spurious scrollbar at rest.
+    useLayoutEffect(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        const border = el.offsetHeight - el.clientHeight;
+        el.style.height = `${Math.min(el.scrollHeight + border, 150)}px`;
+    }, [inputValue, textareaRef]);
+
+    // ----- Frame / Decompose target-first state ------------------------------
+    const focusText: string = (cfg?.focus ?? '').trim();
+    const needsFocus = (armedSkill === 'frame' || armedSkill === 'decompose') && !focusText;
+    const hasFrameOptions = armedSkill === 'frame' && Array.isArray(skillOptions.frame) && skillOptions.frame.length > 0;
+    const hasExtractedConcepts = armedSkill === 'decompose' && (cfg?.extractedConcepts?.length ?? 0) > 0;
+    const needsGenerate =
+        (armedSkill === 'frame' && !needsFocus && !hasFrameOptions) ||
+        (armedSkill === 'decompose' && !needsFocus && !hasExtractedConcepts);
+
+    // Associate / Think-Outside-the-Box: the pre-generated tagged directions.
+    const seeds = (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox')
+        ? normalizeSeedSuggestions(skillOptions[armedSkill]) : [];
+    const hasSeeds = seeds.length > 0;
+    const seedLoading = (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox') && generating && !hasSeeds;
+
+    // Decompose stage-2: sub-concepts grouped by research domain + theory framework.
+    const decomposeActive = armedSkill === 'decompose' && !!cfg?.activeConcept;
+    const decomposeDomains: Record<string, string[]> = decomposeActive ? (skillOptions.decompose || {}) : {};
+    const decomposeFrameworks: Record<string, string[]> = decomposeActive ? (skillTheories.decompose || {}) : {};
+    const hasDecomposeGroups = Object.keys(decomposeDomains).length > 0 || Object.keys(decomposeFrameworks).length > 0;
+    const toggleConcept = (c: string) => {
+        const cur: string[] = cfg?.selectedConcepts ?? [];
+        const next = cur.includes(c) ? cur.filter(x => x !== c) : [...cur, c];
+        patchConfig('decompose', { selectedConcepts: next });
+    };
+    const runDecomposeMore = async (kind: 'concepts' | 'domains' | 'frameworks', domain?: string) => {
+        const tag = kind === 'concepts' ? `concepts:${domain}` : kind;
+        setDecomposeBusy(tag);
+        try { await onDecomposeMore(kind, domain); }
+        finally { setDecomposeBusy(null); }
+    };
+    const runPickConcept = async (c: string) => {
+        setDecomposeBusy(`pick:${c}`);
+        try { await onPickConcept(c); }
+        finally { setDecomposeBusy(null); }
+    };
+
+    // ----- Menu data ---------------------------------------------------------
+    const filter = (!armedSkill && menuOpen && chatInput.startsWith('/')) ? chatInput.slice(1).toLowerCase() : '';
+    const flatSkills = useMemo(() => SKILLS.filter(s => !filter || s.label.toLowerCase().includes(filter)), [filter]);
+
+    // Option cascade for the armed scaffold (level 2).
+    const cascade = useMemo<CascadeRow[] | null>(() => {
+        if (!armedSkill || !cfg) return null;
+        if (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox') {
+            return normalizeSeedSuggestions(skillOptions[armedSkill]).map(s => ({
+                tag: s.tag, text: s.text, multi: false,
+                selected: cfg.seed === s.text,
+                pick: () => patchConfig(armedSkill, { seed: cfg.seed === s.text ? '' : s.text }),
+            }));
+        }
+        if (armedSkill === 'critique') {
+            // Single-select: picking a framework replaces the selection (click the
+            // selected one to clear it).
+            return CRITIQUE_FRAMEWORKS.map(fw => ({
+                tag: fw.name, text: fw.metrics.map(m => m.name).join(' · '), multi: false,
+                selected: (cfg.selectedSets ?? []).includes(fw.id),
+                pick: () => patchConfig('critique', { selectedSets: (cfg.selectedSets ?? []).includes(fw.id) ? [] : [fw.id] }),
+            }));
+        }
+        if (armedSkill === 'frame') {
+            const opts: Array<{ type: string; framing: string }> = skillOptions.frame || [];
+            return opts.map((o, i) => ({
+                tag: FRAME_TYPE_LABELS[o.type] || o.type, text: o.framing, multi: false,
+                selected: cfg.selectedIndex === i,
+                pick: () => patchConfig('frame', { selectedIndex: cfg.selectedIndex === i ? -1 : i }),
+            }));
+        }
+        // decompose has its own grouped dropdown (theory + domain), not this cascade.
+        return null;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [armedSkill, cfg, skillOptions, patchConfig]);
+
+    const hasCascade = !!(cascade && cascade.length);
+
+    const cascadeHint = useMemo(() => {
+        if (!armedSkill) return '';
+        if (armedSkill === 'decompose') return cfg?.activeConcept ? 'Select sub-concepts (multiple allowed)' : 'Pick a concept to break down';
+        if (armedSkill === 'frame') return 'Pick a problem framing';
+        if (armedSkill === 'critique') return 'Pick a framework, or type a focus below';
+        return 'Pick a direction, or type your own below';
+    }, [armedSkill, cfg]);
+
+    // ----- Breadcrumb second token + run gating ------------------------------
+    const secondToken = useMemo<string | null>(() => {
+        if (!armedSkill || !cfg) return null;
+        switch (armedSkill) {
+            case 'frame': {
+                const chosen = cfg.selectedIndex >= 0 ? (skillOptions.frame || [])[cfg.selectedIndex] : null;
+                return chosen ? (FRAME_TYPE_LABELS[chosen.type] || chosen.type) : null;
+            }
+            case 'decompose':
+                return cfg.selectedConcepts?.length ? `${cfg.selectedConcepts.length} concept(s)` : (cfg.activeConcept || null);
+            case 'critique': {
+                if (cfg.freeformPrompt?.trim()) return 'focus';
+                if (!cfg.selectedSets?.length) return null;
+                return CRITIQUE_FRAMEWORKS.find(f => f.id === cfg.selectedSets[0])?.name ?? '1 framework';
+            }
+            case 'elaborate':
+                return cfg.paperIds?.length ? `${cfg.paperIds.length} paper(s)` : null;
+            case 'synthesize':
+                return cfg.sourceItems?.length ? `${cfg.sourceItems.length} source(s)` : null;
+            default:
+                return null;
+        }
+    }, [armedSkill, cfg, skillOptions]);
+
+    const canRun = useMemo(() => {
+        if (!armedSkill || !cfg) return true;
+        if (armedSkill === 'frame') return cfg.selectedIndex >= 0;
+        if (armedSkill === 'decompose') return !!cfg.selectedConcepts?.length;
+        if (armedSkill === 'synthesize') return !!cfg.sourceItems?.length;
+        return true;
+    }, [armedSkill, cfg]);
+
+    // ----- Effects -----------------------------------------------------------
+    // When a scaffold with a cascade is armed and options exist, drop into the
+    // options level so the tagged suggestions are immediately pickable.
+    useEffect(() => {
+        if (armedSkill && hasCascade) { setMenuOpen(true); setMenuLevel('options'); }
+        else if (armedSkill) { setMenuOpen(false); }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [armedSkill, hasCascade]);
+
+    // Reset search UI whenever the armed scaffold changes.
+    useEffect(() => {
+        setSearchOpen(false); setSearchResults([]); setSearchQuery('');
+        setHasMore(false); nextOffsetRef.current = 0; activeQueryRef.current = '';
+    }, [armedSkill]);
+
+    // Auto-generate options the moment they're needed — no extra button:
+    //  • frame/decompose: once a passage is highlighted (focus captured)
+    //  • associate/thinkOutsideBox: as soon as the scaffold is armed
+    // The ref guards against re-firing (and StrictMode double-mount).
+    const autoGenRef = useRef('');
+    useEffect(() => {
+        if (generating) return;
+        let key = '';
+        if (armedSkill === 'frame' || armedSkill === 'decompose') {
+            if (!focusText || hasFrameOptions || hasExtractedConcepts) return;
+            key = `${armedSkill}|${focusText}`;
+        } else if (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox') {
+            if (hasSeeds) return;
+            key = `${armedSkill}|seed`;
+        } else return;
+        if (autoGenRef.current === key) return;
+        autoGenRef.current = key;
+        runGenerate();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [armedSkill, focusText, hasFrameOptions, hasExtractedConcepts, hasSeeds]);
+
+    const listLen = menuLevel === 'skills' ? flatSkills.length : (cascade?.length ?? 0);
+    useEffect(() => { if (hi >= listLen) setHi(Math.max(0, listLen - 1)); }, [listLen, hi]);
+
+    const openSkillMenu = () => { setMenuLevel('skills'); setMenuOpen(true); setHi(0); };
+    const closeMenu = () => setMenuOpen(false);
+
+    const selectSkill = (key: FunctionType) => {
+        onChatInput('');
+        onSelectSkill(key);
+    };
+
+    const runGenerate = async () => {
+        if (!armedSkill) return;
+        setGenerating(true);
+        try { await onGenerateOptions(armedSkill); }
+        finally { setGenerating(false); }
+    };
+
+    // ----- Elaborate paper search (scroll pagination) ------------------------
+    const fetchPage = async (offset: number): Promise<any[]> => {
+        const res = await apiFetch('/api/academic-search', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: activeQueryRef.current, offset, sort_by: 'relevance' }),
+        });
+        const data = await res.json();
+        return (data.results || []) as any[];
+    };
+    const doSearch = async () => {
+        if (!searchQuery.trim()) return;
+        activeQueryRef.current = searchQuery.trim();
+        setIsSearching(true);
+        setHasMore(false);
+        try {
+            const results = await fetchPage(0);
+            const existing = new Set(cfg?.paperIds || []);
+            setSearchResults(results.filter((r: any) => !existing.has(r.id)));
+            nextOffsetRef.current = PAGE_SIZE;
+            setHasMore(results.length > 0);
+        } catch (e) { console.error('Paper search failed:', e); }
+        finally { setIsSearching(false); }
+    };
+    const loadMore = async () => {
+        if (isLoadingMore || isSearching || !hasMore || !activeQueryRef.current) return;
+        setIsLoadingMore(true);
+        try {
+            const results = await fetchPage(nextOffsetRef.current);
+            nextOffsetRef.current += PAGE_SIZE;
+            setHasMore(results.length > 0);
+            const existing = new Set(cfg?.paperIds || []);
+            setSearchResults(prev => {
+                const seen = new Set(prev.map(p => p.id));
+                const fresh = results.filter((r: any) => !existing.has(r.id) && !seen.has(r.id));
+                return [...prev, ...fresh];
+            });
+        } catch (e) { console.error('Load more failed:', e); }
+        finally { setIsLoadingMore(false); }
+    };
+    const onResultsScroll = (e: React.UIEvent<HTMLDivElement>) => {
+        const el = e.currentTarget;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) loadMore();
+    };
+    const addPaper = (p: any) => {
+        if ((cfg?.paperIds || []).includes(p.id)) return;
+        patchConfig('elaborate', { paperIds: [...(cfg?.paperIds || []), p.id], paperObjects: [...(cfg?.paperObjects || []), p] });
+        setSearchResults(prev => prev.filter(r => r.id !== p.id));
+    };
+    const removePaper = (id: string) => {
+        patchConfig('elaborate', {
+            paperIds: (cfg?.paperIds || []).filter((x: string) => x !== id),
+            paperObjects: (cfg?.paperObjects || []).filter((p: any) => p.id !== id),
+        });
+    };
+
+    // Scaffolds whose inline text is the primary parameter and whose cascade cards
+    // are optional suggestions: associate/TOB (seed directions) and critique (framework
+    // cards vs. a freeform focus). For these, while the user is typing their own text
+    // the suggestion menu must not steal keyboard focus — no card is highlighted and
+    // Enter sends the typed text instead of picking a card.
+    const typingOwn = !!armedSkill
+        && (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox' || armedSkill === 'critique')
+        && inputValue.trim() !== '';
+    const menuKeyboard = menuOpen && (menuLevel === 'skills' || (menuLevel === 'options' && !typingOwn));
+
+    // ----- Keyboard ----------------------------------------------------------
+    const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (!menuOpen && !armedSkill && e.key === '/' && chatInput === '') { openSkillMenu(); return; }
+        if (menuOpen && e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
+        if (menuKeyboard) {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(listLen - 1, h + 1)); return; }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, h - 1)); return; }
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (menuLevel === 'skills') { const s = flatSkills[hi]; if (s) selectSkill(s.key); }
+                else if (cascade) { const row = cascade[hi]; if (row) { row.pick(); if (!row.multi && !row.keepOpen) closeMenu(); } }
+                return;
+            }
+            if (e.key === 'Backspace' && chatInput === '/') { closeMenu(); }
+        }
+        if (!menuKeyboard && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+    };
+
+    const handleSend = () => {
+        if (busy) return;
+        // Panel-free: a target-first scaffold that isn't ready just no-ops; the
+        // guidance row tells the user what to do next.
+        if (armedSkill && PANEL_REQUIRED.has(armedSkill) && !canRun) return;
+        onSend();
+    };
+
+    const onTextareaChange = (v: string) => {
+        if (menuOpen && !armedSkill) {
+            if (!v.startsWith('/')) { closeMenu(); onChatInput(v); return; }
+            onChatInput(v); setHi(0); return;
+        }
+        setInputValue(v);
+    };
+
+    // ----- Render ------------------------------------------------------------
+    const armed = armedSkill ? skillByKey[armedSkill] : null;
+    const cannotRun = !!(armedSkill && PANEL_REQUIRED.has(armedSkill) && !canRun);
+    const sendDisabled = busy || (!armedSkill && !chatInput.trim()) || cannotRun;
+    const selectedPapers: any[] = cfg?.paperObjects || [];
+
+    return (
+        <div className="slash-composer">
+            {/* Scaffold picker (level 1) */}
+            {menuOpen && menuLevel === 'skills' && (
+                <ScaffoldPickerMenu flatSkills={flatSkills} highlightIndex={hi} onHighlight={setHi} onPick={selectSkill} filter={filter} />
+            )}
+
+            {/* Option cascade (level 2) */}
+            {menuOpen && menuLevel === 'options' && hasCascade && (
+                <div className="slash-menu" ref={menuRef} style={{ '--accent': accent } as CSSProperties}>
+                    <div className="slash-menu-hint">{armed?.label} — {cascadeHint}</div>
+                    {cascade!.map((row, i) => (
+                        <button
+                            key={i}
+                            className={`slash-menu-item option${i === hi && !typingOwn ? ' active' : ''}${row.selected ? ' selected' : ''}`}
+                            style={{ '--fn-color': accent } as CSSProperties}
+                            onMouseEnter={() => setHi(i)}
+                            onClick={() => { row.pick(); if (!row.multi && !row.keepOpen) closeMenu(); }}
+                        >
+                            {row.tag && <span className="slash-menu-tag">{row.tag}</span>}
+                            <span className="slash-menu-desc">{row.text}</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {/* Elaborate: inline paper search dropdown (scroll pagination) */}
+            {armedSkill === 'elaborate' && searchOpen && (
+                <div className="slash-menu slash-search" style={{ '--accent': accent } as CSSProperties}>
+                    <div className="slash-search-row">
+                        <input
+                            className="input-sm"
+                            placeholder="Search papers…"
+                            value={searchQuery}
+                            autoFocus
+                            onChange={e => setSearchQuery(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } }}
+                        />
+                        <button className="btn-sm" onClick={doSearch} disabled={isSearching}>
+                            {isSearching ? <Loader2 size={12} className="spin" /> : <Search size={12} />}
+                        </button>
+                    </div>
+                    <div className="slash-search-results" onScroll={onResultsScroll}>
+                        {searchResults.map(r => (
+                            <button key={r.id} className="slash-menu-item option" onClick={() => addPaper(r)}>
+                                <span className="slash-menu-desc">
+                                    <strong>{r.title}</strong><br />
+                                    {r.authors?.[0]} {r.year && `(${r.year})`} · {r.cited_by_count || 0} citations
+                                    {r.url && <> · <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}><ExternalLink size={10} /> link</a></>}
+                                </span>
+                            </button>
+                        ))}
+                        {isLoadingMore && <div className="slash-menu-empty"><Loader2 size={12} className="spin" /> Loading more…</div>}
+                        {!isSearching && !isLoadingMore && searchResults.length > 0 && !hasMore && <div className="slash-menu-empty">No more results</div>}
+                        {!isSearching && searchResults.length === 0 && <div className="slash-menu-empty">Search to attach reference papers.</div>}
+                    </div>
+                </div>
+            )}
+
+            {/* Decompose: grouped sub-concept picker (theory + domain), panel-free */}
+            {armedSkill === 'decompose' && (hasExtractedConcepts || decomposeActive) && (
+                <div className="slash-menu slash-decompose" style={{ '--accent': accent } as CSSProperties}>
+                    {!decomposeActive ? (
+                        <>
+                            <div className="slash-menu-hint">Pick a concept to break down</div>
+                            {(cfg.extractedConcepts || []).map((c: string) => (
+                                <button key={c} className="slash-menu-item option" onClick={() => runPickConcept(c)} disabled={!!decomposeBusy}>
+                                    <span className="slash-menu-desc">
+                                        {c}{decomposeBusy === `pick:${c}` && <> <Loader2 size={11} className="spin" /></>}
+                                    </span>
+                                </button>
+                            ))}
+                        </>
+                    ) : (
+                        <>
+                            <div className="slash-menu-hint">{cfg.activeConcept} — select sub-concepts</div>
+                            {!hasDecomposeGroups && (
+                                <div className="slash-menu-empty"><Loader2 size={12} className="spin" /> Breaking down “{cfg.activeConcept}”…</div>
+                            )}
+
+                            {/* Theory concepts */}
+                            {hasDecomposeGroups && (
+                                <div className="slash-group-head">
+                                    <span className="slash-group-title"><BookOpen size={11} /> Theory concepts</span>
+                                    <button className="slash-more-btn" onClick={() => runDecomposeMore('frameworks')} disabled={!!decomposeBusy}>
+                                        {decomposeBusy === 'frameworks' ? <Loader2 size={11} className="spin" /> : '+ More'}
+                                    </button>
+                                </div>
+                            )}
+                            {Object.entries(decomposeFrameworks).map(([fw, subs]) => (
+                                <div key={fw} className="slash-group">
+                                    <div className="slash-group-sub"><span>{fw}</span></div>
+                                    <div className="slash-chip-row">
+                                        {subs.map(c => (
+                                            <button key={c} className={`slash-concept-chip${(cfg.selectedConcepts || []).includes(c) ? ' selected' : ''}`} onClick={() => toggleConcept(c)}>{c}</button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                            {hasDecomposeGroups && Object.keys(decomposeFrameworks).length === 0 && (
+                                <div className="slash-group"><div className="slash-empty-note">No well-known frameworks found.</div></div>
+                            )}
+
+                            {/* Domain concepts */}
+                            {hasDecomposeGroups && (
+                                <div className="slash-group-head">
+                                    <span className="slash-group-title">Domain concepts</span>
+                                    <button className="slash-more-btn" onClick={() => runDecomposeMore('domains')} disabled={!!decomposeBusy}>
+                                        {decomposeBusy === 'domains' ? <Loader2 size={11} className="spin" /> : '+ More domains'}
+                                    </button>
+                                </div>
+                            )}
+                            {Object.entries(decomposeDomains).map(([dom, subs]) => (
+                                <div key={dom} className="slash-group">
+                                    <div className="slash-group-sub">
+                                        <span>{dom}</span>
+                                        <button className="slash-more-btn small" onClick={() => runDecomposeMore('concepts', dom)} disabled={!!decomposeBusy}>
+                                            {decomposeBusy === `concepts:${dom}` ? <Loader2 size={11} className="spin" /> : '+ More'}
+                                        </button>
+                                    </div>
+                                    <div className="slash-chip-row">
+                                        {subs.map(c => (
+                                            <button key={c} className={`slash-concept-chip${(cfg.selectedConcepts || []).includes(c) ? ' selected' : ''}`} onClick={() => toggleConcept(c)}>{c}</button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                        </>
+                    )}
+                </div>
+            )}
+
+            {/* Breadcrumb (shows when a scaffold is armed and/or a message is targeted) */}
+            {(armed || targetSnippet) && (
+                <div className="slash-breadcrumb" style={{ '--accent': accent } as CSSProperties}>
+                    {armed && (
+                        <>
+                            <span className="slash-token slash-token-root">/</span>
+                            <span className="slash-token slash-token-skill">{armed.label}</span>
+                            {secondToken && (
+                                <><span className="slash-token-sep">/</span><span className="slash-token slash-token-opt">{secondToken}</span></>
+                            )}
+                            <button className="slash-token-btn" title="Clear scaffold" onClick={() => { onClearSkill(); closeMenu(); }}>
+                                <X size={12} />
+                            </button>
+                        </>
+                    )}
+                    {targetSnippet && (
+                        <span className="slash-token slash-token-target" title={targetSnippet}>
+                            <Crosshair size={11} />
+                            Target: “{targetSnippet.length > 24 ? targetSnippet.slice(0, 24) + '…' : targetSnippet}”
+                            <button className="slash-token-btn" title="Clear target" onClick={onClearTarget}>
+                                <X size={11} />
+                            </button>
+                        </span>
+                    )}
+                </div>
+            )}
+
+            {/* Guidance / target actions (panel-free) */}
+            {armed && needsFocus && (
+                <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
+                    <Highlighter size={12} /> Highlight a passage in a message to {armed.label.toLowerCase()}.
+                </div>
+            )}
+            {armed && (armedSkill === 'frame' || armedSkill === 'decompose') && !needsFocus && (needsGenerate || generating) && (
+                <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
+                    <span className="slash-guide-snippet" title={focusText}>“{focusText.length > 80 ? focusText.slice(0, 80) + '…' : focusText}”</span>
+                    <span className="slash-guide-status">
+                        <Loader2 size={12} className="spin" /> {armedSkill === 'frame' ? 'Generating framings…' : 'Finding key concepts…'}
+                    </span>
+                </div>
+            )}
+            {armedSkill === 'synthesize' && !cfg?.sourceItems?.length && (
+                <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
+                    <Crosshair size={12} /> Use “Select to synthesize” on messages to add sources.
+                </div>
+            )}
+            {seedLoading && (
+                <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
+                    <span className="slash-guide-status"><Loader2 size={12} className="spin" /> Generating directions…</span>
+                </div>
+            )}
+
+            {/* Elaborate: selected papers + search toggle */}
+            {armedSkill === 'elaborate' && (
+                <div className="slash-extras">
+                    {selectedPapers.map(p => (
+                        <span key={p.id} className="slash-paper-chip">
+                            {p.title?.slice(0, 40)}{p.title?.length > 40 ? '…' : ''}
+                            <button onClick={() => removePaper(p.id)}><X size={10} /></button>
+                        </span>
+                    ))}
+                    <button className="slash-extra-btn" onClick={() => setSearchOpen(o => !o)}>
+                        <Search size={12} /> {searchOpen ? 'Close search' : 'Search papers'}
+                    </button>
+                </div>
+            )}
+
+            <div className="slash-input-row">
+                <textarea
+                    ref={textareaRef}
+                    className="slash-textarea"
+                    value={inputValue}
+                    onChange={e => onTextareaChange(e.target.value)}
+                    onKeyDown={onKeyDown}
+                    placeholder={armedSkill
+                        ? (INLINE_PLACEHOLDER[armedSkill] || 'Type…')
+                        : (noConversation ? 'Type a message to start…' : 'Type a message, or “/” for a scaffold…')}
+                    disabled={busy}
+                    rows={1}
+                />
+                <button
+                    className="slash-send"
+                    onClick={handleSend}
+                    disabled={sendDisabled}
+                    style={{ background: sendDisabled ? '#94a3b8' : accent }}
+                    title={cannotRun ? 'Complete the scaffold’s target step first' : 'Send'}
+                >
+                    <Send size={18} />
+                </button>
+            </div>
+        </div>
+    );
+}

@@ -147,17 +147,15 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         }
     }, [hydrated, tabs.length, addTab, setActiveTab]);
 
-    // In the plain (baseline) condition the tutorial tab is hidden from the tab
-    // bar. If a tutorial tab persisted from a prior scaffold session happens to be
-    // the active one on load, move focus to a real idea tab so the hidden view
-    // isn't left showing.
+    // The tutorial tab is hidden from the tab bar. If a tutorial tab persisted from
+    // a prior session happens to be the active one on load, move focus to a real
+    // idea tab so the hidden view isn't left showing.
     useEffect(() => {
-        if (!isBaseline) return;
         if (activeTab?.isTutorial) {
             const realTab = tabs.find(t => !t.isTutorial);
             if (realTab) setActiveTab(realTab.id);
         }
-    }, [isBaseline, activeTab?.isTutorial, tabs, setActiveTab]);
+    }, [activeTab?.isTutorial, tabs, setActiveTab]);
 
     const editor = useEditor({
         extensions: [
@@ -1089,12 +1087,16 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
         return <div className="document-editor empty">Loading editor...</div>;
     }
 
+    // Scaffolding is now invoked only from the slash chat composer, so the editor is
+    // a plain writing surface everywhere — no annotation menu, suggestion bar, or
+    // tutorial. `isBaseline` still selects which chat the "Chat" button opens.
+    const showEditorScaffolds = false;
+
     return (
         <div className={`document-editor-container${trajectoryMarkersVisible ? ' trajectory-mode' : ''}`}>
-            {/* Tab Navigation. The tutorial tab is a scaffold-only view, so it's
-                hidden entirely in the plain (baseline) condition. */}
+            {/* Tab Navigation. The tutorial tab is a scaffold-only view, so it's hidden. */}
             <div className="editor-tabs-bar">
-                {(isBaseline ? tabs.filter(t => !t.isTutorial) : tabs).map((tab) => (
+                {(showEditorScaffolds ? tabs : tabs.filter(t => !t.isTutorial)).map((tab) => (
                     <div
                         key={tab.id}
                         className={`editor-tab-item ${tab.id === activeTabId ? 'active' : ''}`}
@@ -1198,7 +1200,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                         >
                             <Download size={16} /> Logs
                         </button>
-                        {!isBaseline && (
+                        {showEditorScaffolds && (
                             <>
                                 {/* <div className="toolbar-divider" />
                                 <button
@@ -1222,7 +1224,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                         >
                             <MessageSquare size={14} /> Chat
                         </button>
-                        {!isBaseline && (
+                        {showEditorScaffolds && (
                             <button
                                 className="session-btn"
                                 onClick={openTutorialTab}
@@ -1244,7 +1246,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                 </div>
 
                 {/* Suggestion bar */}
-                {!isBaseline && tabSuggestions.length > 0 && (
+                {showEditorScaffolds && tabSuggestions.length > 0 && (
                     <div className="suggestion-bar">
                         <span className="suggestion-bar-label">
                             <Sparkles size={13} /> {tabSuggestions.length} suggestion{tabSuggestions.length === 1 ? '' : 's'} — hover a highlighted span to apply
@@ -1266,8 +1268,8 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
 
                 {/* Editor Canvas */}
                 <div className="editor-canvas" style={{ position: 'relative' }}>
-                    {!isBaseline && <FloatingAnnotationMenu editor={editor} activeTabId={activeTabId} />}
-                    {!isBaseline && <PassageSelectLayer editor={editor} />}
+                    {showEditorScaffolds && <FloatingAnnotationMenu editor={editor} activeTabId={activeTabId} />}
+                    {showEditorScaffolds && <PassageSelectLayer editor={editor} />}
                     <EditorContent editor={editor} className="tiptap-document" />
                 </div>
 

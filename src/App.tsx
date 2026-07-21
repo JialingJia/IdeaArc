@@ -31,21 +31,19 @@ function GlobalGraphDeltaToast() {
 }
 
 import { DocumentEditor } from './components/DocumentEditor';
-import { AnnotationSidebar } from './components/AnnotationSidebar';
 import { BaselineChat } from './components/BaselineChat';
 import { ReferencesPanel } from './components/ReferencesPanel';
-import { useEditorStore } from './store/useEditorStore';
 
 // The editor surface. In the scaffold condition it carries the full annotation
 // machinery + Configure sidebar; in the plain (baseline) condition `isBaseline`
 // strips every scaffold affordance, leaving a pure rich-text editor with no AI,
 // and the sidebar is not mounted (nothing to configure).
 function EditorWorkspace({ isBaseline = false }: { isBaseline?: boolean }) {
-    const activeTabId = useEditorStore(state => state.activeTabId);
+    // The editor is a plain writing surface — scaffolds are invoked only from the
+    // slash chat composer, so the annotation Configure sidebar is no longer mounted.
     return (
         <div className="app-container">
             <DocumentEditor isBaseline={isBaseline} />
-            {!isBaseline && <AnnotationSidebar activeTabId={activeTabId} />}
         </div>
     );
 }

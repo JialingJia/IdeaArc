@@ -113,7 +113,6 @@ function ConfigureTab({ activeAnnotationId, annotations, activeTabId }: { active
                     </div>
                 </div>
                 <p className="annotation-fn-desc">{FUNCTION_DESCRIPTIONS[annotation.functionType]}</p>
-                <p className="scaffold-config-theory">{skillByKey[annotation.functionType]?.theoryRoot}</p>
             </div>
 
             {annotation.loadingState === 'loading' && (

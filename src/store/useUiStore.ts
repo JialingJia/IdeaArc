@@ -33,6 +33,12 @@ interface UiState {
     // per-passage Select buttons.
     synthSelectAnnotationId: string | null;
     setSynthSelectAnnotationId: (id: string | null) => void;
+    // Chat scaffold composer variant: 'chips' is the original skill-bar + gear
+    // config card; 'slash' is the experimental "/"-triggered slash-menu composer.
+    // Toggled live in the chat composer header (scaffold condition only) so the
+    // two interaction models can be A/B compared without a route change.
+    scaffoldComposer: 'chips' | 'slash';
+    setScaffoldComposer: (v: 'chips' | 'slash') => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -75,4 +81,6 @@ export const useUiStore = create<UiState>((set) => ({
     toggleTrajectoryMarkers: () => set(state => ({ trajectoryMarkersVisible: !state.trajectoryMarkersVisible })),
     synthSelectAnnotationId: null,
     setSynthSelectAnnotationId: (id) => set({ synthSelectAnnotationId: id }),
+    scaffoldComposer: 'slash',
+    setScaffoldComposer: (v) => set({ scaffoldComposer: v }),
 }));

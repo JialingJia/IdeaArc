@@ -47,25 +47,43 @@ def _parse_object(result: str):
     return json.loads(match.group(0) if match else clean_json_string(result))
 
 
-def _collect_strings(result: str) -> list:
-    """Flatten the seed-suggestion output into a list of strings.
+def _derive_seed_tag(text: str, words: int = 4) -> str:
+    """Short label from a full seed sentence when the model omitted a 'tag'."""
+    parts = (text or "").strip().split()
+    tag = " ".join(parts[:words]).rstrip(".,;:!?—-")
+    return tag or (text or "").strip()
 
-    The *-seed personas ask for one JSON array of 3 strings, but Qwen often emits
-    three separate single-element arrays on their own lines. A greedy [.*] match
-    would span them all and fail to parse, so we parse each bracketed array
-    independently and flatten, falling back to bare quoted strings.
+
+def _collect_tagged(result: str) -> list:
+    """Flatten the seed-suggestion output into a list of {tag, text} objects.
+
+    The *-seed personas ask for one JSON array of 3 {tag, text} objects, but the
+    model often emits several single-element arrays on their own lines. A greedy
+    [.*] match would span them all and fail to parse, so we parse each bracketed
+    array independently and flatten, then normalize to {tag, text} (deriving a tag
+    from the text for any bare-string or tag-less element).
     """
-    strings: list = []
+    raw: list = []
     for arr in re.findall(r'\[[^\[\]]*\]', result, re.DOTALL):
         try:
             parsed = json.loads(arr)
         except (json.JSONDecodeError, ValueError):
             continue
         if isinstance(parsed, list):
-            strings.extend(s for s in parsed if isinstance(s, str))
-    if not strings:
-        strings = [m.strip() for m in re.findall(r'"([^"]+)"', result)]
-    return strings
+            raw.extend(parsed)
+    out: list = []
+    for item in raw:
+        if isinstance(item, str):
+            text = item.strip()
+            if text:
+                out.append({"tag": _derive_seed_tag(text), "text": text})
+        elif isinstance(item, dict):
+            text = str(item.get("text") or item.get("suggestion") or item.get("value") or "").strip()
+            if not text:
+                continue
+            tag = str(item.get("tag") or item.get("label") or item.get("name") or "").strip()
+            out.append({"tag": tag or _derive_seed_tag(text), "text": text})
+    return out
 
 
 @seed_bp.route('/frame', methods=['POST'])
@@ -111,7 +129,7 @@ def _seed_suggestions(op_key: str):
     persona = OPERATION_CONFIG[op_key]['persona']
     prompt = f"Idea:\n{_idea_text(data)}"
     result = _run_chain(persona, prompt)
-    suggestions = _collect_strings(result)
+    suggestions = _collect_tagged(result)
     if not suggestions:
         print(f"[seed/{op_key}] no suggestions parsed from: {result[:200]!r}")
     return jsonify({"suggestions": suggestions})
@@ -119,11 +137,11 @@ def _seed_suggestions(op_key: str):
 
 @seed_bp.route('/associate', methods=['POST'])
 def seed_associate():
-    """3 cross-disciplinary starting points → [string, string, string]."""
+    """3 cross-disciplinary starting points → [{tag, text}, ...]."""
     return _seed_suggestions('associate-seed')
 
 
 @seed_bp.route('/think-outside-the-box', methods=['POST'])
 def seed_think_outside_the_box():
-    """3 provocative reframings → [string, string, string]."""
+    """3 provocative reframings → [{tag, text}, ...]."""
     return _seed_suggestions('think-outside-the-box-seed')

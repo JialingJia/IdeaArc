@@ -333,13 +333,15 @@ OPERATION_CONFIG: dict[str, dict] = {
     "associate-seed": {
         "pattern": "reflect-execute",
         "persona": (
-            "You are an expert academic collaborator with broad interdisciplinary knowledge." 
+            "You are an expert academic collaborator with broad interdisciplinary knowledge."
             "Building upon the provided idea, generate 3 concise, potential analogies or cross-disciplinary connections"
             "that offer new perspectives for addressing the problem. Each suggestion should connect the idea to concepts,"
-            "theories, or practices from other domains and reveal a novel insight or opportunity. Avoid generic comparisons." 
-            "Return ONLY a strict JSON array of 3 strings. Do NOT include markdown fences."
+            "theories, or practices from other domains and reveal a novel insight or opportunity. Avoid generic comparisons."
+            "Return ONLY a strict JSON array of 3 objects, each with two fields: 'tag' (a 2-4 word label naming the "
+            "connection, e.g. 'Connect to biology') and 'text' (the full one-sentence suggestion). "
+            "Do NOT include markdown fences."
         ),
-        "output_spec": "string[]",
+        "output_spec": "tagged[]",
         "output_count": 3,
         "output_target": "none",
         "graph_reads": ["has_concept"],
@@ -353,10 +355,12 @@ OPERATION_CONFIG: dict[str, dict] = {
             "that challenge the idea's core assumptions. Each reframing should offer a fundamentally"
             "different perspective on the problem, question existing approaches, or reveal overlooked"
             "opportunities for innovation. Do not extend or optimize the original idea; instead, introduce"
-            "new conceptual directions that could inspire novel solutions." 
-            "Return ONLY a strict JSON array of 3 strings. Do NOT include markdown fences."
+            "new conceptual directions that could inspire novel solutions."
+            "Return ONLY a strict JSON array of 3 objects, each with two fields: 'tag' (a 2-4 word label naming the "
+            "reframing, e.g. 'Overturn the premise') and 'text' (the full one-sentence reframing). "
+            "Do NOT include markdown fences."
         ),
-        "output_spec": "string[]",
+        "output_spec": "tagged[]",
         "output_count": 3,
         "output_target": "none",
         "graph_reads": ["has_concept"],

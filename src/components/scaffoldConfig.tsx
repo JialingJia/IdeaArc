@@ -55,6 +55,37 @@ export interface ScaffoldConfigProps {
 }
 
 // ---------------------------------------------------------------------------
+// Seed suggestions (Associate / Think-Outside-the-Box) — the `-seed` backend op
+// returns tagged directions: a short `tag` label (for menu rows / chips) plus the
+// full `text` sentence that fills cfg.seed. `normalizeSeedSuggestions` coerces the
+// backend payload (objects, or bare strings from older/cached payloads) into this
+// stable shape, deriving a tag from the text when one is missing.
+// ---------------------------------------------------------------------------
+export interface SeedSuggestion { tag: string; text: string }
+
+export function deriveSeedTag(text: string, words = 4): string {
+    const tag = (text || '').trim().split(/\s+/).slice(0, words).join(' ').replace(/[.,;:!?—-]+$/, '');
+    return tag || (text || '').trim();
+}
+
+export function normalizeSeedSuggestions(raw: any): SeedSuggestion[] {
+    if (!Array.isArray(raw)) return [];
+    const out: SeedSuggestion[] = [];
+    for (const item of raw) {
+        if (typeof item === 'string') {
+            const text = item.trim();
+            if (text) out.push({ tag: deriveSeedTag(text), text });
+        } else if (item && typeof item === 'object') {
+            const text = String(item.text ?? item.suggestion ?? item.value ?? '').trim();
+            if (!text) continue;
+            const tag = String(item.tag ?? item.label ?? item.name ?? '').trim();
+            out.push({ tag: tag || deriveSeedTag(text), text });
+        }
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------
 // SelectableOption — shared radio/check row used by Frame, Critique, and
 // Synthesize. The accent color drives the border, tint, and icon via the
 // `--accent` CSS variable, so every scaffold's selection looks the same.
@@ -840,14 +871,23 @@ export function SynthesizeConfig({ config, sources = [], onConfigChange, externa
 // Frame/Decompose option pattern. The seed stays optional — a picked card fills
 // the textarea, and a blank seed lets the model choose.
 // ---------------------------------------------------------------------------
-function SeedConfig({ config, selectedText, tabId, onConfigChange, onOptionsChange, placeholder, backendOp, accent }: ScaffoldConfigProps & { placeholder: string; backendOp: string; accent: string }) {
+function SeedConfig({ config, options, selectedText, tabId, onConfigChange, onOptionsChange, placeholder, backendOp, accent }: ScaffoldConfigProps & { placeholder: string; backendOp: string; accent: string }) {
     const cfg = config as Extract<AnnotationConfig, { type: 'associate' | 'thinkOutsideBox' }>;
     // Internal state is the render source of truth so this works on every surface
     // (chat popover, editor sidebar, plan preview) regardless of `options` wiring.
-    const [suggestions, setSuggestions] = useState<string[]>([]);
+    // When the caller pre-generates suggestions (slash composer's ensureSeeds), it
+    // passes them via `options`; we hydrate from those and skip the auto-fetch.
+    const [suggestions, setSuggestions] = useState<SeedSuggestion[]>(() => normalizeSeedSuggestions(options));
     const [isLoading, setIsLoading] = useState(false);
     const didAutoFetch = useRef(false);
     const seedTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+    // Keep in sync when the parent replaces `options` (e.g. after its own fetch).
+    useEffect(() => {
+        const fromOptions = normalizeSeedSuggestions(options);
+        if (fromOptions.length) { setSuggestions(fromOptions); didAutoFetch.current = true; }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [options]);
 
     // Auto-grow the "write your own" textarea so a selected suggestion (which
     // fills the seed) is fully visible instead of being clipped at 3 rows.
@@ -858,7 +898,7 @@ function SeedConfig({ config, selectedText, tabId, onConfigChange, onOptionsChan
         el.style.height = `${el.scrollHeight}px`;
     }, [cfg.seed]);
 
-    const fetchSeeds = async (existing: string[]) => {
+    const fetchSeeds = async (existing: SeedSuggestion[]) => {
         setIsLoading(true);
         try {
             const node = tabTitleAndContent(tabId);
@@ -870,11 +910,11 @@ function SeedConfig({ config, selectedText, tabId, onConfigChange, onOptionsChan
                     operation: `${backendOp}-seed`,
                     selectedText: node.description ? selectedText : '',
                     nodeContent: { title: node.title, description: idea },
-                    userInput: { nodeId: tabId, existingSeeds: existing },
+                    userInput: { nodeId: tabId, existingSeeds: existing.map(s => s.text) },
                 }),
             });
             const data = await res.json();
-            const fresh = Array.isArray(data.payload?.output) ? (data.payload.output as string[]) : [];
+            const fresh = normalizeSeedSuggestions(data.payload?.output);
             const next = [...existing, ...fresh];
             setSuggestions(next);
             onOptionsChange?.(next, 'ready');
@@ -903,10 +943,11 @@ function SeedConfig({ config, selectedText, tabId, onConfigChange, onOptionsChan
                 <SelectableOption
                     key={i}
                     accent={accent}
-                    selected={cfg.seed === s}
-                    onClick={() => onConfigChange({ seed: cfg.seed === s ? '' : s })}
+                    selected={cfg.seed === s.text}
+                    onClick={() => onConfigChange({ seed: cfg.seed === s.text ? '' : s.text })}
                 >
-                    <span className="option-text">{s}</span>
+                    {s.tag && <span className="option-type-label">{s.tag}</span>}
+                    <span className="option-text">{s.text}</span>
                 </SelectableOption>
             ))}
             <button className="btn-sm mt-2" onClick={() => fetchSeeds(suggestions)} disabled={isLoading}>

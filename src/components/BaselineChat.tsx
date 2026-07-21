@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Send, Copy, Check, MessageSquare, Settings2, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus, Download } from 'lucide-react';
+import { Send, Copy, Check, MessageSquare, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
 import { ExampleMenu } from './ExampleMenu';
@@ -14,8 +14,10 @@ import { useEditorStore } from '../store/useEditorStore';
 import { transformCitationsToMarkdownLinks, citeLinksFromHtml, mergeReferences, transformCitations, markdownToHtml, stripLegacyRefsBlocks, filterCitedReferences, visibleText } from '../utils';
 import type { RefEntry, FunctionType, AnnotationConfig, SynthSource } from '../types';
 import { metricsForSets } from '../types';
-import { DIVERGENT_SKILLS, CONVERGENT_SKILLS, skillByKey, GROUP_LABELS } from '../skills';
+import { SKILLS, skillByKey } from '../skills';
 import { ScaffoldConfig } from './scaffoldConfig';
+import { ScaffoldSlashComposer } from './ScaffoldSlashComposer';
+import { ScaffoldPickerMenu } from './ScaffoldPickerMenu';
 import { useUiStore } from '../store/useUiStore';
 import { apiFetch, runAgentOperation } from '../services/api';
 import { purgeSession, recordSessionTurns } from '../services/session';
@@ -173,6 +175,45 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     const [guideLoading, setGuideLoading] = useState(false);
     const busy = isLoading;
 
+    // Scaffolds are invoked only via the "/" slash composer (the chip UI is retired).
+    const slashMode = !isBaseline;
+
+    // Chips mode also invokes scaffolds via "/", but only as a picker: choosing one
+    // arms it and opens the config panel exactly like the old chip click (armSkill).
+    // None of the slash-mode "terminal" behavior (breadcrumb, inline text, cascade).
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [pickerHi, setPickerHi] = useState(0);
+    const pickerFilter = pickerOpen && chatInput.startsWith('/') ? chatInput.slice(1).toLowerCase() : '';
+    const pickerSkills = useMemo(() => SKILLS.filter(s => !pickerFilter || s.label.toLowerCase().includes(pickerFilter)), [pickerFilter]);
+    const pickScaffold = (key: FunctionType) => {
+        setPickerOpen(false);
+        setChatInput('');
+        armSkill(key);
+    };
+    // Keydown for the chips-mode composer: "/" opens the picker (empty input),
+    // arrows/Enter/Esc drive it while open, otherwise Enter sends.
+    const onChipComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (!isBaseline && !pickerOpen && !noConversation && e.key === '/' && chatInput === '') {
+            setPickerOpen(true); setPickerHi(0);
+            return; // let the "/" land so it reads as the filter prefix
+        }
+        if (pickerOpen) {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setPickerHi(h => Math.min(pickerSkills.length - 1, h + 1)); return; }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setPickerHi(h => Math.max(0, h - 1)); return; }
+            if (e.key === 'Escape') { e.preventDefault(); setPickerOpen(false); setChatInput(''); return; }
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const s = pickerSkills[pickerHi]; if (s) pickScaffold(s.key); return; }
+            if (e.key === 'Backspace' && chatInput === '/') { setPickerOpen(false); }
+        }
+        if (!pickerOpen && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+    };
+    const onChipComposerChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+        handleTextareaChange(e);
+        if (pickerOpen) {
+            if (!e.target.value.startsWith('/')) setPickerOpen(false);
+            else setPickerHi(0);
+        }
+    };
+
     // Loading indicator body: show the fine-grained step text when we have one,
     // otherwise fall back to the three bouncing dots. Shared by the placeholder
     // bubble and the inter-block waiting bubble so they stay in sync.
@@ -237,12 +278,135 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
     // Closing the config card also disarms its chip: the card is the only way to
     // configure a single scaffold, so dismissing it means abandoning the scaffold.
+    // In slash mode the breadcrumb owns the armed scaffold, so closing the panel is
+    // non-destructive — it just hides the panel and leaves the scaffold armed.
     const closeConfig = () => {
         const key = popoverSkill;
         setPopoverSkill(null);
-        if (!key) return;
+        if (!key || slashMode) return;
         armedSkillsRef.current = [];
         setArmedSkills([]);
+    };
+
+    // ----- Slash composer handlers (share the same engine/state) -------------
+    // The seed op that pre-generates tagged directions for the two dialogue
+    // scaffolds (mirrors SeedConfig's backendOp mapping).
+    const SEED_OP: Partial<Record<FunctionType, string>> = {
+        associate: 'associate-seed',
+        thinkOutsideBox: 'think-outside-the-box-seed',
+    };
+
+    // Pre-generate the tagged seed directions so the slash menu can show them as a
+    // pickable cascade (and the panel hydrates from the same skillOptions).
+    const ensureSeeds = async (key: FunctionType) => {
+        const op = SEED_OP[key];
+        if (!op || skillOptions[key]) return;
+        const { title, description } = targetContent({ recentDefault: true });
+        try {
+            const res = await apiFetch('/api/agent', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ operation: op, selectedText: '', nodeContent: { title, description }, userInput: { nodeId: activeTabId, existingSeeds: [] } }),
+            });
+            const data = await res.json();
+            setSkillOptions(prev => ({ ...prev, [key]: data.payload?.output ?? [] }));
+        } catch (e) { console.error('Seed pre-gen failed:', e); }
+    };
+
+    // Arm a scaffold from the slash menu. Slash mode is PANEL-FREE: every target
+    // step (highlight, on-surface select, paper search, concept selection) happens
+    // in the composer, so we never open the configure panel here.
+    const selectSlashSkill = (key: FunctionType) => {
+        armedSkillsRef.current = [key];
+        setArmedSkills([key]);
+        setPopoverSkill(null);
+        if (key === 'frame' || key === 'decompose') {
+            // Reset so the guided highlight → generate flow starts clean.
+            patchConfig(key, { focus: '', selectedIndex: -1, selectedConcepts: [], activeConcept: '', extractedConcepts: [] });
+            setSkillOptions(prev => { const n = { ...prev }; delete n[key]; return n; });
+            setSkillTheories(prev => { const n = { ...prev }; delete n[key]; return n; });
+        }
+        // associate/thinkOutsideBox: the composer auto-generates the seed directions
+        // (with a loading indicator) via onGenerateOptions once armed.
+        // synthesize: sources are picked on the chat surface, direction typed inline.
+    };
+
+    // Unified generate for the slash composer: frame/decompose extract options from
+    // the highlighted focus; associate/TOB pre-generate tagged seed directions. The
+    // composer wraps this in a loading indicator.
+    const slashGenerate = async (key: FunctionType) => {
+        if (key === 'frame' || key === 'decompose') await ensureOptions(key);
+        else if (key === 'associate' || key === 'thinkOutsideBox') await ensureSeeds(key);
+    };
+
+    // Decompose (slash): grow the sub-concept sets for the active concept — more
+    // concepts under one domain, more domains, or more theory frameworks. Mirrors
+    // DecomposeConfig's handleMoreConcepts / more_domains / handleMoreFrameworks.
+    const slashDecomposeMore = async (kind: 'concepts' | 'domains' | 'frameworks', domain?: string) => {
+        const dcfg = configFor('decompose') as any;
+        const concept = dcfg.activeConcept || '';
+        const focusText = dcfg.focus?.trim?.() || '';
+        const { title, description } = targetContent({ recentDefault: true });
+        const call = (subOperation: string, extra: Record<string, any>) => apiFetch('/api/agent', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                operation: 'decompose', selectedText: focusText,
+                nodeContent: { title, description },
+                userInput: { nodeId: activeTabId, subOperation, concept, ...extra },
+            }),
+        }).then(r => r.json()).then(d => d.payload?.output || {});
+        try {
+            if (kind === 'concepts' && domain) {
+                const out = await call('more_concepts', { domain, existingConcepts: (skillOptions.decompose?.[domain]) || [] });
+                setSkillOptions(prev => {
+                    const cur = { ...(prev.decompose || {}) };
+                    for (const [d, cs] of Object.entries(out)) cur[d] = Array.from(new Set([...(cur[d] || []), ...(cs as string[])]));
+                    return { ...prev, decompose: cur };
+                });
+            } else if (kind === 'domains') {
+                const out = await call('more_domains', { existingDomains: Object.keys(skillOptions.decompose || {}) });
+                setSkillOptions(prev => {
+                    const cur = { ...(prev.decompose || {}) };
+                    for (const [d, cs] of Object.entries(out)) if (!cur[d]) cur[d] = cs as string[];
+                    return { ...prev, decompose: cur };
+                });
+            } else if (kind === 'frameworks') {
+                const out = await call('more_frameworks', { existingFrameworks: Object.keys(skillTheories.decompose || {}) });
+                setSkillTheories(prev => {
+                    const cur = { ...(prev.decompose || {}) };
+                    for (const [f, cs] of Object.entries(out)) cur[f] = Array.from(new Set([...(cur[f] || []), ...(cs as string[])]));
+                    return { ...prev, decompose: cur };
+                });
+            }
+        } catch (e) { console.error('Decompose more failed:', e); }
+    };
+
+    // Soft-clear the breadcrumb: disarm, nothing destructive.
+    const clearSlashSkill = () => {
+        armedSkillsRef.current = [];
+        setArmedSkills([]);
+        setPopoverSkill(null);
+    };
+
+    // Decompose (slash, panel-free): picking an extracted concept fetches its
+    // sub-concepts (research domains + theoretical frameworks) so the composer can
+    // show them as a flat multi-select cascade. Mirrors DecomposeConfig.selectConcept.
+    const slashPickConcept = async (concept: string) => {
+        patchConfig('decompose', { activeConcept: concept, selectedConcepts: [] });
+        const focusText = (configFor('decompose') as any).focus?.trim?.() || '';
+        const { title, description } = targetContent({ recentDefault: true });
+        const call = (subOperation: string) => apiFetch('/api/agent', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                operation: 'decompose', selectedText: focusText,
+                nodeContent: { title, description },
+                userInput: { nodeId: activeTabId, subOperation, concept },
+            }),
+        }).then(r => r.json()).then(d => d.payload?.output || {});
+        try {
+            const [dom, fw] = await Promise.all([call('concept_domains'), call('theoretical_taxonomy')]);
+            setSkillOptions(prev => ({ ...prev, decompose: dom }));
+            setSkillTheories(prev => ({ ...prev, decompose: fw }));
+        } catch (e) { console.error('Concept breakdown failed:', e); }
     };
 
     const chatEndRef = useRef<HTMLDivElement>(null);
@@ -359,11 +523,19 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
     const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
         setChatInput(e.target.value);
-        if (textareaRef.current) {
-            textareaRef.current.style.height = 'auto';
-            textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 150)}px`;
-        }
     };
+
+    // Auto-grow the composer textarea to fit its content: it stays at the base
+    // one-line height and grows only as text wraps to new lines (capped at 150px,
+    // then scrolls). Runs after React commits styles so the fixed base height
+    // never fights the measured height, and resets when the input is cleared.
+    useLayoutEffect(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        const border = el.offsetHeight - el.clientHeight;
+        el.style.height = `${Math.min(el.scrollHeight + border, 150)}px`;
+    }, [chatInput]);
 
     // The idea/context a scaffold operates on: the picked target message if any,
     // otherwise the running conversation is grounded by the backend session.
@@ -670,7 +842,12 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const { title, description } = targetContent({ recentDefault: true, ignoreTarget: true });
         const targetMsg = targetMessageId ? chatHistory.find(m => m.id === targetMessageId) : null;
         const targetText = targetMsg ? (targetMsg.plainText?.trim() || targetMsg.content || '').trim() : '';
-        const focusText = targetText || cfg.focus?.trim?.() || '';
+        // Frame/Decompose are highlight-driven, so an on-surface highlight (cfg.focus)
+        // wins over a targeted message; the other scaffolds have no highlight, so a
+        // targeted message is the focus.
+        const focusText = (key === 'frame' || key === 'decompose')
+            ? (cfg.focus?.trim?.() || targetText)
+            : (targetText || cfg.focus?.trim?.() || '');
 
         // Build the per-skill /api/agent request. Shapes mirror usePipelineRunner.
         let body: any = null;
@@ -1133,47 +1310,42 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                             </div>
 
                             <div className="chat-input-area"><div className="chat-composer">
-                                {/* Skill bar — two groups (divergent / convergent), from src/skills.ts.
-                                    Hidden entirely in the plain (baseline) condition, leaving a bare
-                                    AI chat with no scaffolds. */}
-                                {!isBaseline && (
-                                <div className="skill-bar">
-                                    {[{ label: GROUP_LABELS.divergent, skills: DIVERGENT_SKILLS }, { label: GROUP_LABELS.convergent, skills: CONVERGENT_SKILLS }].map(group => (
-                                        <div key={group.label} className="skill-group">
-                                            <span className="skill-group-label">{group.label}</span>
-                                            {group.skills.map(s => {
-                                                const armed = armedSkills.includes(s.key);
-                                                return (
-                                                    <button
-                                                        key={s.key}
-                                                        className={`skill-chip${armed ? ' armed' : ''}`}
-                                                        style={{ '--fn-color': s.color } as CSSProperties}
-                                                        disabled={noConversation}
-                                                        title={noConversation
-                                                            ? 'Start the conversation first, then apply a scaffold'
-                                                            : `${s.label} — ${s.description}`}
-                                                        onClick={() => armSkill(s.key)}
-                                                    >
-                                                        {s.label}
-                                                        {/* Inline gear only in single-scaffold mode; multi-select
-                                                            configs are edited in the sequence preview card. The
-                                                            gear reopens the config modal (which holds the guided
-                                                            flow for frame/decompose before options exist). */}
-                                                        {armed && armedSkills.length === 1 && (
-                                                            <span
-                                                                className="skill-chip-gear"
-                                                                onClick={(e) => { e.stopPropagation(); if (popoverSkill === s.key) closeConfig(); else setPopoverSkill(s.key); }}
-                                                                title="Customize"
-                                                            >
-                                                                <Settings2 size={12} />
-                                                            </span>
-                                                        )}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    ))}
-                                </div>
+                                {slashMode ? (
+                                    <ScaffoldSlashComposer
+                                        armedSkill={armedSkill}
+                                        chatInput={chatInput}
+                                        onChatInput={setChatInput}
+                                        busy={busy}
+                                        noConversation={noConversation}
+                                        configFor={configFor}
+                                        skillOptions={skillOptions}
+                                        skillTheories={skillTheories}
+                                        onSelectSkill={selectSlashSkill}
+                                        onClearSkill={clearSlashSkill}
+                                        patchConfig={patchConfig}
+                                        onGenerateOptions={slashGenerate}
+                                        onPickConcept={slashPickConcept}
+                                        onDecomposeMore={slashDecomposeMore}
+                                        targetSnippet={targetMessageId
+                                            ? ((chatHistory.find(m => m.id === targetMessageId)?.plainText
+                                                || chatHistory.find(m => m.id === targetMessageId)?.content || '').trim() || null)
+                                            : null}
+                                        onClearTarget={() => setTargetMessageId(null)}
+                                        onSend={handleSend}
+                                        textareaRef={textareaRef}
+                                    />
+                                ) : (<>
+                                {/* Scaffolds are invoked by typing "/" in the composer: the picker
+                                    arms the chosen scaffold and opens its config panel, exactly like
+                                    the old chip click (armSkill). No breadcrumb / inline / cascade. */}
+                                {!isBaseline && pickerOpen && (
+                                    <ScaffoldPickerMenu
+                                        flatSkills={pickerSkills}
+                                        highlightIndex={pickerHi}
+                                        onHighlight={setPickerHi}
+                                        onPick={pickScaffold}
+                                        filter={pickerFilter}
+                                    />
                                 )}
 
                                 {!isBaseline && noConversation && (
@@ -1193,26 +1365,22 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                     <textarea
                                         ref={textareaRef}
                                         value={chatInput}
-                                        onChange={handleTextareaChange}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter' && !e.shiftKey) {
-                                                e.preventDefault();
-                                                handleSend();
-                                            }
-                                        }}
+                                        onChange={onChipComposerChange}
+                                        onKeyDown={onChipComposerKeyDown}
                                         placeholder={isBaseline
                                             ? 'Type a message...'
-                                            : armedSkill ? `${skillByKey[armedSkill].label} — type a message or just send…` : 'Type a message...'}
+                                            : armedSkill ? `${skillByKey[armedSkill].label} — type a message or just send…` : 'Type a message, or “/” for a scaffold…'}
+                                        rows={1}
                                         style={{
                                             flex: 1,
                                             border: '1px solid #cbd5e1',
                                             borderRadius: '8px',
-                                            padding: '12px',
+                                            padding: '11px 12px',
                                             fontSize: '14px',
+                                            lineHeight: '20px',
                                             resize: 'none',
                                             fontFamily: 'inherit',
                                             minHeight: '44px',
-                                            height: '44px',
                                             maxHeight: '150px',
                                             boxSizing: 'border-box',
                                             overflowY: 'auto'
@@ -1242,14 +1410,15 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                         <Send size={18} />
                                     </button>
                                 </div>
+                                </>)}
                             </div>
                         </div>
                 </>)}
             </div>{/* chat-main */}
 
-            {/* Floating right config card — opened only via the gear on an armed
-                chip. Mirrors the editor's Configure panel layout. */}
-            {!isBaseline && popoverSkill && (
+            {/* Floating right config card — chips mode only (slash mode is panel-free;
+                every target step lives in the composer). Mirrors the editor's panel. */}
+            {!isBaseline && !slashMode && popoverSkill && (
                 <aside className="chat-config-card">
                     <div className="annotation-header" style={{ borderLeftColor: skillByKey[popoverSkill].color }}>
                         <div className="annotation-header-top">
@@ -1259,7 +1428,6 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                             <button className="btn-icon" onClick={closeConfig} title="Close"><X size={14} /></button>
                         </div>
                         <p className="annotation-fn-desc">{skillByKey[popoverSkill].description}</p>
-                        <p className="scaffold-config-theory">{skillByKey[popoverSkill].theoryRoot}</p>
                     </div>
                     {/* For frame/decompose, before options are generated, show the
                         two-step guided flow (highlight a passage → generate options)
