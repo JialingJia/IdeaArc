@@ -18,8 +18,6 @@ interface UiState {
     clearChatHistory: () => void;
     graphDelta: import('../types').GraphDelta | null;
     setGraphDelta: (delta: import('../types').GraphDelta | null) => void;
-    sidebarCollapsed: boolean;
-    setSidebarCollapsed: (collapsed: boolean) => void;
     // Floating References Panel
     activeReferences: RefEntry[];
     refsPanelExpanded: boolean;
@@ -64,8 +62,6 @@ export const useUiStore = create<UiState>((set) => ({
     },
     graphDelta: null,
     setGraphDelta: (delta) => set({ graphDelta: delta }),
-    sidebarCollapsed: false,
-    setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
     activeReferences: [],
     refsPanelExpanded: false,
     refsPanelHighlightedPaperId: null,

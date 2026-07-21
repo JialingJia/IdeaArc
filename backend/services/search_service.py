@@ -67,7 +67,15 @@ def search_openalex(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIM
 def search_arxiv(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list:
     """Helper to query ArXiv API using the arxiv library"""
     try:
-        client = arxiv.Client()
+        # Explicit client config: the default Client uses page_size=100 and
+        # num_retries=3, so a failing query (ArXiv 503s on long natural-language
+        # blobs) blocked the request thread for minutes. Fetch only what we
+        # need and fail fast — callers treat an empty list as a soft miss.
+        client = arxiv.Client(page_size=min(limit, 20), delay_seconds=1, num_retries=1)
+        # ArXiv's query parser is keyword-oriented; very long free-text queries
+        # reliably 503. Trim at a word boundary.
+        if len(query) > 150:
+            query = query[:150].rsplit(" ", 1)[0]
         search = arxiv.Search(
             query=query,
             max_results=limit,

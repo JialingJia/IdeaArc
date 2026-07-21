@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Send, Copy, Check, MessageSquare, Settings2, X, Crosshair, Plus, Square, ListOrdered, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus, Download } from 'lucide-react';
+import { Send, Copy, Check, MessageSquare, Settings2, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
 import { ExampleMenu } from './ExampleMenu';
@@ -8,17 +8,17 @@ import { exampleToPlainText, exampleToHtml, type ExampleIdea } from '../data/exa
 import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { ChatHtml } from './ChatHtml';
+import { MermaidDiagram } from '../tiptap/MermaidDiagram';
 import { useEditorStore } from '../store/useEditorStore';
 import { transformCitationsToMarkdownLinks, citeLinksFromHtml, mergeReferences, transformCitations, markdownToHtml, stripLegacyRefsBlocks, filterCitedReferences, visibleText } from '../utils';
-import type { RefEntry, FunctionType, AnnotationConfig, PlanStep, SynthSource } from '../types';
+import type { RefEntry, FunctionType, AnnotationConfig, SynthSource } from '../types';
 import { metricsForSets } from '../types';
 import { DIVERGENT_SKILLS, CONVERGENT_SKILLS, skillByKey, GROUP_LABELS } from '../skills';
 import { ScaffoldConfig } from './scaffoldConfig';
-import { ChatPlanPreview } from './ChatPlanPreview';
-import { useChatPipeline, type Idea } from '../hooks/useChatPipeline';
 import { useUiStore } from '../store/useUiStore';
-import { apiFetch } from '../services/api';
-import { purgeSession, recordSessionTurns, type SessionTurn } from '../services/session';
+import { apiFetch, runAgentOperation } from '../services/api';
+import { purgeSession, recordSessionTurns } from '../services/session';
 import { logUserInput, logOutputRender, logFinalContent, downloadLogs } from '../services/logger';
 
 interface ChatMessage {
@@ -30,17 +30,12 @@ interface ChatMessage {
     /** Which skill produced this message (for a labeled badge on the bubble). */
     skill?: FunctionType;
     /** Pre-rendered HTML body (scaffold result); rendered instead of markdown,
-        with `content` used as the optional "what I did" preamble. Set for both
-        the sequence flow (per-step sectionHtml) and single-scaffold results. */
+        with `content` used as the optional "what I did" preamble. */
     html?: string;
     /** Plain-text form of an html scaffold body, used for the Copy button and
         study logging (the visible `content` rationale may be empty). */
     plainText?: string;
 }
-
-// Multi-skill sequences (backend planner → plan preview → approve → run) are
-// turned off: users arm exactly one scaffold at a time. Flip to true to restore.
-const SEQUENCE_MODE_ENABLED = false;
 
 // When no message is explicitly targeted, a scaffold grounds on the last few
 // conversation turns (both sides) instead of the static editor document, so it
@@ -150,14 +145,15 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [addedId, setAddedId] = useState<string | null>(null);
     const [isBackendWaiting, setIsBackendWaiting] = useState(false);
+    // Fine-grained step text shown in the loading indicator (e.g. "Searching
+    // literature…", "Using Frame…"). Empty falls back to plain bouncing dots.
+    const [statusText, setStatusText] = useState('');
     // Armed skills steer the NEXT send. ONE armed skill → single-scaffold behavior
     // (config via the gear popover). TWO OR MORE → the sequence flow: the backend
     // plans an ordered pipeline the user previews/approves. Arming persists until
     // re-clicked. Empty = plain chat.
     //
-    // SEQUENCE_MODE_ENABLED gates the multi-skill planner. While false, arming is
-    // single-select (a new pick replaces the previous one), so armedSkills never
-    // reaches length ≥ 2 and the planner flow below stays dormant.
+    // Arming is single-select: a new pick replaces the previous one. Empty = plain chat.
     const [armedSkills, setArmedSkills] = useState<FunctionType[]>([]);
     const armedSkill = armedSkills.length === 1 ? armedSkills[0] : null;
     // Mirror of armedSkills so async callbacks (e.g. after awaiting option
@@ -173,17 +169,25 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // The prior message the armed skill operates on (default: whole conversation).
     const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
 
-    // --- Scaffold sequence (human-in-the-loop pipeline) state ---
-    const pipeline = useChatPipeline();
-    const [pendingPlan, setPendingPlan] = useState<PlanStep[] | null>(null);
-    const [sequenceIdea, setSequenceIdea] = useState<Idea | null>(null);
-    // Which plan step's config modal is open (floating card on the right).
-    const [configuringStepId, setConfiguringStepId] = useState<string | null>(null);
-    const [isPlanning, setIsPlanning] = useState(false);
-    const [isSequenceRunning, setIsSequenceRunning] = useState(false);
     // Loading state for the guided frame/decompose option generation (step 2).
     const [guideLoading, setGuideLoading] = useState(false);
-    const busy = isLoading || isPlanning || isSequenceRunning;
+    const busy = isLoading;
+
+    // Loading indicator body: show the fine-grained step text when we have one,
+    // otherwise fall back to the three bouncing dots. Shared by the placeholder
+    // bubble and the inter-block waiting bubble so they stay in sync.
+    const loadingIndicator = statusText ? (
+        <div className="chat-status">
+            <span className="chat-status-pulse" />
+            <span>{statusText}</span>
+        </div>
+    ) : (
+        <>
+            <div className="typing-dot" />
+            <div className="typing-dot" />
+            <div className="typing-dot" />
+        </>
+    );
 
     const configFor = (key: FunctionType): AnnotationConfig => skillConfigs[key] ?? defaultSkillConfig(key);
     const patchConfig = (key: FunctionType, patch: Record<string, any>) =>
@@ -205,9 +209,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
     const armSkill = async (key: FunctionType) => {
         const willArm = !armedSkills.includes(key);
-        const next = SEQUENCE_MODE_ENABLED
-            ? (willArm ? [...armedSkills, key] : armedSkills.filter(k => k !== key))
-            : (willArm ? [key] : []);
+        const next = willArm ? [key] : [];
         armedSkillsRef.current = next;
         setArmedSkills(next);
         // Arming isn't logged on its own: the chosen scaffold and its configuration
@@ -218,24 +220,18 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             if (popoverSkill === key) setPopoverSkill(null);
             return;
         }
-        if (next.length === 1) {
-            if (key === 'frame' || key === 'decompose') {
-                // Option-card scaffolds: the framings/domains must be generated FROM
-                // the user's focus, so don't pre-generate on arm. Reset any stale
-                // focus/options so the guided flow starts at step 1, then open the
-                // config modal — the guide (highlight → generate) lives inside it.
-                patchConfig(key, { focus: '', selectedIndex: -1, selectedConcepts: [] });
-                setSkillOptions(prev => { const n = { ...prev }; delete n[key]; return n; });
-                setSkillTheories(prev => { const n = { ...prev }; delete n[key]; return n; });
-                setPopoverSkill(key);
-            } else {
-                // Other single scaffolds have no pre-generation — open the config now.
-                setPopoverSkill(key);
-            }
+        if (key === 'frame' || key === 'decompose') {
+            // Option-card scaffolds: the framings/domains must be generated FROM
+            // the user's focus, so don't pre-generate on arm. Reset any stale
+            // focus/options so the guided flow starts at step 1, then open the
+            // config modal — the guide (highlight → generate) lives inside it.
+            patchConfig(key, { focus: '', selectedIndex: -1, selectedConcepts: [] });
+            setSkillOptions(prev => { const n = { ...prev }; delete n[key]; return n; });
+            setSkillTheories(prev => { const n = { ...prev }; delete n[key]; return n; });
+            setPopoverSkill(key);
         } else {
-            // Sequence mode (≥2 skills): configs are edited in the plan preview card,
-            // so close the single-scaffold popover.
-            setPopoverSkill(null);
+            // Other single scaffolds have no pre-generation — open the config now.
+            setPopoverSkill(key);
         }
     };
 
@@ -250,6 +246,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     };
 
     const chatEndRef = useRef<HTMLDivElement>(null);
+    const chatHistoryRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const tokenQueueRef = useRef<string[]>([]);
     const streamIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -275,6 +272,12 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     useEffect(() => {
         loadedTabRef.current = activeTabId;
         setChatHistory(loadHistory(activeTabId));
+        // Switching conversations: jump straight to the most recent message once the
+        // new history has painted (rAF), bypassing the near-bottom auto-scroll gate.
+        const raf = requestAnimationFrame(() =>
+            chatEndRef.current?.scrollIntoView({ behavior: 'auto' })
+        );
+        return () => cancelAnimationFrame(raf);
     }, [activeTabId]);
 
     useEffect(() => {
@@ -289,7 +292,13 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // IndexedDB event log, not here.
             console.error('Could not persist chat history for this tab:', err);
         }
-        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        // Auto-scroll to follow new text ONLY when the user is already near the
+        // bottom. If they've scrolled up to read earlier messages, don't yank the
+        // view back down on every streaming update. (Conversation switches jump to
+        // the latest message via the rAF in the activeTabId effect above.)
+        const el = chatHistoryRef.current;
+        const nearBottom = !el || (el.scrollHeight - el.scrollTop - el.clientHeight) < 120;
+        if (nearBottom) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [chatHistory, activeTabId]);
 
     const handleClearChat = async () => {
@@ -303,9 +312,6 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             setSkillConfigs({});
             setSkillOptions({});
             setTargetMessageId(null);
-            setPendingPlan(null);
-            setSequenceIdea(null);
-            setConfiguringStepId(null);
             await purgeSession(activeTabId);
         }
     };
@@ -365,14 +371,17 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // target message, that message is the idea. Without one, `recentDefault` decides
     // the fallback: scaffolds ground on the recent conversation (the last few turns),
     // while plain baseline_chat keeps grounding on the editor document.
-    const targetContent = ({ recentDefault = false }: { recentDefault?: boolean } = {}) => {
+    const targetContent = ({ recentDefault = false, ignoreTarget = false }: { recentDefault?: boolean; ignoreTarget?: boolean } = {}) => {
         // Scaffold result bubbles keep their text in plainText and leave content empty
         // (sequence steps put only the rationale there), so prefer plainText.
         const messageText = (m: ChatMessage) => (m.plainText?.trim() || m.content || '').trim();
         const title = activeTab?.title || '';
 
-        // Explicit target → ground on that single message.
-        const target = targetMessageId ? chatHistory.find(m => m.id === targetMessageId) : null;
+        // Explicit target → ground on that single message. `ignoreTarget` skips
+        // this so scaffold runs can use the conversation as BACKGROUND while the
+        // targeted message rides separately as the focus (mirrors dialogue:
+        // document = background, user's message = subject).
+        const target = !ignoreTarget && targetMessageId ? chatHistory.find(m => m.id === targetMessageId) : null;
         if (target) {
             return { title, description: messageText(target) || activeTab?.content || '' };
         }
@@ -391,10 +400,10 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         return { title, description: activeTab?.content || '' };
     };
 
-    // Scaffold results are rendered as cards rather than streamed, so /api/agent and
-    // /api/pipeline/execute never write them to the backend session history. Mirror
-    // them in — tagged with the scaffold that produced them — so a later plain-chat
-    // turn builds on the result instead of talking past it.
+    // Scaffold results are rendered as cards rather than streamed, so the /api/agent
+    // call never writes them to the backend session history. Mirror them in — tagged
+    // with the scaffold that produced them — so a later plain-chat turn builds on the
+    // result instead of talking past it.
     const recordScaffoldTurn = (key: FunctionType, userText: string, resultText: string) =>
         recordSessionTurns(activeTabId, [
             { role: 'user', content: userText },
@@ -406,11 +415,6 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // render a result card. See src/skills.ts for the per-skill interaction.
     const handleSend = () => {
         if (busy) return;
-        // Two or more armed skills → plan an ordered sequence (preview → approve → run).
-        if (SEQUENCE_MODE_ENABLED && armedSkills.length >= 2) {
-            startSequence();
-            return;
-        }
         const skill = armedSkill ? skillByKey[armedSkill] : null;
         if (skill) {
             runStructuredSkill(armedSkill!);
@@ -418,106 +422,6 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             sendChatMessage();
         }
     };
-
-    // --- Sequence flow: build an idea from the conversation + typed context, ask the
-    // backend to plan a hard-constrained pipeline over the armed skills, and show the
-    // approval card. Execution streams one result bubble per step (see approveSequence).
-    const startSequence = async () => {
-        const typed = chatInput.trim();
-        const transcript = chatHistory
-            .filter(m => m.content.trim())
-            .map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
-            .join('\n\n');
-        const description = [transcript, typed && `Additional direction: ${typed}`]
-            .filter(Boolean).join('\n\n---\n\n') || activeTab?.content || typed;
-        const idea: Idea = { title: activeTab?.title || 'Untitled', description };
-
-        const label = armedSkills.map(k => skillByKey[k].label).join(' · ');
-        const displayText = typed ? `${typed}\n\n_(sequence: ${label})_` : `Plan a sequence: ${label}`;
-        setChatHistory(prev => [...prev, { id: Date.now().toString(), role: 'user', content: displayText }]);
-        logUserInput(activeTabId, activeTab?.title || '', {
-            query: displayText,
-            scaffold: armedSkills.join(', '),
-            scaffoldAction: armedSkills.map(k => ({ skill: k, config: configFor(k) })),
-        });
-        void recordSessionTurns(activeTabId, [{ role: 'user', content: displayText }]);
-        setChatInput('');
-        if (textareaRef.current) textareaRef.current.style.height = 'auto';
-
-        setSequenceIdea(idea);
-        setIsPlanning(true);
-        try {
-            const steps = await pipeline.plan(idea, armedSkills, activeTabId);
-            if (!steps.length) {
-                setChatHistory(prev => [...prev, { id: (Date.now() + 1).toString(), role: 'assistant', content: '*(Could not plan a sequence — try again or adjust your selection.)*' }]);
-            } else {
-                setPendingPlan(steps);
-            }
-        } catch (err) {
-            console.error('Sequence planning failed:', err);
-            setChatHistory(prev => [...prev, { id: (Date.now() + 1).toString(), role: 'assistant', content: '*(Error: failed to plan the sequence)*' }]);
-        } finally {
-            setIsPlanning(false);
-        }
-    };
-
-    const approveSequence = async () => {
-        if (!pendingPlan || !sequenceIdea) return;
-        const steps = pendingPlan;
-        setPendingPlan(null);
-        setConfiguringStepId(null);
-        setIsSequenceRunning(true);
-        // Buffered rather than posted per step so the turns land in plan order even
-        // though each POST resolves independently.
-        const producedTurns: SessionTurn[] = [];
-        await pipeline.execute(sequenceIdea, steps, activeTabId, {
-            onStep: (out) => {
-                setChatHistory(prev => [...prev, {
-                    id: out.stepId, role: 'assistant',
-                    content: out.rationale, html: out.sectionHtml, plainText: out.plainText,
-                    skill: out.functionType, refsStructured: out.refsStructured,
-                }]);
-                logOutputRender(activeTabId, activeTab?.title || '', {
-                    response: out.plainText,
-                    resultType: 'scaffolded',
-                    scaffold: out.functionType,
-                });
-                producedTurns.push({
-                    role: 'assistant',
-                    content: `[${skillByKey[out.functionType].label} scaffold result]\n\n${out.plainText}`,
-                });
-            },
-            onDone: () => setIsSequenceRunning(false),
-            onError: (e) => { console.error('Sequence run error:', e); setIsSequenceRunning(false); },
-        });
-        // Record whatever completed, even if the run errored or was stopped part-way.
-        await recordSessionTurns(activeTabId, producedTurns);
-        setArmedSkills([]);
-        setSequenceIdea(null);
-    };
-
-    const cancelSequence = () => { setPendingPlan(null); setSequenceIdea(null); setConfiguringStepId(null); };
-    const stopSequence = () => { pipeline.stop(); setIsSequenceRunning(false); };
-
-    // Keep the config modal in sync: close it if its step was removed/reordered out.
-    useEffect(() => {
-        if (configuringStepId && !(pendingPlan || []).some(s => s.id === configuringStepId)) {
-            setConfiguringStepId(null);
-        }
-    }, [pendingPlan, configuringStepId]);
-
-    // The plan step whose config modal is open, plus its synthesize sources
-    // (only steps earlier in the sequence can be combined).
-    const configuringStep = pendingPlan?.find(s => s.id === configuringStepId) || null;
-    const configuringStepSources = (() => {
-        if (!pendingPlan || !configuringStep) return [];
-        const idx = pendingPlan.findIndex(s => s.id === configuringStep.id);
-        return pendingPlan.slice(0, idx).map(s => ({ id: s.id, functionType: s.functionType, selectedText: s.selectedText || '', output: s.rationale }));
-    })();
-    const patchPlanStepConfig = (id: string, patch: Record<string, any>) =>
-        setPendingPlan(prev => prev ? prev.map(s => s.id === id ? { ...s, config: { ...s.config, ...patch } as AnnotationConfig } : s) : prev);
-    const patchPlanStepOptions = (id: string, options: any) =>
-        setPendingPlan(prev => prev ? prev.map(s => s.id === id ? { ...s, options } : s) : prev);
 
     const sendChatMessage = async () => {
         const typed = chatInput.trim();
@@ -558,6 +462,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         tokenQueueRef.current = [];
         isStreamActiveRef.current = true;
         setIsBackendWaiting(false);
+        setStatusText('');
         let displayedText = '';
         if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
         streamIntervalRef.current = setInterval(() => {
@@ -604,8 +509,16 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 let parsed: any;
                 try { parsed = JSON.parse(dataStr); } catch { return; }
 
+                if (parsed.status) {
+                    // A backend processing step (e.g. "Searching literature…"). Show
+                    // it in the loading indicator; surface the inter-block bubble so a
+                    // step arriving mid-stream is visible.
+                    setStatusText(parsed.status);
+                    setIsBackendWaiting(true);
+                }
                 if (parsed.token) {
                     setIsBackendWaiting(false);
+                    setStatusText('');
                     currentAssistantContent += parsed.token;
                     // Split incoming block into words and enqueue
                     const words = parsed.token.split(/(?<=\s)|(?=\s)/);
@@ -614,6 +527,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 if (parsed.done) {
                     isStreamActiveRef.current = false;
                     setIsBackendWaiting(false);
+                    setStatusText('');
                     if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
 
                     // Capture structured refs from the done event. Stored on the
@@ -660,6 +574,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             console.error('Chat failed:', error);
             isStreamActiveRef.current = false;
             setIsBackendWaiting(false);
+            setStatusText('');
             if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
             setChatHistory((prev) =>
                 prev.map((msg) =>
@@ -670,6 +585,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             );
         } finally {
             isStreamActiveRef.current = false;
+            setStatusText('');
             setTimeout(() => {
                 setIsBackendWaiting(false);
                 if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
@@ -743,11 +659,18 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const skill = skillByKey[key];
         const cfg = configFor(key) as any;
         const typed = chatInput.trim();
-        const { title, description } = targetContent({ recentDefault: true });
-        // Frame/decompose ground on the message text the user highlighted in the
-        // guided flow (stored as cfg.focus); everything else falls back to the whole
-        // idea/conversation. Elaborate/critique/synthesize always use the whole idea.
-        const focusText = cfg.focus?.trim?.() || description;
+        // Mirror the dialogue contract: the conversation (or document) is
+        // BACKGROUND only — sent as nodeContent.description. The prompt's actual
+        // subject (selectedText/focus) is (1) the user-targeted message, or the
+        // message text highlighted in the guided flow (cfg.focus); plus (2) the
+        // user's configuration-panel input, which rides in each skill's own
+        // fields (motivation, seed, freeformPrompt, direction, criteria…).
+        // Never fall back to the whole description as focus — that double-feeds
+        // the entire context and sends the gap agent searching every topic.
+        const { title, description } = targetContent({ recentDefault: true, ignoreTarget: true });
+        const targetMsg = targetMessageId ? chatHistory.find(m => m.id === targetMessageId) : null;
+        const targetText = targetMsg ? (targetMsg.plainText?.trim() || targetMsg.content || '').trim() : '';
+        const focusText = targetText || cfg.focus?.trim?.() || '';
 
         // Build the per-skill /api/agent request. Shapes mirror usePipelineRunner.
         let body: any = null;
@@ -771,16 +694,16 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         } else if (key === 'elaborate') {
             body = {
                 operation: 'elaborate', nodeContent: { title, description },
-                userInput: { articleIds: cfg.paperIds || [], motivation: cfg.motivation || '', selectedText: description },
+                userInput: { articleIds: cfg.paperIds || [], motivation: cfg.motivation || '', selectedText: focusText },
                 context: { nodeId: activeTabId },
             };
         } else if (key === 'critique') {
             const isFreeform = (cfg.freeformPrompt || '').trim().length > 0;
             body = {
-                operation: 'critique', selectedText: description,
+                operation: 'critique', selectedText: focusText,
                 nodeContent: { title, description },
                 userInput: isFreeform
-                    ? { mode: 'freeform', freeformPrompt: cfg.freeformPrompt, selectedText: description }
+                    ? { mode: 'freeform', freeformPrompt: cfg.freeformPrompt, selectedText: focusText }
                     : { mode: 'direct', criteria: metricsForSets(cfg.selectedSets || []) },
                 context: { nodeId: activeTabId },
             };
@@ -791,9 +714,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             const steer = [cfg.seed?.trim?.(), typed].filter(Boolean).join('\n');
             body = {
                 operation: skill.editorBackendOp,
-                selectedText: description,
+                selectedText: focusText,
                 nodeContent: { title, description },
-                userInput: { seed: steer, selectedText: description },
+                userInput: { seed: steer, selectedText: focusText },
                 context: { nodeId: activeTabId },
             };
         } else if (key === 'synthesize') {
@@ -804,7 +727,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 .map(it => ({ functionType: it.functionType || 'baseline_chat', selectedText: '', output: it.text }));
             if (!sources.length) return;
             body = {
-                operation: 'synthesize', selectedText: description,
+                operation: 'synthesize', selectedText: focusText,
                 nodeContent: { title, description },
                 userInput: { sourceAnnotations: sources, direction: cfg.direction || '' },
                 context: { nodeId: activeTabId },
@@ -828,9 +751,12 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         setArmedSkills([]);
         setIsLoading(true);
         setIsBackendWaiting(true);
+        // Show which skill is running immediately; the run-stream endpoint then
+        // refines it with the backend's fine-grained steps ("Searching papers…",
+        // "Reading paper full text…", "Writing the response…") as they happen.
+        setStatusText(`Using ${skill.label}…`);
         try {
-            const res = await apiFetch('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-            const data = await res.json();
+            const data = await runAgentOperation(body, (status) => setStatusText(`${skill.label}: ${status}`));
             if (data.graphDelta) useUiStore.getState().setGraphDelta(data.graphDelta);
             const payloadRefs: RefEntry[] = data.payload?.refsStructured || [];
             // Render to section HTML (same path as the sequence flow) so the result
@@ -856,6 +782,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: '*(Error: failed to run scaffold)*' } : m));
         } finally {
             setIsBackendWaiting(false);
+            setStatusText('');
             setIsLoading(false);
         }
     };
@@ -1036,7 +963,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 </div>
 
                 {showTutorial ? <TutorialView variant="chat" /> : (<>
-                            <div className="chat-history" onMouseUp={captureGuideSelection}>
+                            <div className="chat-history" ref={chatHistoryRef} onMouseUp={captureGuideSelection}>
                               <div className="chat-history-inner">
                                 {chatHistory.length === 0 ? (
                                     <div className="empty-chat-state">
@@ -1055,11 +982,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                         >
                                             <div className={`chat-bubble ${msg.role} ${isLoading && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText ? 'typing-indicator' : ''} ${synthesizeSelecting && msg.role === 'assistant' && isSynthSelected(msg.id) ? 'synth-selected' : ''}`}>
                                                 {isLoading && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText ? (
-                                                    <>
-                                                        <div className="typing-dot" />
-                                                        <div className="typing-dot" />
-                                                        <div className="typing-dot" />
-                                                    </>
+                                                    loadingIndicator
                                                 ) : msg.role === 'assistant' && msg.html ? (
                                                     // Scaffold sequence result: rationale preamble + pre-rendered
                                                     // HTML body (citations already linked backend-side).
@@ -1070,7 +993,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                                             </span>
                                                         )}
                                                         {msg.content && <p className="chat-step-rationale">{msg.content}</p>}
-                                                        <div className="chat-step-body" dangerouslySetInnerHTML={{ __html: citeLinksFromHtml(msg.html, sessionRefs) }} />
+                                                        <ChatHtml className="chat-step-body" html={citeLinksFromHtml(msg.html, sessionRefs)} />
                                                     </>
                                                 ) : msg.role === 'assistant' ? (
                                                     // Streaming reply. Prose scaffolds (Associate / Think Outside
@@ -1089,7 +1012,27 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                                                 components={{
                                                                     a: ({ node, ...props }) => (
                                                                         <a {...props} target="_blank" rel="noopener noreferrer" />
-                                                                    )
+                                                                    ),
+                                                                    // Render fenced ```mermaid blocks as interactive diagrams;
+                                                                    // all other code passes through untouched.
+                                                                    code: ({ node, className, children, ...props }) => {
+                                                                        if (/\blanguage-mermaid\b/.test(className || '')) {
+                                                                            return (
+                                                                                <div className="mermaid-node">
+                                                                                    <MermaidDiagram source={String(children).replace(/\n$/, '')} />
+                                                                                </div>
+                                                                            );
+                                                                        }
+                                                                        return <code className={className} {...props}>{children}</code>;
+                                                                    },
+                                                                    // Unwrap the <pre> around a mermaid block so the diagram is
+                                                                    // not nested in a code frame; ordinary code keeps its <pre>.
+                                                                    pre: ({ node, children, ...props }) => {
+                                                                        const child: any = Array.isArray(children) ? children[0] : children;
+                                                                        const cls = child?.props?.className || '';
+                                                                        if (/\blanguage-mermaid\b/.test(cls)) return <>{children}</>;
+                                                                        return <pre {...props}>{children}</pre>;
+                                                                    }
                                                                 }}
                                                             >
                                                                 {transformCitationsToMarkdownLinks(msg.content, sessionRefs)}
@@ -1180,42 +1123,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                     placeholder bubble is already showing its typing dots */}
                                 {isBackendWaiting && !showingPlaceholderTyping && (
                                     <div className="chat-message-row assistant" style={{ marginBottom: 0 }}>
-                                        <div className="chat-bubble assistant typing-indicator">
-                                            <div className="typing-dot" />
-                                            <div className="typing-dot" />
-                                            <div className="typing-dot" />
+                                        <div className={`chat-bubble assistant ${statusText ? '' : 'typing-indicator'}`}>
+                                            {loadingIndicator}
                                         </div>
-                                    </div>
-                                )}
-
-                                {/* Sequence planning indicator */}
-                                {isPlanning && (
-                                    <div className="chat-message-row assistant">
-                                        <div className="chat-bubble assistant" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#64748b' }}>
-                                            <ListOrdered size={15} /> Planning a scaffold sequence…
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Human-in-the-loop approval card for the planned sequence */}
-                                {pendingPlan && (
-                                    <ChatPlanPreview
-                                        steps={pendingPlan}
-                                        onChange={setPendingPlan}
-                                        onConfigure={(id) => setConfiguringStepId(prev => prev === id ? null : id)}
-                                        configuringId={configuringStepId}
-                                        onApprove={approveSequence}
-                                        onCancel={cancelSequence}
-                                        isExecuting={isSequenceRunning}
-                                    />
-                                )}
-
-                                {/* Running the approved sequence — offer a Stop control */}
-                                {isSequenceRunning && (
-                                    <div className="chat-message-row assistant">
-                                        <button className="chat-stop-btn" onClick={stopSequence}>
-                                            <Square size={12} /> Stop sequence
-                                        </button>
                                     </div>
                                 )}
                                 <div ref={chatEndRef} />
@@ -1279,12 +1189,6 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                     </div>
                                 )}
 
-                                {SEQUENCE_MODE_ENABLED && armedSkills.length >= 2 && (
-                                    <div className="skill-target-chip">
-                                        <ListOrdered size={11} /> Sequence: {armedSkills.map(k => skillByKey[k].label).join(' · ')} — add context &amp; send to plan
-                                    </div>
-                                )}
-
                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', position: 'relative' }}>
                                     <textarea
                                         ref={textareaRef}
@@ -1298,8 +1202,6 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                         }}
                                         placeholder={isBaseline
                                             ? 'Type a message...'
-                                            : SEQUENCE_MODE_ENABLED && armedSkills.length >= 2
-                                            ? 'Add context (optional) and send to plan the sequence…'
                                             : armedSkill ? `${skillByKey[armedSkill].label} — type a message or just send…` : 'Type a message...'}
                                         style={{
                                             flex: 1,
@@ -1404,34 +1306,6 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                             onRemoveSource={(id) => patchConfig('synthesize', { sourceItems: synthSourceItems().filter(s => s.id !== id) })}
                         />
                     )}
-                </aside>
-            )}
-
-            {/* Floating config modal for a PLAN STEP (sequence preview). Same
-                floating card as the single-scaffold popover; edits patch the
-                pending plan. Height is content-driven, capped at the viewport. */}
-            {!isBaseline && configuringStep && (
-                <aside className="chat-config-card">
-                    <div className="annotation-header" style={{ borderLeftColor: skillByKey[configuringStep.functionType].color }}>
-                        <div className="annotation-header-top">
-                            <div className="annotation-type-badge" style={{ background: skillByKey[configuringStep.functionType].color }}>
-                                {skillByKey[configuringStep.functionType].label}
-                            </div>
-                            <button className="btn-icon" onClick={() => setConfiguringStepId(null)} title="Close"><X size={14} /></button>
-                        </div>
-                        <p className="annotation-fn-desc">{skillByKey[configuringStep.functionType].description}</p>
-                        <p className="scaffold-config-theory">{skillByKey[configuringStep.functionType].theoryRoot}</p>
-                    </div>
-                    <ScaffoldConfig
-                        functionType={configuringStep.functionType}
-                        config={configuringStep.config}
-                        options={configuringStep.options}
-                        selectedText={configuringStep.selectedText || targetContent({ recentDefault: true }).description}
-                        tabId={activeTabId}
-                        onConfigChange={(patch) => patchPlanStepConfig(configuringStep.id, patch)}
-                        onOptionsChange={(opts) => patchPlanStepOptions(configuringStep.id, opts)}
-                        sources={configuringStepSources}
-                    />
                 </aside>
             )}
         </div>

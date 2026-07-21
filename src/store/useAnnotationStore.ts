@@ -24,13 +24,13 @@ interface AnnotationStoreState {
     /** Annotation IDs sharing the clicked span, for the Configure pager. */
     overlapGroup: string[];
     activeSidebarTab: 'configure' | 'pipeline';
-    // pipeline — all keyed by annotation ID (string), not FunctionType
-    userOrder: string[];
-    breakpoints: Set<string>;
+    // run state — keyed by annotation ID (string), not FunctionType
     runState: PipelineRunState;
     currentStep: string | null;
     stepProgress: Record<string, StepProgress>;
-    pauseResumeRef: { resolve: (() => void) | null };
+    /** Fine-grained backend progress for the running step (e.g. "Searching
+     * papers…"), shown inside the Run button. Empty when idle. */
+    runStatusText: string;
 
     // annotation CRUD
     addAnnotation: (annotation: Omit<Annotation, 'config'>) => void;
@@ -45,19 +45,15 @@ interface AnnotationStoreState {
     setOverlapGroup: (ids: string[]) => void;
     setActiveSidebarTab: (tab: 'configure' | 'pipeline') => void;
 
-    // pipeline controls
-    setUserOrder: (order: string[]) => void;
-    toggleBreakpoint: (annotationId: string) => void;
+    // run controls
     setRunState: (state: PipelineRunState) => void;
     setCurrentStep: (annotationId: string | null) => void;
     setStepProgress: (annotationId: string, progress: StepProgress) => void;
-    resetStep: (annotationId: string) => void;
+    setRunStatusText: (text: string) => void;
     resetPipelineState: () => void;
 
     // derived helpers
     getAnnotationsForTab: (tabId: string) => Annotation[];
-    /** Returns ordered annotation IDs for the pipeline (one step per annotation) */
-    getOrderedStepsForTab: (tabId: string) => string[];
 }
 
 export const useAnnotationStore = create<AnnotationStoreState>()(
@@ -67,12 +63,10 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
     activeAnnotationId: null,
     overlapGroup: [],
     activeSidebarTab: 'configure',
-    userOrder: [],
-    breakpoints: new Set(),
     runState: 'idle',
     currentStep: null,
     stepProgress: {},
-    pauseResumeRef: { resolve: null },
+    runStatusText: '',
 
     addAnnotation: (annotation) =>
         set(state => {
@@ -122,23 +116,17 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
         set(state => ({
             annotations: state.annotations.filter(a => a.id !== id),
             activeAnnotationId: state.activeAnnotationId === id ? null : state.activeAnnotationId,
-            userOrder: state.userOrder.filter(oid => oid !== id),
-            breakpoints: (() => { const s = new Set(state.breakpoints); s.delete(id); return s; })(),
             stepProgress: (() => { const p = { ...state.stepProgress }; delete p[id]; return p; })(),
         })),
 
     removeAnnotationsForTab: (tabId) =>
         set(state => {
             const removedIds = new Set(state.annotations.filter(a => a.tabId === tabId).map(a => a.id));
-            const newBreakpoints = new Set(state.breakpoints);
-            removedIds.forEach(id => newBreakpoints.delete(id));
             const newProgress = { ...state.stepProgress };
             removedIds.forEach(id => delete newProgress[id]);
             return {
                 annotations: state.annotations.filter(a => a.tabId !== tabId),
                 activeAnnotationId: null,
-                userOrder: state.userOrder.filter(id => !removedIds.has(id)),
-                breakpoints: newBreakpoints,
                 stepProgress: newProgress,
             };
         }),
@@ -147,15 +135,11 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
         set(state => {
             const removed = state.annotations.filter(a => a.tabId === tabId && a.functionType === functionType);
             const removedIds = new Set(removed.map(a => a.id));
-            const newBreakpoints = new Set(state.breakpoints);
-            removedIds.forEach(id => newBreakpoints.delete(id));
             const newProgress = { ...state.stepProgress };
             removedIds.forEach(id => delete newProgress[id]);
             return {
                 annotations: state.annotations.filter(a => !removedIds.has(a.id)),
                 activeAnnotationId: removedIds.has(state.activeAnnotationId ?? '') ? null : state.activeAnnotationId,
-                userOrder: state.userOrder.filter(id => !removedIds.has(id)),
-                breakpoints: newBreakpoints,
                 stepProgress: newProgress,
             };
         }),
@@ -167,35 +151,13 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
 
     setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
 
-    setUserOrder: (order) => set({ userOrder: order }),
-
-    toggleBreakpoint: (annotationId) =>
-        set(state => {
-            const next = new Set(state.breakpoints);
-            if (next.has(annotationId)) next.delete(annotationId);
-            else next.add(annotationId);
-            return { breakpoints: next };
-        }),
-
     setRunState: (runState) => set({ runState }),
+    setRunStatusText: (runStatusText) => set({ runStatusText }),
     setCurrentStep: (currentStep) => set({ currentStep }),
     setStepProgress: (annotationId, progress) =>
         set(state => ({
             stepProgress: { ...state.stepProgress, [annotationId]: progress },
         })),
-
-    resetStep: (annotationId) =>
-        set(state => {
-            const stepProgress = { ...state.stepProgress };
-            delete stepProgress[annotationId];
-            const wasFinished = state.runState === 'done' || state.runState === 'error';
-            return {
-                stepProgress,
-                // Re-enable the Run button so the now-pending step can re-run
-                ...(wasFinished ? { runState: 'idle' as PipelineRunState, currentStep: null } : {}),
-                ...(state.currentStep === annotationId ? { currentStep: null } : {}),
-            };
-        }),
 
     resetPipelineState: () =>
         set({
@@ -206,33 +168,14 @@ export const useAnnotationStore = create<AnnotationStoreState>()(
 
     getAnnotationsForTab: (tabId) =>
         get().annotations.filter(a => a.tabId === tabId),
-
-    getOrderedStepsForTab: (tabId) => {
-        const { userOrder } = get();
-        const tabAnnotations = get().annotations.filter(a => a.tabId === tabId);
-        const tabIds = new Set(tabAnnotations.map(a => a.id));
-        // User-reordered IDs that still exist for this tab
-        const ordered = userOrder.filter(id => tabIds.has(id));
-        // New annotations not yet in userOrder, appended in creation order
-        const remaining = tabAnnotations.filter(a => !userOrder.includes(a.id)).map(a => a.id);
-        return [...ordered, ...remaining];
-    },
     }),
     {
         name: 'ideatracker-annotation-storage',
-        // breakpoints is a Set — convert to/from array for JSON storage.
-        storage: createJSONStorage(() => annotationFirestoreStorage, {
-            replacer: (_key, value) =>
-                value instanceof Set ? { __set: Array.from(value) } : value,
-            reviver: (_key, value: any) =>
-                value && value.__set ? new Set(value.__set) : value,
-        }),
-        // Persist annotations + pipeline structure, but NOT transient runtime state
-        // (runState/currentStep reset on load; pauseResumeRef is non-serializable).
+        storage: createJSONStorage(() => annotationFirestoreStorage),
+        // Persist annotations + step progress, but NOT transient runtime state
+        // (runState/currentStep reset on load).
         partialize: (state) => ({
             annotations: state.annotations,
-            userOrder: state.userOrder,
-            breakpoints: state.breakpoints,
             stepProgress: state.stepProgress,
             activeAnnotationId: state.activeAnnotationId,
             activeSidebarTab: state.activeSidebarTab,
@@ -257,11 +200,8 @@ export function clearAnnotationData() {
         annotations: [],
         activeAnnotationId: null,
         activeSidebarTab: 'configure',
-        userOrder: [],
-        breakpoints: new Set(),
         runState: 'idle',
         currentStep: null,
         stepProgress: {},
-        pauseResumeRef: { resolve: null },
     });
 }

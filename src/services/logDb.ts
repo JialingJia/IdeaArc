@@ -153,26 +153,3 @@ export async function readEvents(filter?: { surface?: string; tabId?: string }):
     }
     return events.sort(byOrder);
 }
-
-/** Per-idea (tabId) inventory currently present in the log. */
-export async function listPartitions(): Promise<{ tabId: string; tabTitle: string; count: number }[]> {
-    const events = await readEvents();
-    const seen = new Map<string, { tabId: string; tabTitle: string; count: number }>();
-    for (const e of events) {
-        const hit = seen.get(e.tabId);
-        if (hit) {
-            hit.count++;
-            if (e.tabTitle) hit.tabTitle = e.tabTitle;
-        } else {
-            seen.set(e.tabId, { tabId: e.tabId, tabTitle: e.tabTitle || '', count: 1 });
-        }
-    }
-    return [...seen.values()];
-}
-
-/** Rough on-disk usage, when the browser exposes the Storage API. */
-export async function estimateUsage(): Promise<{ usage: number; quota: number } | null> {
-    if (!navigator.storage?.estimate) return null;
-    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
-    return { usage, quota };
-}

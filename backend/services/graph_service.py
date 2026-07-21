@@ -390,34 +390,3 @@ def ensure_concepts_ready(paper_id: str, timeout: float = 2.0) -> bool:
     if event:
         return event.wait(timeout=timeout)
     return True # If no event exists, it's either done or failed, so proceed.
-
-# ---------------------------------------------------------------------------
-# Idea Node Lineage
-# ---------------------------------------------------------------------------
-def create_spawned_node(graph, parent_id: str, new_node_id: str, new_content: dict) -> str:
-    """
-    Creates a new idea node using session_id or a new UUID.
-    - Links new node back to parent via 'spawned_from' edge.
-    - Carries over citations from parent.
-    
-    Args:
-        graph: UserKnowledgeGraph instance for the current user.
-        parent_id: The parent node ID.
-        new_node_id: The new node ID.
-        new_content: Dict with 'title' and 'description' keys.
-    """
-    # 1. Create the new node fully
-    title = new_content.get("title", "Untitled Idea")
-    description = new_content.get("description", "")
-    graph.add_idea_node(new_node_id, title=title, description=description)
-    
-    # 2. Create lineage edge backward
-    graph.link(new_node_id, "spawned_from", parent_id)
-    
-    # 3. Carry over all 'cites' edges from the parent
-    parent_cites = graph.get_edges_from(parent_id, edge_type="cites")
-    for paper_target_id in parent_cites:
-        graph.link(new_node_id, "cites", paper_target_id)
-        graph.link(paper_target_id, "cited_by", new_node_id)
-            
-    return new_node_id

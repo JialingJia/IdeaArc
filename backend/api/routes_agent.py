@@ -1,5 +1,7 @@
 import json
 import re
+import queue
+import threading
 from flask import Blueprint, request, jsonify, Response, stream_with_context
 from langchain_core.messages import AIMessageChunk
 
@@ -7,6 +9,7 @@ from config.operations import OPERATION_CONFIG, get_session_history, clear_sessi
 from knowledge_graph import get_user_graph, DEFAULT_UID
 from services.operation_service import dispatch_operation
 from services.graph_service import extract_concepts_for, ingest_selected_candidates
+from services.status_bus import set_status_callback, clear_status_callback
 from agents.text_agent import _filter_and_renumber_refs, _filter_cited_refs
 from agents.dialogue_agent import react_agent
 
@@ -63,10 +66,10 @@ def delete_session(session_id):
 def append_session_messages(session_id):
     """Append turns produced outside /stream to a dialogue's history.
 
-    Streaming turns record themselves, but structured scaffolds (/api/agent) and
-    pipeline steps (/api/pipeline/execute) never touch the session store, so their
-    results would be invisible to the next baseline_chat turn. The chat surface
-    posts them here so the conversation the model sees matches the one on screen.
+    Streaming turns record themselves, but structured scaffolds (/api/agent) never
+    touch the session store, so their results would be invisible to the next
+    baseline_chat turn. The chat surface posts them here so the conversation the
+    model sees matches the one on screen.
     """
     if not session_id:
         return jsonify({"error": "session_id is required"}), 400
@@ -97,16 +100,11 @@ def append_session_messages(session_id):
 # UNIFIED AGENT ENDPOINT
 # ===========================================================================
 
-@agent_bp.route('', methods=['POST'])
-def unified_agent():
-    """
-    Single entry point for all non-streaming idea operations.
-    Streaming dialogue operations use /stream.
-    """
-    uid = _get_uid()
+def _execute_unified(uid: str, data: dict) -> dict:
+    """Core of the unified agent endpoint, shared by the plain-JSON route and
+    the SSE progress route. Raises on failure; the callers shape the error."""
     graph = get_user_graph(uid)
-    
-    data = request.json
+
     operation = data.get('operation', '')
     node_content = data.get('nodeContent', {})         # { title, description }
     selected_text = data.get('selectedText', '')
@@ -114,48 +112,106 @@ def unified_agent():
     session_id = data.get('sessionId', '')
     context = data.get('context', {})                  # e.g. abstractsContext, selectedDirection
 
-    if operation not in OPERATION_CONFIG:
-        return jsonify({"error": f"Unknown operation: {operation}"}), 400
-
     n_user = user_input.get("nodeId", "") if isinstance(user_input, dict) else ""
     n_ctx = context.get("nodeId", "") if isinstance(context, dict) else ""
     node_id = session_id or n_user or n_ctx
     if node_id and node_content:
         graph.add_idea_node(
-            node_id, 
-            title=node_content.get("title", ""), 
+            node_id,
+            title=node_content.get("title", ""),
             description=node_content.get("description", "")
         )
 
     cfg = OPERATION_CONFIG[operation]
     snap = graph.checkpoint()
 
-    try:
-        result_payload = dispatch_operation(graph, operation, cfg, node_content, selected_text, user_input, context, session_id)
-        
-        # Normalize and filter citations if refs are present.
-        # For decompose-finalize with explanations, the LLM now cites papers inline so
-        # the filter correctly strips any papers that were not actually cited.
-        if isinstance(result_payload, dict) and result_payload.get("refsStructured"):
-            new_out, new_structured = _filter_cited_refs(result_payload.get("output"), result_payload["refsStructured"])
-            result_payload["output"] = new_out
-            result_payload["refsStructured"] = new_structured
-            # Concept extraction is deferred at ingest time; now that we know
-            # which papers were actually cited, extract concepts for just those.
-            extract_concepts_for(graph, [r.get("paperId") for r in new_structured])
+    result_payload = dispatch_operation(graph, operation, cfg, node_content, selected_text, user_input, context, session_id)
 
-    except Exception as e:
-        print(f"Error in /api/agent ({operation}): {e}")
-        return jsonify({"error": str(e)}), 500
+    # Normalize and filter citations if refs are present.
+    # For decompose-finalize with explanations, the LLM now cites papers inline so
+    # the filter correctly strips any papers that were not actually cited.
+    if isinstance(result_payload, dict) and result_payload.get("refsStructured"):
+        new_out, new_structured = _filter_cited_refs(result_payload.get("output"), result_payload["refsStructured"])
+        result_payload["output"] = new_out
+        result_payload["refsStructured"] = new_structured
+        # Concept extraction is deferred at ingest time; now that we know
+        # which papers were actually cited, extract concepts for just those.
+        extract_concepts_for(graph, [r.get("paperId") for r in new_structured])
 
     graph_delta = graph.delta_since(snap)
     graph.flush()
-    return jsonify({
+    return {
         "outputType": _output_type(cfg),
         "payload": result_payload,
         "graphDelta": graph_delta,
         "context": {}
-    })
+    }
+
+
+@agent_bp.route('', methods=['POST'])
+def unified_agent():
+    """
+    Single entry point for all non-streaming idea operations.
+    Streaming dialogue operations use /stream; scaffold runs that want live
+    progress statuses use /run-stream.
+    """
+    uid = _get_uid()
+    data = request.json
+    operation = data.get('operation', '')
+    if operation not in OPERATION_CONFIG:
+        return jsonify({"error": f"Unknown operation: {operation}"}), 400
+    try:
+        return jsonify(_execute_unified(uid, data))
+    except Exception as e:
+        print(f"Error in /api/agent ({operation}): {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@agent_bp.route('/run-stream', methods=['POST'])
+def unified_agent_run_stream():
+    """
+    SSE variant of the unified agent endpoint. Runs the operation in a worker
+    thread and forwards its fine-grained progress steps ("Searching papers…",
+    "Reading paper full text…", emitted via services.status_bus) as
+    {"status": ...} events, followed by a terminal {"result": ...} or
+    {"error": ...} event. Used by both the chat scaffold cards and the editor
+    Run button so users see what the system is doing instead of a bare spinner.
+    """
+    uid = _get_uid()
+    data = request.json
+    operation = data.get('operation', '')
+    if operation not in OPERATION_CONFIG:
+        return jsonify({"error": f"Unknown operation: {operation}"}), 400
+
+    q = queue.Queue()
+
+    def worker():
+        # The status callback is thread-local, so it must be registered on THIS
+        # thread (where dispatch_operation runs), not on the request thread.
+        set_status_callback(lambda text: q.put({"status": text}))
+        try:
+            q.put({"result": _execute_unified(uid, data)})
+        except Exception as e:
+            print(f"Error in /api/agent/run-stream ({operation}): {e}")
+            q.put({"error": str(e)})
+        finally:
+            clear_status_callback()
+            q.put(None)  # terminate the SSE generator
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def generate():
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            yield f"data: {json.dumps(item)}\n\n"
+
+    headers = {
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",  # Disable nginx buffering for SSE
+    }
+    return Response(stream_with_context(generate()), content_type='text/event-stream', headers=headers)
 
 
 # ===========================================================================
@@ -228,12 +284,34 @@ def agent_stream():
 
     snap = graph.checkpoint()
 
+    # Map each tool the ReAct agent may call to a human-readable step label so the
+    # frontend loading indicator can show what the system is actually doing instead
+    # of generic dots. Unknown tools fall back to a neutral "Working…".
+    _TOOL_STATUS = {
+        "search_papers": "Searching literature…",
+        "query_graph": "Exploring your knowledge graph…",
+        "get_full_text": "Reading paper full text…",
+    }
+
+    def _status(text):
+        return f"data: {json.dumps({'status': text})}\n\n"
+
+    def _tool_call_meta(tc):
+        """Extract (id, name) from a tool_call whether it's a dict or an object."""
+        if isinstance(tc, dict):
+            return tc.get("id"), tc.get("name", "")
+        return getattr(tc, "id", None), getattr(tc, "name", "")
+
     def generate():
         current_messages = messages.copy()
         final_state = None
         is_thinking = False
         content_yielded = False  # Track whether any visible content was streamed
+        announced_tools = set()  # tool_call ids already surfaced as a status step
         try:
+            # Initial phase: replaces the bare dots the moment the placeholder bubble
+            # appears, before the agent has decided to answer or call a tool.
+            yield _status("Thinking…")
             # Pass session_id and uid in config so tools can use them
             # defer_ingest: the search tool only STASHES candidates instead of
             # linking every hit; we ingest only the papers the answer cites below.
@@ -271,12 +349,20 @@ def agent_stream():
                             if not is_thinking and content.strip():
                                 yield f"data: {json.dumps({'token': content})}\n\n"
                                 content_yielded = True
-
-                        elif hasattr(msg, "tool_calls") and msg.tool_calls:
-                            search_indicator = "\n\n*(Searching OpenAlex for literature...)*\n\n"
-                            yield f"data: {json.dumps({'token': search_indicator})}\n\n"
                 elif mode == "values":
                     final_state = payload
+                    # Surface each tool step as a structured status the moment the
+                    # agent decides to call it. We detect it here (state snapshot after
+                    # the agent node, before the tool runs) rather than off the message
+                    # chunks: a tool-calling AIMessageChunk usually carries empty
+                    # content and is consumed by the agent-message branch above, so its
+                    # tool_calls were never seen. Announce each call id once.
+                    for m in (payload.get("messages", []) if isinstance(payload, dict) else []):
+                        for tc in (getattr(m, "tool_calls", None) or []):
+                            tc_id, tc_name = _tool_call_meta(tc)
+                            if tc_id and tc_id not in announced_tools:
+                                announced_tools.add(tc_id)
+                                yield _status(_TOOL_STATUS.get(tc_name, "Working…"))
 
             # Fallback: if the streaming loop produced no visible text (e.g. the model
             # wrapped its entire response in <think> tags, or the langgraph_node metadata
@@ -306,6 +392,12 @@ def agent_stream():
                             query_graph_papers.extend(qg_data.get("relatedPapers", []))
                         except Exception:
                             pass
+
+                # Only surface a finalization step when there is actually reference
+                # work to do (ingestion + concept extraction) — covers the gap between
+                # the last token and the terminal 'done' event.
+                if references:
+                    yield _status("Organizing references…")
 
                 # Citation-driven ingestion: the search tool only STASHED its hits
                 # (defer_ingest), so persist ONLY the papers the answer actually

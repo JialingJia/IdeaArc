@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
-import { apiFetch } from '../services/api';
+import { apiFetch, runAgentOperation } from '../services/api';
 import { transformCitations, markdownToHtml, mergeReferences, filterCitedReferences, stripLegacyRefsBlocks, visibleText } from '../utils';
 import type { FunctionType, Annotation, RefEntry } from '../types';
 import { metricsForSets } from '../types';
@@ -18,8 +18,7 @@ function buildSectionHtml(_functionType: FunctionType, _selectedText: string, bo
 /**
  * Commit one finished step: record its plain text (so a later synthesize can read
  * it), swap the annotated span for the generated section, and link any cited
- * papers into the knowledge graph. Shared by the batch `run` and the single-step
- * `runOne` so both produce identical side effects.
+ * papers into the knowledge graph.
  */
 function applyStepOutput(
     annotation: Annotation,
@@ -57,68 +56,11 @@ export function usePipelineRunner(activeTabId: string | null) {
     const setCurrentStep = useAnnotationStore(s => s.setCurrentStep);
     const setStepProgress = useAnnotationStore(s => s.setStepProgress);
     const setAnnotationOutput = useAnnotationStore(s => s.setAnnotationOutput);
-    const pauseResumeRef = useAnnotationStore(s => s.pauseResumeRef);
     const setGraphDelta = useUiStore(s => s.setGraphDelta);
-
-    const run = useCallback(async () => {
-        if (!activeTabId) return;
-        // Leave any passage-select mode before running.
-        useUiStore.getState().setSynthSelectAnnotationId(null);
-        // Don't reset stepProgress — only update runState so completed steps stay marked
-        setCurrentStep(null);
-        setRunState('running');
-
-        try {
-            // orderedSteps is now annotation IDs (one step per annotation)
-            const orderedSteps = store().getOrderedStepsForTab(activeTabId);
-            const breakpoints = store().breakpoints;
-
-            for (const annotationId of orderedSteps) {
-                // Skip steps that have already been completed
-                if (store().stepProgress[annotationId] === 'done') continue;
-
-                const annotation = store().annotations.find(a => a.id === annotationId);
-                if (!annotation) continue;
-
-                setCurrentStep(annotationId);
-                setStepProgress(annotationId, 'running');
-
-                try {
-                    const output = await executeStep(
-                        annotation.functionType, annotation, activeTabId, setGraphDelta
-                    );
-                    if (output) applyStepOutput(annotation, activeTabId, output, setAnnotationOutput);
-                } catch (err) {
-                    console.error(`Annotation ${annotationId} step failed:`, err);
-                }
-
-                setStepProgress(annotationId, 'done');
-
-                // Breakpoint handling
-                if (breakpoints.has(annotationId)) {
-                    setCurrentStep(null);
-                    setRunState('paused');
-                    await new Promise<void>(resolve => {
-                        pauseResumeRef.resolve = resolve;
-                    });
-                    pauseResumeRef.resolve = null;
-                    setRunState('running');
-                }
-            }
-
-            setCurrentStep(null);
-            setRunState('done');
-        } catch (err) {
-            console.error('Pipeline execution error:', err);
-            setCurrentStep(null);
-            setRunState('error');
-        }
-    }, [activeTabId]);
 
     /**
      * Run a single annotation's scaffold — the editor's counterpart to the chat's
-     * Send button, used by the Configure modal's Run button now that the Pipeline
-     * tab (batch run / reorder / breakpoints) is hidden.
+     * Send button, used by the Configure modal's Run button.
      */
     const runOne = useCallback(async (annotationId: string) => {
         if (!activeTabId) return;
@@ -129,9 +71,12 @@ export function usePipelineRunner(activeTabId: string | null) {
         setCurrentStep(annotationId);
         setStepProgress(annotationId, 'running');
         setRunState('running');
+        const setRunStatusText = useAnnotationStore.getState().setRunStatusText;
+        setRunStatusText('');
         try {
             const output = await executeStep(
-                annotation.functionType, annotation, activeTabId, setGraphDelta
+                annotation.functionType, annotation, activeTabId, setGraphDelta,
+                setRunStatusText
             );
             if (output) applyStepOutput(annotation, activeTabId, output, setAnnotationOutput);
             setStepProgress(annotationId, 'done');
@@ -142,16 +87,11 @@ export function usePipelineRunner(activeTabId: string | null) {
             setRunState('error');
         } finally {
             setCurrentStep(null);
+            setRunStatusText('');
         }
     }, [activeTabId]);
 
-    const resume = useCallback(() => {
-        if (pauseResumeRef.resolve) {
-            pauseResumeRef.resolve();
-        }
-    }, []);
-
-    return { run, runOne, resume };
+    return { runOne };
 }
 
 interface StepOutput {
@@ -166,6 +106,7 @@ async function executeStep(
     annotation: Annotation,
     activeTabId: string,
     setGraphDelta: (d: any) => void,
+    onStatus?: (text: string) => void,
 ): Promise<StepOutput | null> {
     const editorStore = useEditorStore.getState();
     const tab = editorStore.tabs.find(t => t.id === activeTabId);
@@ -200,23 +141,18 @@ async function executeStep(
         let paperIds: string[] = [];
 
         if (cfg.appendExplanations) {
-            const res = await apiFetch('/api/agent', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    operation: 'decompose',
-                    selectedText: annotation.selectedText,
-                    nodeContent: { title: itemTitle, description: itemDesc },
-                    userInput: {
-                        subOperation: 'finalize',
-                        selectedConcepts: cfg.selectedConcepts,
-                        appendExplanations: true,
-                        nodeId: activeTabId,
-                        theoreticalFrameworks: annotation.theoreticalFrameworks || {},
-                    },
-                }),
-            });
-            const data = await res.json();
+            const data = await runAgentOperation({
+                operation: 'decompose',
+                selectedText: annotation.selectedText,
+                nodeContent: { title: itemTitle, description: itemDesc },
+                userInput: {
+                    subOperation: 'finalize',
+                    selectedConcepts: cfg.selectedConcepts,
+                    appendExplanations: true,
+                    nodeId: activeTabId,
+                    theoreticalFrameworks: annotation.theoreticalFrameworks || {},
+                },
+            }, onStatus);
             if (data.graphDelta) setGraphDelta(data.graphDelta);
             const explanations = data.payload?.output?.explanations || {};
             refsStructured = data.payload?.refsStructured || [];
@@ -243,21 +179,16 @@ async function executeStep(
     if (step === 'elaborate') {
         const cfg = config as Extract<typeof config, { type: 'elaborate' }>;
 
-        const res = await apiFetch('/api/agent', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                operation: 'elaborate',
-                nodeContent: { title: itemTitle, description: itemDesc },
-                userInput: {
-                    articleIds: cfg.paperIds,
-                    motivation: cfg.motivation,
-                    selectedText: annotation.selectedText,
-                },
-                context: { nodeId: activeTabId },
-            }),
-        });
-        const data = await res.json();
+        const data = await runAgentOperation({
+            operation: 'elaborate',
+            nodeContent: { title: itemTitle, description: itemDesc },
+            userInput: {
+                articleIds: cfg.paperIds,
+                motivation: cfg.motivation,
+                selectedText: annotation.selectedText,
+            },
+            context: { nodeId: activeTabId },
+        }, onStatus);
         if (data.graphDelta) setGraphDelta(data.graphDelta);
         const output = data.payload?.output || {};
         const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
@@ -293,20 +224,15 @@ async function executeStep(
         if (mode === 'direct' && criteria.length === 0) return null;
         if (mode === 'freeform' && !(cfg.freeformPrompt || '').trim()) return null;
 
-        const res = await apiFetch('/api/agent', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                operation: 'critique',
-                selectedText: annotation.selectedText,
-                nodeContent: { title: itemTitle, description: itemDesc },
-                userInput: mode === 'direct'
-                    ? { mode, criteria }
-                    : { mode, freeformPrompt: cfg.freeformPrompt, selectedText: annotation.selectedText },
-                context: { nodeId: activeTabId },
-            }),
-        });
-        const data = await res.json();
+        const data = await runAgentOperation({
+            operation: 'critique',
+            selectedText: annotation.selectedText,
+            nodeContent: { title: itemTitle, description: itemDesc },
+            userInput: mode === 'direct'
+                ? { mode, criteria }
+                : { mode, freeformPrompt: cfg.freeformPrompt, selectedText: annotation.selectedText },
+            context: { nodeId: activeTabId },
+        }, onStatus);
         if (data.graphDelta) setGraphDelta(data.graphDelta);
         const output = data.payload?.output;
         const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
@@ -340,23 +266,18 @@ async function executeStep(
         const selected = options[Math.min(cfg.selectedIndex, options.length - 1)];
         if (!selected) return null;
 
-        const res = await apiFetch('/api/agent', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                operation: 'frame-finalize',
-                selectedText: annotation.selectedText,
-                nodeContent: { title: itemTitle, description: itemDesc },
-                context: {
-                    selectedFraming: selected.framing,
-                    framingType: selected.type,
-                    refinement: cfg.refinement,
-                    nodeId: activeTabId,
-                },
-                userInput: {},
-            }),
-        });
-        const data = await res.json();
+        const data = await runAgentOperation({
+            operation: 'frame-finalize',
+            selectedText: annotation.selectedText,
+            nodeContent: { title: itemTitle, description: itemDesc },
+            context: {
+                selectedFraming: selected.framing,
+                framingType: selected.type,
+                refinement: cfg.refinement,
+                nodeId: activeTabId,
+            },
+            userInput: {},
+        }, onStatus);
         if (data.graphDelta) setGraphDelta(data.graphDelta);
         const output = data.payload?.output || {};
         const refsStructured: RefEntry[] = data.payload?.refsStructured || [];
@@ -389,20 +310,15 @@ async function executeStep(
             output: it.text,
         }));
 
-        const res = await apiFetch('/api/agent', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                operation: 'synthesize',
-                selectedText: annotation.selectedText,
-                nodeContent: { title: itemTitle, description: itemDesc },
-                userInput: {
-                    sourceAnnotations,
-                    direction: cfg.direction,
-                },
-            }),
-        });
-        const data = await res.json();
+        const data = await runAgentOperation({
+            operation: 'synthesize',
+            selectedText: annotation.selectedText,
+            nodeContent: { title: itemTitle, description: itemDesc },
+            userInput: {
+                sourceAnnotations,
+                direction: cfg.direction,
+            },
+        }, onStatus);
         if (data.graphDelta) setGraphDelta(data.graphDelta);
         const output = data.payload?.output || {};
 
@@ -419,18 +335,13 @@ async function executeStep(
     // development on the selected span (optionally steered by a `seed`).
     if (step === 'associate' || step === 'thinkOutsideBox') {
         const cfg = config as Extract<typeof config, { type: 'associate' | 'thinkOutsideBox' }>;
-        const res = await apiFetch('/api/agent', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                operation: skillByKey[step].editorBackendOp,
-                selectedText: annotation.selectedText,
-                nodeContent: { title: itemTitle, description: itemDesc },
-                userInput: { seed: cfg.seed || '', selectedText: annotation.selectedText },
-                context: { nodeId: activeTabId },
-            }),
-        });
-        const data = await res.json();
+        const data = await runAgentOperation({
+            operation: skillByKey[step].editorBackendOp,
+            selectedText: annotation.selectedText,
+            nodeContent: { title: itemTitle, description: itemDesc },
+            userInput: { seed: cfg.seed || '', selectedText: annotation.selectedText },
+            context: { nodeId: activeTabId },
+        }, onStatus);
         if (data.graphDelta) setGraphDelta(data.graphDelta);
         const output = data.payload?.output || {};
         const refsStructured: RefEntry[] = data.payload?.refsStructured || [];

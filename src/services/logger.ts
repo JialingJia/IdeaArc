@@ -31,8 +31,6 @@ import {
     putEvent,
     getBlob,
     readEvents,
-    listPartitions,
-    estimateUsage,
     hashText,
 } from './logDb';
 
@@ -66,42 +64,15 @@ function currentCondition(): Condition {
 
 // --- degraded-state signalling ----------------------------------------------
 
-export interface LogFailure {
-    error: unknown;
-    pendingCount: number;
-}
-
+// A write that fails is never discarded: the event is held in memory and the log
+// is marked degraded, so the export can report the gap in the research record.
 let degraded = false;
 const unwritten: StoredEvent[] = [];
-const listeners = new Set<(f: LogFailure) => void>();
-
-/** Subscribe to log-write failures. Returns an unsubscribe function. */
-export function onLogFailure(cb: (f: LogFailure) => void): () => void {
-    listeners.add(cb);
-    return () => listeners.delete(cb);
-}
-
-export function isLogDegraded(): boolean {
-    return degraded;
-}
-
-/** Events accepted by the logger but not yet persisted, oldest first. */
-export function getUnwrittenEvents(): StoredEvent[] {
-    return [...unwritten];
-}
 
 function markFailed(event: StoredEvent, error: unknown): void {
     unwritten.push(event);
     degraded = true;
     console.error('Event log write failed — event retained in memory, not persisted:', error);
-    const failure: LogFailure = { error, pendingCount: unwritten.length };
-    for (const cb of listeners) {
-        try {
-            cb(failure);
-        } catch {
-            /* a bad subscriber must not take down logging */
-        }
-    }
 }
 
 // --- write path --------------------------------------------------------------
@@ -395,35 +366,4 @@ export async function downloadLogs(tabId: string | null | undefined): Promise<nu
         `ideatracker-log-${id}-${Date.now()}.json`,
     );
     return events.length;
-}
-
-/** Download the entire log as an array of per-idea (tab) trees. */
-export async function downloadAllLogs(): Promise<number> {
-    await chain;
-    const events = await getLogs();
-    triggerDownload(
-        {
-            exportedAt: new Date().toISOString(),
-            degraded,
-            unwritten,
-            tabs: toTabLogs(events),
-        },
-        `ideatracker-log-all-${Date.now()}.json`,
-    );
-    return events.length;
-}
-
-/** Per-idea inventory plus storage usage — useful for a study-status readout. */
-export async function logStats(): Promise<{
-    tabs: { tabId: string; tabTitle: string; count: number }[];
-    usage: { usage: number; quota: number } | null;
-    degraded: boolean;
-    unwritten: number;
-}> {
-    return {
-        tabs: await listPartitions(),
-        usage: await estimateUsage(),
-        degraded,
-        unwritten: unwritten.length,
-    };
 }

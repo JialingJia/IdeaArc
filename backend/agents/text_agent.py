@@ -57,6 +57,13 @@ _NO_THINK_RULE = (
 
 
 def _run_chain(system_prompt: str, human_prompt: str, **kwargs) -> str:
+    # Surface the generation phase in the frontend loading indicators. Imported
+    # lazily to keep this module importable standalone (e.g. eval harness).
+    try:
+        from services.status_bus import emit_status
+        emit_status("Writing the response…")
+    except Exception:
+        pass
     # Use message objects directly — avoids ChatPromptTemplate parsing
     # `{key}` in human_prompt as template variables (breaks when human_prompt
     # contains JSON with curly braces like {"name": ...}).

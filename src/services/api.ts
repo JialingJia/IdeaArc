@@ -49,81 +49,60 @@ export async function apiFetch(
 }
 
 /**
- * Convenience: POST JSON to a backend endpoint.
+ * Run a scaffold operation via the SSE progress endpoint (/api/agent/run-stream).
+ *
+ * The backend emits {"status": "Searching papers…"}-style events while the
+ * operation runs, then a terminal {"result": ...} or {"error": ...} event.
+ * `onStatus` receives each status text so callers can surface fine-grained
+ * loading steps (chat status line, editor Run button). Resolves with the same
+ * response shape as POST /api/agent: { outputType, payload, graphDelta, context }.
  */
-export async function apiPost(path: string, body: unknown): Promise<Response> {
-  return apiFetch(path, {
+export async function runAgentOperation(
+  body: Record<string, unknown>,
+  onStatus?: (text: string) => void
+): Promise<any> {
+  const res = await apiFetch('/api/agent/run-stream', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  });
-}
-
-/**
- * Convenience: GET from a backend endpoint.
- */
-export async function apiGet(path: string): Promise<Response> {
-  return apiFetch(path, { method: 'GET' });
-}
-
-/**
- * POST a JSON body and consume a Server-Sent Events stream, invoking `onEvent`
- * with each parsed `data:` payload. Used for endpoints that stream JSON frames
- * (e.g. the autonomous pipeline /api/pipeline/auto). Mirrors the reader loop in
- * BaselineChat. Resolves when the stream closes; `signal` can abort it early.
- */
-export async function apiPostSSE(
-  path: string,
-  body: unknown,
-  onEvent: (event: any) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const res = await apiFetch(path, {
-    method: 'POST',
-    body: JSON.stringify(body),
-    signal,
   });
   if (!res.ok || !res.body) {
-    throw new Error(`SSE request failed: ${res.status}`);
+    throw new Error(`Agent request failed (${res.status})`);
   }
+
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
+  let sseBuffer = '';
+  let result: any = null;
+  let errorMsg: string | null = null;
 
-  const flush = (chunk: string) => {
+  const processEvent = (event: string) => {
     let dataStr = '';
-    for (const line of chunk.split('\n')) {
+    for (const line of event.split('\n')) {
       if (line.startsWith('data: ')) dataStr += line.slice(6);
       else if (line.startsWith('data:')) dataStr += line.slice(5);
     }
     if (!dataStr) return;
-    try { onEvent(JSON.parse(dataStr)); } catch { /* ignore partial/non-JSON */ }
+    let parsed: any;
+    try { parsed = JSON.parse(dataStr); } catch { return; }
+    if (parsed.status && onStatus) onStatus(parsed.status);
+    if (parsed.result !== undefined) result = parsed.result;
+    if (parsed.error) errorMsg = parsed.error;
   };
 
   while (true) {
     const { done, value } = await reader.read();
-    if (done) {
-      if (buffer.trim()) flush(buffer);
-      break;
-    }
-    buffer += decoder.decode(value, { stream: true });
-    // SSE frames are separated by a blank line.
-    let sep;
-    while ((sep = buffer.indexOf('\n\n')) >= 0) {
-      const frame = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
-      flush(frame);
-    }
+    if (done) break;
+    sseBuffer += decoder.decode(value, { stream: true });
+    const events = sseBuffer.split('\n\n');
+    sseBuffer = events.pop() || '';
+    events.forEach(processEvent);
   }
-}
+  if (sseBuffer.trim()) processEvent(sseBuffer);
 
-/**
- * Build a full URL for SSE EventSource connections.
- * Note: EventSource doesn't support custom headers, so for authenticated
- * SSE we'd need to pass the token as a query param. For now, this just
- * builds the URL.
- */
-export function apiUrl(path: string): string {
-  return path.startsWith('http') ? path : `${API_BASE}${path}`;
+  if (errorMsg) throw new Error(errorMsg);
+  if (result === null) throw new Error('Agent stream ended without a result');
+  return result;
 }
 
 export { API_BASE };

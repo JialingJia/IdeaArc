@@ -6,33 +6,21 @@ import arxiv
 
 from services.search_service import fetch_article_abstract, fetch_article_fulltext, hybrid_search, DEFAULT_SEARCH_LIMIT
 from services.graph_service import ingest_paper_unified, _is_real_abstract, ingest_selected_candidates, record_search_candidates, peek_search_candidates
+from services.status_bus import emit_status
 from agents.text_agent import _run_chain, clean_json_string, parse_llm_json
 from agents.dialogue_agent import react_agent
 from config.operations import get_session_history
 
-def _dedup_citations(text: str) -> str:
-    """Remove duplicate inline citations from LLM output.
-    Handles both tagged form (Author, Year)[PAPER:id] and plain (Author, Year).
-    Preserves the first occurrence of each citation; strips exact duplicates.
-    Also collapses redundant '; ' separators left behind after removal.
-    """
-    # Match tagged citations first, then plain parenthetical ones
-    pattern = re.compile(r'\([^)]+,\s*\d{4}\)(?:\[PAPER:[^\]]+\])?')
-    seen = set()
-    def _replace(m):
-        token = m.group(0)
-        if token in seen:
-            return ''
-        seen.add(token)
-        return token
-    result = pattern.sub(_replace, text)
-    # Clean up orphaned separators like "; ; " or leading/trailing "; "
-    result = re.sub(r'(;\s*)+', '; ', result)
-    result = re.sub(r';\s*$', '', result.strip())
-    return result
-
-
 _PAPER_TAG_RE = re.compile(r'\[PAPER:([^\]]+)\]')
+
+# Human-readable progress labels for the ReAct agent's tools, surfaced in the
+# frontend loading indicators (chat status line + editor Run button). Kept in
+# sync with the /stream endpoint's map in routes_agent.
+TOOL_STATUS_LABELS = {
+    "search_papers": "Searching papers…",
+    "query_graph": "Exploring your knowledge graph…",
+    "get_full_text": "Reading paper full text…",
+}
 
 
 def _cited_paper_ids(*texts) -> list:
@@ -79,36 +67,6 @@ def _strip_cite_tags(text: str) -> str:
     if not text:
         return text
     return re.sub(r'<cite[^>]*>(.*?)</cite>', r'\1', text, flags=re.DOTALL)
-
-
-def _parse_paper_block(block: str) -> dict:
-    """Parse a search_papers tool output block into a dict.
-
-    Extracts all fields emitted by the search_papers tool:
-        ID, Title, Authors, Year, Venue, URL, Cite as, Abstract
-    """
-    result = {"id": "", "title": "", "url": "", "abstract": "",
-              "authors": [], "year": None, "venue": "", "cite_as": ""}
-    for line in block.strip().split("\n"):
-        if line.startswith("ID: "):
-            result["id"] = line[4:].strip()
-        elif line.startswith("Title: "):
-            result["title"] = line[7:].strip()
-        elif line.startswith("Authors: "):
-            raw = line[9:].strip()
-            result["authors"] = [a.strip() for a in raw.split(",")] if raw else []
-        elif line.startswith("Year: "):
-            raw = line[6:].strip()
-            result["year"] = int(raw) if raw.isdigit() else None
-        elif line.startswith("Venue: "):
-            result["venue"] = line[7:].strip()
-        elif line.startswith("URL: "):
-            result["url"] = line[5:].strip()
-        elif line.startswith("Cite as: "):
-            result["cite_as"] = line[9:].strip()
-        elif line.startswith("Abstract: "):
-            result["abstract"] = line[10:].strip()
-    return result
 
 
 # ---------------------------------------------------------------------------
@@ -263,11 +221,19 @@ def _enrich_with_papers(graph, node_id: str, query: str, max_papers: int = 8):
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts)
 
 
-def _gap_aware_enrich(graph, node_id_or_list, idea_title: str, idea_description: str, task_context: str, max_new: int = 10, start_index: int = 1, recursion_limit: int = 7):
+def _gap_aware_enrich(graph, node_id_or_list, idea_title: str, idea_description: str, task_context: str, max_new: int = 10, start_index: int = 1, recursion_limit: int = 7, focus_text: str = ""):
     """
     Intelligent search: Uses a ReAct agent to evaluate existing KG papers,
     decide which ones are relevant, and use tools to find new ones if needed.
     Returns (abstracts_ctx, refs_text, paper_ids) combining explicitly selected existing and new papers.
+
+    Context contract (mirrors the dialogue agent): `idea_description` — the full
+    document / conversation — is BACKGROUND only. The searchable subject is
+    `focus_text` (the user's highlighted span in the editor, or the targeted
+    message in chat) plus `task_context` (the user's configuration input).
+    Without this split the agent treats every topic in an accreted multi-section
+    document as a domain to search, burns its step budget on queries, and hits
+    the recursion-limit abort.
     """
     node_ids = [node_id_or_list] if isinstance(node_id_or_list, str) else (node_id_or_list or [])
     
@@ -294,12 +260,24 @@ def _gap_aware_enrich(graph, node_id_or_list, idea_title: str, idea_description:
     
     existing_text = "\n\n---\n\n".join(formatted_existing) if formatted_existing else "None"
 
-    prompt = f"""You are an expert academic researcher.
-Your goal is to carefully review existing literature and determine if we need to search for new academic papers to support a specific task.
-You are evaluating papers for this new idea:
-Title: {idea_title}
-Description: {_strip_cite_tags(idea_description)}
+    # BACKGROUND only — truncated so a long accreted document (or chat
+    # transcript) can't dominate the prompt and read as N domains to search.
+    background = _strip_cite_tags(idea_description or "")
+    if len(background) > 1200:
+        background = background[:1200].rsplit(" ", 1)[0] + " …[truncated]"
 
+    focus_section = (
+        f"\nThe user's specific focus (this is WHAT to find literature for):\n{focus_text.strip()}\n"
+        if (focus_text or "").strip() else ""
+    )
+
+    prompt = f"""You are an expert academic researcher.
+Your goal is to review existing literature and decide whether to search for new academic papers to support a specific task.
+
+Background idea (context only — do NOT formulate queries for every topic it mentions):
+Title: {idea_title}
+Description: {background}
+{focus_section}
 Task Context: {task_context}
 
 Existing Papers from the parent idea:
@@ -307,15 +285,14 @@ Existing Papers from the parent idea:
 
 Instructions:
 1. Review the abstract of each existing paper (if any).
-2. If the existing papers are insufficient to fully support the new ideas/tasks (especially in a cold start), you MUST use your 'search_papers' tool to find relevant literature.
+2. If the existing papers are insufficient to support the task (especially in a cold start), use your 'search_papers' tool to find relevant literature.
 3. Search Query Guidelines:
-   - Use concise, academic keywords and phrases.
-   - Avoid conversational filler (e.g., "Find papers about...").
-   - Focus on specific technical terminology, methodologies, or theoretical frameworks mentioned in the ideas/context.
-   - For multi-domain tasks, formulate separate queries for each domain if needed.
-4. After searching, evaluate which papers (new or existing) are most relevant.
-5. Your FINAL output MUST be ONLY a JSON list of strings, containing ONLY the IDs of the papers you have explicitly chosen. 
-6. DO NOT include example IDs or dummy data. Only include IDs returned by your tools or listed in the 'Existing Papers' section above.
+   - Center every query on the user's specific focus and task context above; use the background only to disambiguate terminology.
+   - Use concise, academic keywords and phrases. Avoid conversational filler (e.g., "Find papers about...").
+4. SEARCH BUDGET: you may run AT MOST 2 searches. After your final search, immediately evaluate and output your JSON list — do not search again.
+5. Evaluate which papers (new or existing) are most relevant to the focus and task.
+6. Your FINAL output MUST be ONLY a JSON list of strings, containing ONLY the IDs of the papers you have explicitly chosen.
+7. DO NOT include example IDs or dummy data. Only include IDs returned by your tools or listed in the 'Existing Papers' section above.
 
 If no relevant papers can be found, return an empty list: [].
 """
@@ -325,31 +302,59 @@ If no relevant papers can be found, return an empty list: [].
         ("human", prompt)
     ]
     
+    final_state = None
     try:
         active_node_id = node_ids[0] if node_ids else None
+        emit_status("Reviewing existing literature…")
         # defer_ingest: the search tool stashes candidates instead of writing
         # every hit; we ingest only the papers the agent selects below.
         config = {"configurable": {"node_id": active_node_id, "uid": graph.uid, "defer_ingest": True}, "recursion_limit": recursion_limit}
-        final_state = react_agent.invoke({"messages": messages}, config=config)
-        
+        # Stream instead of invoke so each tool decision surfaces as a live
+        # progress status. Tool calls must be detected from "values" snapshots,
+        # not "messages" chunks — a tool-calling AIMessageChunk carries empty
+        # content and its tool_calls are unreliable there (same lesson as the
+        # /stream endpoint). The last values payload IS the final state.
+        announced_tools = set()
+        for payload in react_agent.stream({"messages": messages}, config=config, stream_mode="values"):
+            final_state = payload
+            for m in (payload.get("messages", []) if isinstance(payload, dict) else []):
+                for tc in (getattr(m, "tool_calls", None) or []):
+                    tc_id = tc.get("id") if isinstance(tc, dict) else getattr(tc, "id", None)
+                    tc_name = tc.get("name", "") if isinstance(tc, dict) else getattr(tc, "name", "")
+                    if tc_id and tc_id not in announced_tools:
+                        announced_tools.add(tc_id)
+                        emit_status(TOOL_STATUS_LABELS.get(tc_name, "Working…"))
+
         final_msg = final_state["messages"][-1]
         result = final_msg.content if isinstance(final_msg.content, str) else ""
-        
+
         # Parse JSON list from result
         selected_ids = parse_llm_json(result)
-            
+
         print(f"[_gap_aware_enrich] LLM selected IDs: {selected_ids}")
-            
+
     except Exception as e:
         print(f"[_gap_aware_enrich] Agent failed: {e}")
-        # Fallback to just including all existing papers if parsing/agent fails to not break the flow
-        selected_ids = [p.get("id") for p in existing_papers]
+        selected_ids = None  # handled by the salvage/normalize block below
 
-    # Guard against the LangGraph "Sorry, need more steps..." graceful abort.
-    # When the agent emits that text instead of a JSON list, parsing succeeds
-    # but `selected_ids` ends up as a bogus scalar or a non-list, so normalize.
+    # Guard against the LangGraph "Sorry, need more steps..." graceful abort and
+    # parse failures. The abort is NOT an exception: the agent returns that text
+    # as its final message after its tool calls already ran — so the searches it
+    # completed are sitting in the message history (and their hits are stashed
+    # in the candidate cache). Salvage those paper ids via the [PAPER:<id>]
+    # cite hints in the tool outputs instead of discarding the work; fall back
+    # to the node's existing papers only if nothing can be salvaged.
     if not isinstance(selected_ids, list):
-        selected_ids = [p.get("id") for p in existing_papers]
+        salvaged, seen = [], set()
+        for m in (final_state or {}).get("messages", []):
+            if type(m).__name__ == "ToolMessage":
+                for pid in re.findall(r'\[PAPER:([^\]]+)\]', str(getattr(m, "content", ""))):
+                    if pid not in seen:
+                        seen.add(pid)
+                        salvaged.append(pid)
+        if salvaged:
+            print(f"[_gap_aware_enrich] Salvaged {len(salvaged)} paper ids from aborted agent run")
+        selected_ids = salvaged or [p.get("id") for p in existing_papers]
 
     # Citation-driven ingestion: DO NOT write the agent's selections to the graph
     # here. We only surface them to the consuming LLM as citable context; the
@@ -367,16 +372,20 @@ If no relevant papers can be found, return an empty list: [].
     # into it on every finalize.
     if not selected_ids and not existing_papers:
         try:
-            # Query on the idea itself (title + description), NOT the conversational
-            # task_context — task_context ("Elaborate based on user motivation: ...")
-            # makes a noisy query that returns tangential papers.
+            # Query on the idea itself, NOT the conversational task_context —
+            # task_context ("Elaborate based on user motivation: ...") makes a
+            # noisy query that returns tangential papers. Use the title alone:
+            # both OpenAlex and ArXiv are keyword-oriented and reliably return
+            # nothing (or 503) for long free-text blobs, and descriptions often
+            # repeat the title anyway. Pad with description only when the title
+            # is too thin to search on.
             query = (idea_title or "").strip()
-            desc = _strip_cite_tags(idea_description or "").strip()
-            if desc:
-                query = f"{query}. {desc}".strip()
-            query = query[:300]
+            if len(query) < 20:
+                desc = _strip_cite_tags(idea_description or "").strip()
+                query = f"{query}. {desc}".strip()[:150]
             if query:
                 print(f"[_gap_aware_enrich] Direct-search fallback. Query: {query[:150]}")
+                emit_status("Searching papers…")
                 direct_results = hybrid_search(query, limit=10)
                 record_search_candidates(direct_results)
                 for p in direct_results[:10]:
@@ -389,6 +398,15 @@ If no relevant papers can be found, return an empty list: [].
     # Build the citable literature context WITHOUT touching the graph: existing
     # (already-linked) papers are read from the graph; newly found candidates are
     # read from the deferred-ingest cache. Author repair here is in-memory only.
+    return _format_citable_context(graph, selected_ids, start_index)
+
+
+def _format_citable_context(graph, selected_ids, start_index: int = 1):
+    """Format papers into (abstracts_ctx, refs_text, paper_ids, refs_structured)
+    without writing to the graph. Each id is resolved from the graph first, then
+    from the deferred-ingest search-candidate cache. Shared by _gap_aware_enrich
+    and the elaborate fast path (which skips the ReAct agent entirely).
+    """
     candidate_map = peek_search_candidates(selected_ids)
     abstracts_parts, refs_parts, paper_ids, refs_structured = [], [], [], []
     for i, pid in enumerate(selected_ids[:10], start=start_index):  # Cap at 10 total for context limits
@@ -763,7 +781,8 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                         node_id,
                         idea_title=node_content.get('title', ''),
                         idea_description=node_content.get('description', ''),
-                        task_context=f"Grounding these specific extracted concepts: {', '.join(regular_concepts)}. Source text: {selected_text}",
+                        task_context=f"Grounding these specific extracted concepts: {', '.join(regular_concepts)}",
+                        focus_text=selected_text,
                         recursion_limit=7,
                     )
                     paper_section = _build_paper_section(abs_ctx)
@@ -854,6 +873,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             idea_title=node_content.get('title', ''),
             idea_description=node_content.get('description', ''),
             task_context=f"Constructing a problem statement using a '{framing_type}' framing: {selected_framing}",
+            focus_text=selected_text,
             recursion_limit=7
         )
 
@@ -1047,6 +1067,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 idea_title=node_content.get('title', ''),
                 idea_description=node_content.get('description', ''),
                 task_context=f"Generating {inference_label} for this idea. {direction}",
+                focus_text=selected_text,
                 recursion_limit=7
             )
             paper_section = _build_paper_section(abstracts_ctx)
@@ -1101,6 +1122,9 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
     elif operation == "elaborate":
         article_ids = user_input.get("articleIds", [])
         motivation = user_input.get("motivation", "")
+        # The user's highlighted span (editor) / targeted message (chat) — the
+        # subject of both the gap search and the elaboration prompt below.
+        selected_text = user_input.get("selectedText", "").strip()
         prev_context = context.get("abstractsContext", {})
 
         abstracts = []
@@ -1142,6 +1166,10 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             return idx, aid, abs_text, extra
 
         fetched_results = []
+        if article_ids:
+            emit_status(
+                f"Reading {len(article_ids)} selected paper{'s' if len(article_ids) != 1 else ''}…"
+            )
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
             fetched_results = list(executor.map(fetch_and_parse, enumerate(article_ids)))
 
@@ -1216,16 +1244,38 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         references_text = "\n".join(reference_list)
         references_final = "\n\n**References:**\n" + references_text
 
-        # Intelligently cherry-pick existing papers using ReAct
-        gap_abstracts, gap_refs, gap_paper_ids, gap_refs_structured = _gap_aware_enrich(
-            graph,
-            node_id,
-            idea_title=node_content.get('title', ''),
-            idea_description=node_content.get('description', ''),
-            task_context=f"Elaborate based on user motivation: {motivation}. We have also manually selected {len(article_ids)} new articles.",
-            start_index=start_idx + len(article_ids) + 1,
-            recursion_limit=10
-        )
+        # Supplementary literature context. When the user explicitly selected
+        # papers (the common case), skip the gap-aware ReAct agent — up to 10
+        # sequential LLM round-trips that dominated elaborate's latency — and
+        # instead surface the node's already-linked papers as citable context at
+        # zero LLM cost. The agent only runs on a cold start (no selections),
+        # where it is the sole source of grounding, with a tighter step budget.
+        if article_ids:
+            selected_set = set(article_ids)
+            existing_ids = [
+                p.get("id") for p in (graph.get_papers_for_node(node_id) if node_id else [])
+                if p.get("id") and p.get("id") not in selected_set
+                # Skip title-only papers: nothing citable for the LLM.
+                and len((p.get("abstract") or "").strip()) >= 30
+            ]
+            gap_abstracts, gap_refs, gap_paper_ids, gap_refs_structured = _format_citable_context(
+                graph, existing_ids, start_index=start_idx + len(article_ids) + 1
+            )
+        else:
+            gap_abstracts, gap_refs, gap_paper_ids, gap_refs_structured = _gap_aware_enrich(
+                graph,
+                node_id,
+                idea_title=node_content.get('title', ''),
+                idea_description=node_content.get('description', ''),
+                task_context=f"Elaborate based on user motivation: {motivation}.",
+                focus_text=selected_text,
+                start_index=start_idx + len(article_ids) + 1,
+                # 6 = two full search cycles (agent→tools→agent→tools→agent).
+                # 4 was too tight: LangGraph counts every node traversal, so the
+                # agent's second query triggered the "Sorry, need more steps"
+                # graceful abort, discarding the first search's results too.
+                recursion_limit=6
+            )
 
         extra_ctx = f"\n\nPreviously cited relevant papers:\n{gap_abstracts}" if gap_abstracts else ""
         combined_refs = references_text
@@ -1238,8 +1288,6 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         # Cite as hints and not to invent IDs.
         full_literature_ctx = (abstracts_context + extra_ctx).strip()
         paper_section = _build_paper_section(full_literature_ctx)
-
-        selected_text = user_input.get("selectedText", "").strip()
 
         # Build the human prompt, optionally anchoring on the highlighted excerpt
         clean_desc = _strip_cite_tags(node_content.get('description', ''))
@@ -1312,10 +1360,10 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 idea_title=node_content.get("title", ""),
                 idea_description=node_content.get("description", ""),
                 task_context=(
-                    "Find literature relevant to critically assessing the following excerpt against "
-                    f"the user's request. Excerpt: {json.dumps(freeform_target)}. "
-                    f"User's request: {json.dumps(freeform_prompt)}"
+                    "Find literature relevant to critically assessing the user's focus excerpt against "
+                    f"this request: {json.dumps(freeform_prompt)}"
                 ),
+                focus_text=freeform_target,
                 recursion_limit=10
             )
 
@@ -1355,6 +1403,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 "relevant to evaluating this idea against the following criteria, so we can judge "
                 f"whether the idea closes those gaps. Criteria: {json.dumps(criteria)}"
             ),
+            focus_text=selected_text,
             recursion_limit=10
         )
 

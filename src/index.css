@@ -1226,6 +1226,41 @@ body {
     }
 }
 
+/* Fine-grained processing step ("Searching literature…", "Using Frame…") shown in
+   the chat loading indicator in place of the bouncing dots. */
+.chat-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #64748b;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.chat-status-pulse {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: #94a3b8;
+    animation: chatStatusPulse 1.2s infinite ease-in-out;
+}
+
+@keyframes chatStatusPulse {
+
+    0%,
+    100% {
+        transform: scale(0.7);
+        opacity: 0.35;
+    }
+
+    50% {
+        transform: scale(1.1);
+        opacity: 1;
+    }
+}
+
 /* Global Navigation Overlay */
 .global-nav {
     position: fixed;
@@ -2892,14 +2927,6 @@ cite.inline-citation:focus {
     height: 9px;
     border-radius: 50%;
     flex: none;
-}
-
-/* IdeaTrajectory embedded inside BaselineChat */
-.idea-trajectory-sidebar.baseline-embedded {
-    width: 100% !important;
-    min-width: 0 !important;
-    border-left: none;
-    flex: 1;
 }
 
 /* ─── Scaffold Trajectory Markers ────────────────────────────────────────── */

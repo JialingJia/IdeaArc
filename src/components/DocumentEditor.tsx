@@ -38,10 +38,8 @@ import { SuggestionGhostExtension, suggestionKey } from '../tiptap/SuggestionGho
 import { MermaidExtension } from '../tiptap/MermaidExtension';
 import { SynthPassageDecoration } from '../tiptap/SynthPassageDecoration';
 import { findTextRange } from '../tiptap/findTextRange';
-import mermaid from 'mermaid';
 import { useSuggestionStore } from '../store/useSuggestionStore';
 import { applyAnnotationMark, pregenerateAnnotation } from '../annotationActions';
-import { useAgentPipeline } from '../hooks/useAgentPipeline';
 import type { RefEntry, Suggestion, FunctionType, AnnotationConfig } from '../types';
 import { SCAFFOLD_MODE } from '../types';
 import { SKILL_COLORS } from '../skills';
@@ -50,11 +48,6 @@ import { SKILL_COLORS } from '../skills';
 const SUGGESTION_COLORS = SKILL_COLORS;
 
 const VALID_CRITIQUE_SETS = ['creativity', 'research', 'heilmeier'];
-
-// Initialize mermaid once at module load. startOnLoad:false — the MermaidView
-// NodeView invokes render() manually; securityLevel:'strict' sandboxes the
-// LLM-generated diagram source.
-mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
 
 // Translate the model's per-suggestion `config` (from suggest_scaffolds) into the
 // AnnotationConfig shape the Configure tab renders. Only options-independent fields
@@ -251,11 +244,6 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
             setLocalSelectedText(text);
         }
     });
-
-    // Live visualizer for the autonomous (LLM-driven) scaffolding pipeline. Listens for
-    // the 'agent-pipeline:start' window event (dispatched by the sidebar Auto-develop
-    // button) and drives the existing annotation/pipeline UI from the backend SSE stream.
-    useAgentPipeline(editor, activeTabId);
 
     // Sync editor content when active tab changes — always force-set to avoid stale content.
     // Strip legacy refs blocks AND only *dangling* annotation marks (ids with no backing
@@ -1220,19 +1208,6 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                     className="suggest-btn"
                                 >
                                     {suggestionsLoading ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />} Suggest
-                                </button> */}
-                                {/* <button
-                                    onClick={() => {
-                                        if (agentRunning) return;
-                                        window.dispatchEvent(new CustomEvent('agent-pipeline:start', {
-                                            detail: { mode: 'iterative', plannerModel: '' },
-                                        }));
-                                    }}
-                                    disabled={agentRunning}
-                                    title="Let an AI agent develop this idea step by step"
-                                    className="suggest-btn"
-                                >
-                                    {agentRunning ? <Loader2 size={16} className="spin" /> : <Bot size={16} />} {agentRunning ? 'Developing…' : 'Auto-develop'}
                                 </button> */}
                             </>
                         )}

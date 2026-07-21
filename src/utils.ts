@@ -223,15 +223,6 @@ export function stripLegacyRefsBlocks(html: string): string {
 }
 
 /**
- * Strips [PAPER:id] tags from raw text. Useful for cleaning up text
- * before rendering it via ReactMarkdown in chat bubbles.
- */
-export function stripCitationTags(text: string): string {
-    if (!text) return text;
-    return text.replace(/\s*\[PAPER:[^\]\s]+\]/g, '');
-}
-
-/**
  * Remove hallucinated inline citations. Every real citation the model emits
  * carries a [PAPER:<id>] tag immediately after the author-date text (enforced by
  * the backend citation rules), so any "(Surname et al., 2024)" parenthetical
@@ -245,8 +236,20 @@ export function stripCitationTags(text: string): string {
  */
 export function stripUntaggedCitations(text: string): string {
     if (!text) return text;
+    // Protect content whose whitespace and parentheticals are STRUCTURAL, not
+    // prose: mermaid sources encoded into data-source attributes (newlines are
+    // &#10; entities but indentation is literal spaces) and raw fenced code
+    // blocks. The tidy pass below collapses runs of spaces — which flattens a
+    // mermaid mindmap's indentation hierarchy and breaks its parse — and the
+    // untagged-parenthetical strip could eat node labels. Stash them behind
+    // \x00 placeholders (same idiom as inlineToHtml) and restore at the end.
+    const stash: string[] = [];
+    const protect = (s: string) => `\x00${stash.push(s) - 1}\x00`;
+    let out = text
+        .replace(/data-source="[^"]*"/g, protect)
+        .replace(/(```|~~~)[\s\S]*?\1/g, protect);
     // Leaked "Cite as:" prefix from the search-result hint format.
-    let out = text.replace(/\bCite as:\s*/gi, '');
+    out = out.replace(/\bCite as:\s*/gi, '');
     // Unwrap markdown emphasis around a TAGGED citation so "(Author, Year)[PAPER:id]"
     // stays contiguous. Models frequently bold the author-date, e.g.
     // "**(Smith, 2024)**[PAPER:id]". The stray markers between ')' and '[PAPER:'
@@ -270,6 +273,8 @@ export function stripUntaggedCitations(text: string): string {
     out = out.replace(/[ \t]{2,}/g, ' ');
     out = out.replace(/^[ \t]*[.,;:]+[ \t]*$/gm, '');
     out = out.replace(/\n{3,}/g, '\n\n');
+    // Restore the protected mermaid/code segments untouched.
+    out = out.replace(/\x00(\d+)\x00/g, (_, i) => stash[+i]);
     return out;
 }
 

@@ -23,12 +23,10 @@ from services.graph_service import * # Initialize threaded graph hooks
 from api.routes_search import search_bp
 from api.routes_graph import graph_bp
 from api.routes_agent import agent_bp
-from api.routes_pipeline import pipeline_bp
 from api.routes_seed import seed_bp
 app.register_blueprint(search_bp, url_prefix='/api/academic-search')
 app.register_blueprint(graph_bp, url_prefix='/api/graph')
 app.register_blueprint(agent_bp, url_prefix='/api/agent')
-app.register_blueprint(pipeline_bp, url_prefix='/api/pipeline')
 app.register_blueprint(seed_bp, url_prefix='/api/seed')
 
 # ---------------------------------------------------------------------------

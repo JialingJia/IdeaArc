@@ -13,13 +13,6 @@ export interface GraphDelta {
     addedEdges: number;
 }
 
-export interface AgentResponse {
-    outputType: 'options' | 'text' | 'node' | 'stream';
-    payload: any;
-    graphDelta: GraphDelta;
-    context: Record<string, any>;
-}
-
 export type EditorTab = {
     id: string;
     title: string;
@@ -98,21 +91,6 @@ export type AnnotationConfig =
     | { type: 'decompose'; selectedConcepts: string[]; appendExplanations: boolean; focus?: string; extractedConcepts?: string[]; activeConcept?: string }
     | { type: 'critique'; mode: 'direct' | 'freeform'; selectedSets: string[]; freeformPrompt: string }
     | { type: 'synthesize'; selectedAnnotationIds: string[]; direction: string; sourceItems?: SynthSource[] }
-
-/** One step in a human-in-the-loop chat scaffold sequence. Produced by the backend
-    planner (/api/pipeline/plan), previewed/edited in ChatPlanPreview, then sent back
-    to /api/pipeline/execute. `options` carries the pre-generated framings/domain map
-    for frame/decompose so the approved choice runs verbatim; `config` holds the
-    editable per-step settings in AnnotationConfig shape. */
-export interface PlanStep {
-    id: string;
-    functionType: FunctionType;
-    selectedText: string;
-    rationale: string;
-    /** Pre-generated options for frame (framing[]) / decompose (domain→concepts map). */
-    options?: any;
-    config: AnnotationConfig;
-}
 
 /** Standard idea-quality evaluation frameworks for the critique "Direct" mode.
     Each set maps to an established framework; its metrics carry the descriptions
