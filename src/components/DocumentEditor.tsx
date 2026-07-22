@@ -20,8 +20,6 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
-import { ExampleMenu } from './ExampleMenu';
-import { exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 import { FloatingAnnotationMenu } from './FloatingAnnotationMenu';
 import { PassageSelectLayer } from './PassageSelectLayer';
 
@@ -365,12 +363,6 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
 
     // Load a ready-made example idea into a fresh tab (tool-learning phase). A new tab
     // keeps the participant's current work untouched.
-    const loadExample = (e: ExampleIdea) => {
-        const id = uuidv4();
-        addTab({ id, title: e.title, content: exampleToHtml(e), historyCursor: null });
-        setActiveTab(id);
-    };
-
     // Fix 1: Clear entire session — editor content, annotations, references, backend KG
     const handleClearSession = async () => {
         if (!activeTabId || !editor) return;
@@ -1187,19 +1179,6 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                         >
                             <Redo size={16} />
                         </button>
-                        <div className="toolbar-divider" />
-                        <button
-                            onClick={async () => {
-                                // Capture the final idea (current editor body) before export
-                                // so the download reflects the participant's end state.
-                                logFinalContent(activeTabId, activeTab?.title || '', editor?.getHTML() ?? activeTab?.content ?? '');
-                                const count = await downloadLogs(activeTabId);
-                                if (count === 0) alert('No log data to download for this tab yet.');
-                            }}
-                            title="Download log data for this tab"
-                        >
-                            <Download size={16} /> Logs
-                        </button>
                         {showEditorScaffolds && (
                             <>
                                 {/* <div className="toolbar-divider" />
@@ -1233,7 +1212,18 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                 <HelpCircle size={14} /> Tutorial
                             </button>
                         )}
-                        <ExampleMenu onSelect={loadExample} />
+                        <button
+                            className="session-btn"
+                            onClick={async () => {
+                                // Snapshot the final idea (current editor body) before export.
+                                logFinalContent(activeTabId, activeTab?.title || '', editor?.getHTML() ?? activeTab?.content ?? '');
+                                const count = await downloadLogs(activeTabId);
+                                if (count === 0) alert('No log data to download for this idea yet.');
+                            }}
+                            title="Download log data for this idea"
+                        >
+                            <Download size={14} /> Logs
+                        </button>
                         <button
                             className="session-btn session-btn--danger"
                             onClick={handleClearSession}

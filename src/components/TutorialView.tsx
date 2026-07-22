@@ -69,7 +69,7 @@ const scaffolds: ScaffoldEntry[] = [
         group: 'convergent',
         diagram: critiqueDiagram,
         description:
-            'Stress-tests the idea against criteria you define (e.g. novelty, feasibility, impact) and gaps in the literature — either against standard evaluation frameworks or a freeform prompt aimed at one argument.',
+            'Stress-tests the idea against criteria you define (e.g. novelty, feasibility, impact) and gaps in the literature — either against a standard evaluation framework or a freeform prompt aimed at one argument.',
     },
     {
         name: 'Synthesize',
@@ -114,18 +114,21 @@ export function TutorialView({ variant = 'editor' }: { variant?: Variant }) {
                             said, always grounded in your own words and the literature.
                         </p>
                         <p className="tutorial-intro">
-                            Every function follows the same three-step pattern:
+                            Every function follows the same three-step pattern, all from the message box:
                         </p>
                         <ol className="tutorial-steps">
                             <li>
-                                <strong>Arm</strong> — pick a scaffolding function from the bar above the message
-                                box. It stays armed until you send, and colors the message it produces.
+                                <strong>Invoke</strong> — type <code>/</code> in the message box to open the menu
+                                of scaffolding functions, then pick one (arrow keys and Enter, or click). The
+                                chosen function appears as a chip in the composer and colors the message it produces.
                             </li>
                             <li>
-                                <strong>Configure</strong> — click the gear on an armed function to refine its
-                                options (e.g. which sub-concepts to keep, which papers to ground in, which
-                                critique criteria to apply). You can also target an earlier reply, or select a
-                                passage inside one, so the function works on that rather than the whole thread.
+                                <strong>Set it up — right in the composer.</strong> Type your own direction or
+                                focus, or pick from the AI-suggested options that appear. Some functions ask you
+                                to point at what to work on: <strong>highlight a passage</strong> in a message
+                                (Frame, Decompose), <strong>select messages</strong> to combine (Synthesize), or
+                                <strong> search papers</strong> to attach (Elaborate). You can also mark an earlier
+                                reply as the target with <em>Use as target</em>.
                             </li>
                             <li>
                                 <strong>Execute</strong> — send. The result comes back as a new message in the

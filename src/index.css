@@ -2783,6 +2783,16 @@ cite.inline-citation:focus {
     font-weight: 600;
 }
 
+.tutorial-steps code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.9em;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 1px 6px;
+    color: #334155;
+}
+
 .tutorial-diagram {
     display: block;
     width: 100%;

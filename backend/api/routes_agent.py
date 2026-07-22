@@ -357,7 +357,14 @@ def agent_stream():
                     # chunks: a tool-calling AIMessageChunk usually carries empty
                     # content and is consumed by the agent-message branch above, so its
                     # tool_calls were never seen. Announce each call id once.
-                    for m in (payload.get("messages", []) if isinstance(payload, dict) else []):
+                    #
+                    # Only scan messages produced in THIS turn (beyond the input). The
+                    # session history persists prior turns' AIMessages *with* their
+                    # tool_calls, so scanning the whole state would replay an earlier
+                    # turn's search_papers call and show a phantom "Searching literature…"
+                    # on a normal question that never searches or cites anything.
+                    state_msgs = payload.get("messages", []) if isinstance(payload, dict) else []
+                    for m in state_msgs[len(current_messages):]:
                         for tc in (getattr(m, "tool_calls", None) or []):
                             tc_id, tc_name = _tool_call_meta(tc)
                             if tc_id and tc_id not in announced_tools:
