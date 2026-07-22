@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, RefObject } from 'react';
-import { Send, X, Highlighter, Crosshair, Loader2, Search, ExternalLink, BookOpen } from 'lucide-react';
+import { Send, X, Highlighter, Crosshair, Loader2, Search, ExternalLink, BookOpen, RefreshCw, Check } from 'lucide-react';
 import type { AnnotationConfig, FunctionType } from '../types';
 import { CRITIQUE_FRAMEWORKS } from '../types';
 import { SKILLS, skillByKey, SKILL_COLORS } from '../skills';
 import { ScaffoldPickerMenu } from './ScaffoldPickerMenu';
-import { normalizeSeedSuggestions } from './scaffoldConfig';
+import { normalizeSeedSuggestions, deriveSeedTag } from './scaffoldConfig';
 import { apiFetch } from '../services/api';
 
 // ---------------------------------------------------------------------------
@@ -43,7 +43,7 @@ const INLINE_PLACEHOLDER: Partial<Record<FunctionType, string>> = {
     thinkOutsideBox: 'what assumption should we overturn? (or leave blank)',
     elaborate: 'what aspect to expand with detail…',
     critique: 'focus on one point, e.g. “is the evidence sufficient?”',
-    frame: 'optional refinement to guide the framings…',
+    frame: 'pick a framing above, or write your own problem statement…',
     synthesize: 'what to synthesize, e.g. a unifying framework…',
     decompose: 'pick concepts above, then send…',
 };
@@ -68,6 +68,8 @@ export interface ScaffoldSlashComposerProps {
     patchConfig: (key: FunctionType, patch: Record<string, any>) => void;
     /** Frame/Decompose: generate framings / extract concepts from the highlighted focus. */
     onGenerateOptions: (key: FunctionType) => Promise<void> | void;
+    /** Frame/Associate/TOB: replace the AI-suggested directions with a fresh set. */
+    onRegenerate: (key: FunctionType) => Promise<void> | void;
     /** Decompose: pick an extracted concept → fetch its sub-concepts. */
     onPickConcept: (concept: string) => Promise<void> | void;
     /** Decompose: grow sub-concepts — more under a domain, more domains, more frameworks. */
@@ -86,13 +88,14 @@ type CascadeRow = { tag: string; text: string; selected: boolean; pick: () => vo
 export function ScaffoldSlashComposer({
     armedSkill, chatInput, onChatInput, busy, noConversation,
     configFor, skillOptions, skillTheories,
-    onSelectSkill, onClearSkill, patchConfig, onGenerateOptions, onPickConcept, onDecomposeMore,
+    onSelectSkill, onClearSkill, patchConfig, onGenerateOptions, onRegenerate, onPickConcept, onDecomposeMore,
     targetSnippet, onClearTarget, onSend, textareaRef,
 }: ScaffoldSlashComposerProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [menuLevel, setMenuLevel] = useState<'skills' | 'options'>('skills');
     const [hi, setHi] = useState(0);
     const [generating, setGenerating] = useState(false);
+    const [regenerating, setRegenerating] = useState(false);
     const [decomposeBusy, setDecomposeBusy] = useState<string | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -133,7 +136,9 @@ export function ScaffoldSlashComposer({
 
     // ----- Frame / Decompose target-first state ------------------------------
     const focusText: string = (cfg?.focus ?? '').trim();
-    const needsFocus = (armedSkill === 'frame' || armedSkill === 'decompose') && !focusText;
+    // Frame no longer requires a highlight — it grounds on the target/recent context
+    // and pre-generates framings on arm; only decompose still gates on a highlight.
+    const needsFocus = armedSkill === 'decompose' && !focusText;
     const hasFrameOptions = armedSkill === 'frame' && Array.isArray(skillOptions.frame) && skillOptions.frame.length > 0;
     const hasExtractedConcepts = armedSkill === 'decompose' && (cfg?.extractedConcepts?.length ?? 0) > 0;
     const needsGenerate =
@@ -192,11 +197,16 @@ export function ScaffoldSlashComposer({
             }));
         }
         if (armedSkill === 'frame') {
+            // Mirror Associate/TOB: the framing cards and the inline text are ONE
+            // field. Picking a card fills `refinement` with its problem statement
+            // (toggle to clear); typing your own overwrites it. Selection is derived
+            // from text equality, so editing the text auto-deselects the card.
             const opts: Array<{ type: string; framing: string }> = skillOptions.frame || [];
-            return opts.map((o, i) => ({
+            const cur = (cfg.refinement ?? '').trim();
+            return opts.map((o) => ({
                 tag: FRAME_TYPE_LABELS[o.type] || o.type, text: o.framing, multi: false,
-                selected: cfg.selectedIndex === i,
-                pick: () => patchConfig('frame', { selectedIndex: cfg.selectedIndex === i ? -1 : i }),
+                selected: cur === (o.framing ?? '').trim(),
+                pick: () => patchConfig('frame', { refinement: cur === (o.framing ?? '').trim() ? '' : o.framing }),
             }));
         }
         // decompose has its own grouped dropdown (theory + domain), not this cascade.
@@ -209,7 +219,7 @@ export function ScaffoldSlashComposer({
     const cascadeHint = useMemo(() => {
         if (!armedSkill) return '';
         if (armedSkill === 'decompose') return cfg?.activeConcept ? 'Select sub-concepts (multiple allowed)' : 'Pick a concept to break down';
-        if (armedSkill === 'frame') return 'Pick a problem framing';
+        if (armedSkill === 'frame') return 'Pick a framing or write your own · highlight a passage to refocus';
         if (armedSkill === 'critique') return 'Pick a framework, or type a focus below';
         return 'Pick a direction, or type your own below';
     }, [armedSkill, cfg]);
@@ -219,8 +229,12 @@ export function ScaffoldSlashComposer({
         if (!armedSkill || !cfg) return null;
         switch (armedSkill) {
             case 'frame': {
-                const chosen = cfg.selectedIndex >= 0 ? (skillOptions.frame || [])[cfg.selectedIndex] : null;
-                return chosen ? (FRAME_TYPE_LABELS[chosen.type] || chosen.type) : null;
+                // Show the framing type when the current text matches a suggested
+                // card; a user-written framing carries no type token (like Associate).
+                const t = (cfg.refinement ?? '').trim();
+                if (!t) return null;
+                const match = (skillOptions.frame || []).find((o: any) => (o.framing ?? '').trim() === t);
+                return match ? (FRAME_TYPE_LABELS[match.type] || match.type) : null;
             }
             case 'decompose':
                 return cfg.selectedConcepts?.length ? `${cfg.selectedConcepts.length} concept(s)` : (cfg.activeConcept || null);
@@ -233,6 +247,15 @@ export function ScaffoldSlashComposer({
                 return cfg.paperIds?.length ? `${cfg.paperIds.length} paper(s)` : null;
             case 'synthesize':
                 return cfg.sourceItems?.length ? `${cfg.sourceItems.length} source(s)` : null;
+            case 'associate':
+            case 'thinkOutsideBox': {
+                // Show the picked direction's tag once a seed is set; a written-own
+                // seed shows a derived tag, matching frame/critique's second token.
+                const s = (cfg.seed ?? '').trim();
+                if (!s) return null;
+                const match = normalizeSeedSuggestions(skillOptions[armedSkill]).find(o => o.text.trim() === s);
+                return match ? match.tag : deriveSeedTag(s);
+            }
             default:
                 return null;
         }
@@ -240,7 +263,7 @@ export function ScaffoldSlashComposer({
 
     const canRun = useMemo(() => {
         if (!armedSkill || !cfg) return true;
-        if (armedSkill === 'frame') return cfg.selectedIndex >= 0;
+        if (armedSkill === 'frame') return !!(cfg.refinement ?? '').trim();
         if (armedSkill === 'decompose') return !!cfg.selectedConcepts?.length;
         if (armedSkill === 'synthesize') return !!cfg.sourceItems?.length;
         return true;
@@ -262,16 +285,26 @@ export function ScaffoldSlashComposer({
     }, [armedSkill]);
 
     // Auto-generate options the moment they're needed — no extra button:
-    //  • frame/decompose: once a passage is highlighted (focus captured)
+    //  • frame: as soon as it's armed (grounds on the target/recent context); a
+    //    later highlight re-grounds and regenerates on that passage
+    //  • decompose: once a passage is highlighted (focus captured)
     //  • associate/thinkOutsideBox: as soon as the scaffold is armed
     // The ref guards against re-firing (and StrictMode double-mount).
     const autoGenRef = useRef('');
     useEffect(() => {
         if (generating) return;
         let key = '';
-        if (armedSkill === 'frame' || armedSkill === 'decompose') {
-            if (!focusText || hasFrameOptions || hasExtractedConcepts) return;
-            key = `${armedSkill}|${focusText}`;
+        if (armedSkill === 'frame') {
+            // Pre-generate on arm; regenerate when a highlight changes the focus.
+            // But if framings already exist for this same grounding, keep them —
+            // re-arming with the same target must not duplicate generation (mirrors
+            // Associate/TOB, whose seeds persist across re-arm). The Regenerate
+            // button is the explicit refresh.
+            key = `frame|${focusText}`;
+            if (hasFrameOptions && autoGenRef.current === key) return;
+        } else if (armedSkill === 'decompose') {
+            if (!focusText || hasExtractedConcepts) return;
+            key = `decompose|${focusText}`;
         } else if (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox') {
             if (hasSeeds) return;
             key = `${armedSkill}|seed`;
@@ -298,6 +331,16 @@ export function ScaffoldSlashComposer({
         setGenerating(true);
         try { await onGenerateOptions(armedSkill); }
         finally { setGenerating(false); }
+    };
+
+    // Regenerate the tagged directions (frame framings, associate/TOB seeds) into a
+    // fresh set. The cascade footer button drives this.
+    const canRegenerate = armedSkill === 'frame' || armedSkill === 'associate' || armedSkill === 'thinkOutsideBox';
+    const runRegenerate = async () => {
+        if (!armedSkill || !canRegenerate) return;
+        setRegenerating(true);
+        try { await onRegenerate(armedSkill); }
+        finally { setRegenerating(false); }
     };
 
     // ----- Elaborate paper search (scroll pagination) ------------------------
@@ -361,7 +404,7 @@ export function ScaffoldSlashComposer({
     // the suggestion menu must not steal keyboard focus — no card is highlighted and
     // Enter sends the typed text instead of picking a card.
     const typingOwn = !!armedSkill
-        && (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox' || armedSkill === 'critique')
+        && (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox' || armedSkill === 'critique' || armedSkill === 'frame')
         && inputValue.trim() !== '';
     const menuKeyboard = menuOpen && (menuLevel === 'skills' || (menuLevel === 'options' && !typingOwn));
 
@@ -428,6 +471,13 @@ export function ScaffoldSlashComposer({
                             <span className="slash-menu-desc">{row.text}</span>
                         </button>
                     ))}
+                    {canRegenerate && (
+                        <button className="slash-menu-regen" onClick={runRegenerate} disabled={regenerating || generating}>
+                            {regenerating
+                                ? <><Loader2 size={12} className="spin" /> Regenerating…</>
+                                : <><RefreshCw size={12} /> Regenerate suggestions</>}
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -572,7 +622,9 @@ export function ScaffoldSlashComposer({
             )}
             {armed && (armedSkill === 'frame' || armedSkill === 'decompose') && !needsFocus && (needsGenerate || generating) && (
                 <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
-                    <span className="slash-guide-snippet" title={focusText}>“{focusText.length > 80 ? focusText.slice(0, 80) + '…' : focusText}”</span>
+                    {focusText && (
+                        <span className="slash-guide-snippet" title={focusText}>“{focusText.length > 80 ? focusText.slice(0, 80) + '…' : focusText}”</span>
+                    )}
                     <span className="slash-guide-status">
                         <Loader2 size={12} className="spin" /> {armedSkill === 'frame' ? 'Generating framings…' : 'Finding key concepts…'}
                     </span>
@@ -580,7 +632,7 @@ export function ScaffoldSlashComposer({
             )}
             {armedSkill === 'synthesize' && !cfg?.sourceItems?.length && (
                 <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
-                    <Crosshair size={12} /> Use “Select to synthesize” on messages to add sources.
+                    <Check size={12} /> Use “Select to synthesize” on messages to add sources.
                 </div>
             )}
             {seedLoading && (

@@ -4891,6 +4891,25 @@ cite.inline-citation:focus {
     align-self: center;
 }
 .slash-menu-empty { font-size: 12px; color: #94a3b8; padding: 8px; font-style: italic; }
+.slash-menu-regen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    margin-top: 4px;
+    padding: 8px;
+    border: none;
+    border-top: 1px solid #e2e8f0;
+    background: transparent;
+    color: var(--accent, #3b82f6);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 0 0 8px 8px;
+}
+.slash-menu-regen:hover:not(:disabled) { background: color-mix(in srgb, var(--accent, #3b82f6) 8%, #fff); }
+.slash-menu-regen:disabled { opacity: 0.6; cursor: default; }
 
 /* Breadcrumb chips above the input. */
 .slash-breadcrumb {

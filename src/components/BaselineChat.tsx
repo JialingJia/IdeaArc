@@ -15,7 +15,7 @@ import { transformCitationsToMarkdownLinks, citeLinksFromHtml, mergeReferences, 
 import type { RefEntry, FunctionType, AnnotationConfig, SynthSource } from '../types';
 import { metricsForSets } from '../types';
 import { SKILLS, skillByKey } from '../skills';
-import { ScaffoldConfig } from './scaffoldConfig';
+import { ScaffoldConfig, normalizeSeedSuggestions } from './scaffoldConfig';
 import { ScaffoldSlashComposer } from './ScaffoldSlashComposer';
 import { ScaffoldPickerMenu } from './ScaffoldPickerMenu';
 import { useUiStore } from '../store/useUiStore';
@@ -319,12 +319,16 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         armedSkillsRef.current = [key];
         setArmedSkills([key]);
         setPopoverSkill(null);
-        if (key === 'frame' || key === 'decompose') {
+        if (key === 'decompose') {
             // Reset so the guided highlight → generate flow starts clean.
-            patchConfig(key, { focus: '', selectedIndex: -1, selectedConcepts: [], activeConcept: '', extractedConcepts: [] });
+            patchConfig(key, { focus: '', selectedConcepts: [], activeConcept: '', extractedConcepts: [] });
             setSkillOptions(prev => { const n = { ...prev }; delete n[key]; return n; });
             setSkillTheories(prev => { const n = { ...prev }; delete n[key]; return n; });
         }
+        // frame: persists its framings across re-arm (like associate/TOB) — don't
+        // clear skillOptions here, so re-arming with the same target reuses the
+        // previous suggestions instead of regenerating. A highlight re-ground or the
+        // Regenerate button refreshes them.
         // associate/thinkOutsideBox: the composer auto-generates the seed directions
         // (with a loading indicator) via onGenerateOptions once armed.
         // synthesize: sources are picked on the chat surface, direction typed inline.
@@ -334,8 +338,46 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // the highlighted focus; associate/TOB pre-generate tagged seed directions. The
     // composer wraps this in a loading indicator.
     const slashGenerate = async (key: FunctionType) => {
-        if (key === 'frame' || key === 'decompose') await ensureOptions(key);
+        // Frame regenerates on every trigger (arm, and each highlight re-ground), so
+        // force past ensureOptions' "already generated" guard; decompose keeps the
+        // guard (its extract step runs once per highlighted passage).
+        if (key === 'frame') await ensureOptions(key, { force: true });
+        else if (key === 'decompose') await ensureOptions(key);
         else if (key === 'associate' || key === 'thinkOutsideBox') await ensureSeeds(key);
+    };
+
+    // Regenerate (slash): swap the AI-suggested directions for a fresh set. Unlike
+    // the editor panels' "+ More" (which appends), this REPLACES the current
+    // suggestions, passing them as exclusions so the new batch is genuinely
+    // different. The picked/written direction lives in the config field (frame's
+    // refinement, seed's seed), so it survives the swap.
+    const slashRegenerate = async (key: FunctionType) => {
+        const { title, description } = targetContent({ recentDefault: true });
+        if (key === 'frame') {
+            const focus = (configFor('frame') as any).focus?.trim?.() || description;
+            const existing = skillOptions['frame'] || [];
+            try {
+                const res = await apiFetch('/api/agent', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ operation: 'frame', selectedText: focus, nodeContent: { title, description }, userInput: { subOperation: 'more', existingFramings: existing, refinement: '' } }),
+                });
+                const data = await res.json();
+                const output = data.payload?.output;
+                if (Array.isArray(output) && output.length) setSkillOptions(prev => ({ ...prev, frame: output }));
+            } catch (err) { console.error('Frame regenerate failed:', err); }
+            return;
+        }
+        const op = SEED_OP[key];
+        if (!op) return;
+        const existing = normalizeSeedSuggestions(skillOptions[key]).map(s => s.text);
+        try {
+            const res = await apiFetch('/api/agent', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ operation: op, selectedText: '', nodeContent: { title, description }, userInput: { nodeId: activeTabId, existingSeeds: existing } }),
+            });
+            const data = await res.json();
+            setSkillOptions(prev => ({ ...prev, [key]: data.payload?.output ?? [] }));
+        } catch (err) { console.error('Seed regenerate failed:', err); }
     };
 
     // Decompose (slash): grow the sub-concept sets for the active concept — more
@@ -859,14 +901,18 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 userInput: { subOperation: 'finalize', selectedConcepts: cfg.selectedConcepts, appendExplanations: cfg.appendExplanations, nodeId: activeTabId, theoreticalFrameworks: skillTheories['decompose'] || {} },
             };
         } else if (key === 'frame') {
+            // Associate-style: the chosen/written framing lives in cfg.refinement
+            // (a picked card fills it; the user may edit it or write their own).
+            // Recover the framing type when the text still matches a suggested card.
+            const framingText = (cfg.refinement || '').trim();
+            if (!framingText) return;
             const framings = skillOptions['frame'] || [];
-            const chosen = framings[cfg.selectedIndex];
-            if (!chosen) return;
+            const matched = framings.find((o: any) => (o.framing || '').trim() === framingText);
             body = {
                 operation: 'frame-finalize', selectedText: focusText,
                 nodeContent: { title, description },
                 userInput: { priorStepOutputs: '' },
-                context: { nodeId: activeTabId, selectedFraming: chosen.framing, framingType: chosen.type, refinement: cfg.refinement || '' },
+                context: { nodeId: activeTabId, selectedFraming: framingText, framingType: matched?.type || '', refinement: '' },
             };
         } else if (key === 'elaborate') {
             body = {
@@ -967,9 +1013,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // Pre-generate options for option-card skills (frame framings, decompose
     // concepts) so the customize popover shows the same pickable cards the editor
     // does. Fired when such a skill's popover opens.
-    const ensureOptions = async (key: FunctionType) => {
+    const ensureOptions = async (key: FunctionType, { force = false }: { force?: boolean } = {}) => {
         if (key !== 'frame' && key !== 'decompose') return;
-        if (skillOptions[key]) return;
+        if (!force && skillOptions[key]) return;
         const { title, description } = targetContent({ recentDefault: true });
         // Ground the framings/domains on the highlighted message text the user
         // picked in the guided flow (cfg.focus); fall back to the whole idea.
@@ -1011,9 +1057,17 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // Capture a text selection made inside the chat transcript as the focus for
     // the active guided scaffold.
     const captureGuideSelection = () => {
-        if (!guideSkill) return;
+        // Which scaffold a transcript highlight re-grounds:
+        //  • decompose: only during the pre-options guide (guideSkill).
+        //  • frame: any time it's armed — a highlight refocuses the framings even
+        //    after they were generated from the target/recent context.
+        const target: FunctionType | null = armedSkill === 'frame' ? 'frame' : guideSkill;
+        if (!target) return;
         const sel = window.getSelection()?.toString().trim();
-        if (sel) patchConfig(guideSkill, { focus: sel });
+        if (!sel) return;
+        const cur = ((configFor(target) as any).focus ?? '').trim();
+        if (sel === cur) return;
+        patchConfig(target, target === 'frame' ? { focus: sel, selectedIndex: -1, refinement: '' } : { focus: sel });
     };
 
     // Step 2 of the guide: generate framings/domains from the captured focus, then
@@ -1324,6 +1378,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                         onClearSkill={clearSlashSkill}
                                         patchConfig={patchConfig}
                                         onGenerateOptions={slashGenerate}
+                                        onRegenerate={slashRegenerate}
                                         onPickConcept={slashPickConcept}
                                         onDecomposeMore={slashDecomposeMore}
                                         targetSnippet={targetMessageId
