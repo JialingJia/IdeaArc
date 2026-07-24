@@ -8,10 +8,12 @@ const annotationFirestoreStorage = createFirestoreStorage('annotation_state');
 
 export function defaultConfig(type: FunctionType): AnnotationConfig {
     switch (type) {
-        case 'frame':           return { type: 'frame', selectedIndex: -1, refinement: '' };
-        case 'associate':       return { type: 'associate', seed: '' };
-        case 'thinkOutsideBox': return { type: 'thinkOutsideBox', seed: '' };
-        case 'elaborate':       return { type: 'elaborate', motivation: '', paperIds: [], paperObjects: [] };
+        // The *Source fields start at 'none': an unconfigured steer is neither
+        // adopted AI direction nor a manual one — the model chooses for itself.
+        case 'frame':           return { type: 'frame', selectedIndex: -1, selectedFraming: '', framingSource: 'none', refinement: '' };
+        case 'associate':       return { type: 'associate', seed: '', seedSource: 'none', adoptedSeed: '' };
+        case 'thinkOutsideBox': return { type: 'thinkOutsideBox', seed: '', seedSource: 'none', adoptedSeed: '' };
+        case 'elaborate':       return { type: 'elaborate', motivation: '', paperIds: [], paperObjects: [], searchQueries: [], paperQueries: {} };
         case 'decompose':       return { type: 'decompose', selectedConcepts: [], appendExplanations: true };
         case 'critique':        return { type: 'critique', mode: 'direct', selectedSets: [], freeformPrompt: '' };
         case 'synthesize':      return { type: 'synthesize', selectedAnnotationIds: [], direction: '', sourceItems: [] };

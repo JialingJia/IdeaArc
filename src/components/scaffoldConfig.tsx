@@ -4,7 +4,7 @@ import { Search, X, Loader2, BookOpen, ExternalLink, Circle, CheckCircle2 } from
 import { apiFetch } from '../services/api';
 import { useUiStore } from '../store/useUiStore';
 import { useEditorStore } from '../store/useEditorStore';
-import type { FunctionType, AnnotationConfig } from '../types';
+import type { FunctionType, AnnotationConfig, PaperSearchRecord } from '../types';
 import { CRITIQUE_FRAMEWORKS } from '../types';
 import { SKILL_COLORS, skillByKey } from '../skills';
 
@@ -83,6 +83,71 @@ export function normalizeSeedSuggestions(raw: any): SeedSuggestion[] {
         }
     }
     return out;
+}
+
+// ---------------------------------------------------------------------------
+// Steer provenance (study log)
+//
+// Associate/TOB seeds and Frame framings are ONE field on two paths: clicking a
+// generated option fills it, and typing fills the same field. The value alone
+// therefore can't say whether the participant adopted the AI's direction or
+// authored their own, so every write is tagged with a `SteerSource` and the
+// adopted option's text is kept alongside it. Editing an adopted option is its
+// own category — partial adoption, not a fresh direction.
+//
+// `keys` names the two config fields for the scaffold at hand (Associate/TOB:
+// seedSource/adoptedSeed; Frame: framingSource/selectedFraming).
+// ---------------------------------------------------------------------------
+export interface SteerKeys { source: string; adopted: string }
+
+export const SEED_STEER_KEYS: SteerKeys = { source: 'seedSource', adopted: 'adoptedSeed' };
+export const FRAME_STEER_KEYS: SteerKeys = { source: 'framingSource', adopted: 'selectedFraming' };
+
+/** Config patch for adopting (or un-adopting) a generated option. */
+export function adoptSteerPatch(field: string, text: string, adopt: boolean, keys: SteerKeys): Record<string, any> {
+    return adopt
+        ? { [field]: text, [keys.adopted]: text, [keys.source]: 'suggested' }
+        : { [field]: '', [keys.adopted]: '', [keys.source]: 'none' };
+}
+
+/** Config patch for a typed steer, classified against the option (if any) the
+    participant had adopted. Clearing the field also clears the adoption, so a
+    fresh direction typed afterwards reads as 'manual' rather than an edit. */
+export function typedSteerPatch(field: string, value: string, adopted: string | undefined, keys: SteerKeys): Record<string, any> {
+    const v = value.trim();
+    const a = (adopted || '').trim();
+    if (!v) return { [field]: value, [keys.adopted]: '', [keys.source]: 'none' };
+    if (a && v === a) return { [field]: value, [keys.source]: 'suggested' };
+    if (a) return { [field]: value, [keys.source]: 'edited_suggestion' };
+    return { [field]: value, [keys.source]: 'manual' };
+}
+
+// ---------------------------------------------------------------------------
+// Elaborate literature search (study log)
+//
+// The paper search is the participant's main manual steer in Elaborate, but only
+// the papers they keep survive in the config: the query itself, and the searches
+// that led nowhere, are invisible. These record both — every executed query, and
+// which query each kept paper came from. Shared by the config panel and the slash
+// composer, which run the same search against /api/academic-search.
+// ---------------------------------------------------------------------------
+/** The searched-so-far state these patches extend. Typed structurally so the
+    slash composer (which holds configs untyped) can pass its config straight in. */
+type SearchedConfig = { searchQueries?: PaperSearchRecord[]; paperQueries?: Record<string, string> } | null | undefined;
+
+export function recordSearchPatch(
+    cfg: SearchedConfig,
+    query: string,
+    sortBy: 'relevance' | 'citations',
+    resultCount: number,
+): Record<string, any> {
+    const record: PaperSearchRecord = { query, sortBy, resultCount, at: new Date().toISOString() };
+    return { searchQueries: [...(cfg?.searchQueries || []), record] };
+}
+
+/** Attribute a kept paper to the query that surfaced it. */
+export function attributePaperPatch(cfg: SearchedConfig, paperId: string, query: string): Record<string, any> {
+    return { paperQueries: { ...(cfg?.paperQueries || {}), [paperId]: query } };
 }
 
 // ---------------------------------------------------------------------------
@@ -203,12 +268,20 @@ export function DecomposeConfig({ config, options, theoreticalFrameworks, select
     const removeExtracted = (c: string) => {
         onConfigChange({ extractedConcepts: extracted.filter(x => x !== c) });
     };
+    // Study log: the breakdown mixes AI-generated concepts with ones the
+    // participant typed or renamed, and `selectedConcepts` can't tell them apart.
+    // Record every self-authored name so adoption and manual direction separate.
+    const markManualConcept = (name: string) => {
+        const manual = cfg.manualConcepts || [];
+        return manual.includes(name) ? manual : [...manual, name];
+    };
+
     const commitAddConcept = () => {
         const v = newConceptInput.trim();
         setAddingConcept(false);
         setNewConceptInput('');
         if (!v || extracted.includes(v)) return;
-        onConfigChange({ extractedConcepts: [...extracted, v] });
+        onConfigChange({ extractedConcepts: [...extracted, v], manualConcepts: markManualConcept(v) });
     };
 
     const confirmRename = (domain: string, oldName: string, newName: string) => {
@@ -218,9 +291,11 @@ export function DecomposeConfig({ config, options, theoreticalFrameworks, select
         const next = { ...domains };
         next[domain] = next[domain].map(c => c === oldName ? trimmed : c);
         onOptionsChange?.(next, 'ready');
+        const patch: Record<string, any> = { manualConcepts: markManualConcept(trimmed) };
         if (cfg.selectedConcepts?.includes(oldName)) {
-            onConfigChange({ selectedConcepts: cfg.selectedConcepts.map(c => c === oldName ? trimmed : c) });
+            patch.selectedConcepts = cfg.selectedConcepts.map(c => c === oldName ? trimmed : c);
         }
+        onConfigChange(patch);
     };
 
     const toggleConcept = (concept: string) => {
@@ -249,6 +324,9 @@ export function DecomposeConfig({ config, options, theoreticalFrameworks, select
         setAddingDomain(false);
         setNewDomainInput('');
         if (!v || domains[v]) return;
+        // The domain name is the participant's; the concepts the backend returns
+        // under it are still AI-generated. Logged as a manual steer, not adoption.
+        onConfigChange({ manualDomains: [...(cfg.manualDomains || []), v] });
         setBusy('domains');
         try {
             const output = await call('more_domains', { existingDomains: Object.keys(domains), newDomains: v });
@@ -463,6 +541,9 @@ export function ElaborateConfig({ config, onConfigChange }: ScaffoldConfigProps)
             setSearchResults(results.filter((r: any) => !existingIds.has(r.id)));
             nextOffsetRef.current = PAGE_SIZE;
             setHasMore(results.length > 0);
+            // Study log: the query is the participant's steer, kept whether or not
+            // anything from it is ultimately selected.
+            onConfigChange(recordSearchPatch(cfg, activeQueryRef.current, sortBy, results.length));
         } catch (e) { console.error(e); }
         finally { setIsSearching(false); }
     };
@@ -494,6 +575,7 @@ export function ElaborateConfig({ config, onConfigChange }: ScaffoldConfigProps)
         onConfigChange({
             paperIds: [...cfg.paperIds, paper.id],
             paperObjects: [...cfg.paperObjects, paper],
+            ...attributePaperPatch(cfg, paper.id, activeQueryRef.current),
         });
         setSearchResults(prev => prev.filter(r => r.id !== paper.id));
     };
@@ -686,7 +768,14 @@ export function FrameConfig({ config, options, selectedText, tabId, onConfigChan
                     key={i}
                     accent={SKILL_COLORS.frame}
                     selected={cfg.selectedIndex === i}
-                    onClick={() => onConfigChange({ selectedIndex: i })}
+                    // Carry the adopted framing's text alongside its index: the
+                    // framing list isn't logged, so the index alone tells the
+                    // study log nothing about what was adopted.
+                    onClick={() => onConfigChange({
+                        selectedIndex: i,
+                        selectedFraming: opt.framing,
+                        framingSource: 'suggested',
+                    })}
                 >
                     {opt.type && (
                         <span className="option-type-label">{TYPE_LABELS[opt.type] || opt.type}</span>
@@ -882,6 +971,14 @@ function SeedConfig({ config, options, selectedText, tabId, onConfigChange, onOp
     const didAutoFetch = useRef(false);
     const seedTextareaRef = useRef<HTMLTextAreaElement>(null);
 
+    // Study log: picking a suggestion and writing your own both land in cfg.seed,
+    // so each write is tagged with where it came from (see adoptSteerPatch above).
+    const pickSeed = (s: SeedSuggestion) =>
+        onConfigChange(adoptSteerPatch('seed', s.text, cfg.seed !== s.text, SEED_STEER_KEYS));
+
+    const typeSeed = (text: string) =>
+        onConfigChange(typedSteerPatch('seed', text, cfg.adoptedSeed, SEED_STEER_KEYS));
+
     // Keep in sync when the parent replaces `options` (e.g. after its own fetch).
     useEffect(() => {
         const fromOptions = normalizeSeedSuggestions(options);
@@ -944,7 +1041,7 @@ function SeedConfig({ config, options, selectedText, tabId, onConfigChange, onOp
                     key={i}
                     accent={accent}
                     selected={cfg.seed === s.text}
-                    onClick={() => onConfigChange({ seed: cfg.seed === s.text ? '' : s.text })}
+                    onClick={() => pickSeed(s)}
                 >
                     {s.tag && <span className="option-type-label">{s.tag}</span>}
                     <span className="option-text">{s.text}</span>
@@ -961,7 +1058,7 @@ function SeedConfig({ config, options, selectedText, tabId, onConfigChange, onOp
                     style={{ '--focus-accent': accent, resize: 'none', overflow: 'hidden' } as React.CSSProperties}
                     placeholder={placeholder}
                     value={cfg.seed ?? ''}
-                    onChange={e => onConfigChange({ seed: e.target.value })}
+                    onChange={e => typeSeed(e.target.value)}
                     rows={3}
                 />
             </div>

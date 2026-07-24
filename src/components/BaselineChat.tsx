@@ -48,10 +48,10 @@ const RECENT_CONTEXT_MESSAGES = 6;
 // defaultConfig so the editor and chat start scaffolds from the same state).
 function defaultSkillConfig(type: FunctionType): AnnotationConfig {
     switch (type) {
-        case 'frame':           return { type: 'frame', selectedIndex: -1, refinement: '' };
-        case 'associate':       return { type: 'associate', seed: '' };
-        case 'thinkOutsideBox': return { type: 'thinkOutsideBox', seed: '' };
-        case 'elaborate':       return { type: 'elaborate', motivation: '', paperIds: [], paperObjects: [] };
+        case 'frame':           return { type: 'frame', selectedIndex: -1, selectedFraming: '', framingSource: 'none', refinement: '' };
+        case 'associate':       return { type: 'associate', seed: '', seedSource: 'none', adoptedSeed: '' };
+        case 'thinkOutsideBox': return { type: 'thinkOutsideBox', seed: '', seedSource: 'none', adoptedSeed: '' };
+        case 'elaborate':       return { type: 'elaborate', motivation: '', paperIds: [], paperObjects: [], searchQueries: [], paperQueries: {} };
         case 'decompose':       return { type: 'decompose', selectedConcepts: [], appendExplanations: true };
         case 'critique':        return { type: 'critique', mode: 'direct', selectedSets: [], freeformPrompt: '' };
         case 'synthesize':      return { type: 'synthesize', selectedAnnotationIds: [], direction: '', sourceItems: [] };
@@ -266,7 +266,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // the user's focus, so don't pre-generate on arm. Reset any stale
             // focus/options so the guided flow starts at step 1, then open the
             // config modal — the guide (highlight → generate) lives inside it.
-            patchConfig(key, { focus: '', selectedIndex: -1, selectedConcepts: [] });
+            patchConfig(key, { focus: '', selectedIndex: -1, selectedFraming: '', framingSource: 'none', selectedConcepts: [] });
             setSkillOptions(prev => { const n = { ...prev }; delete n[key]; return n; });
             setSkillTheories(prev => { const n = { ...prev }; delete n[key]; return n; });
             setPopoverSkill(key);
@@ -1067,7 +1067,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         if (!sel) return;
         const cur = ((configFor(target) as any).focus ?? '').trim();
         if (sel === cur) return;
-        patchConfig(target, target === 'frame' ? { focus: sel, selectedIndex: -1, refinement: '' } : { focus: sel });
+        patchConfig(target, target === 'frame'
+            ? { focus: sel, selectedIndex: -1, refinement: '', selectedFraming: '', framingSource: 'none' }
+            : { focus: sel });
     };
 
     // Step 2 of the guide: generate framings/domains from the captured focus, then

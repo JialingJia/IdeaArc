@@ -5,7 +5,12 @@ import type { AnnotationConfig, FunctionType } from '../types';
 import { CRITIQUE_FRAMEWORKS } from '../types';
 import { SKILLS, skillByKey, SKILL_COLORS } from '../skills';
 import { ScaffoldPickerMenu } from './ScaffoldPickerMenu';
-import { normalizeSeedSuggestions, deriveSeedTag } from './scaffoldConfig';
+import {
+    normalizeSeedSuggestions, deriveSeedTag,
+    adoptSteerPatch, typedSteerPatch, SEED_STEER_KEYS, FRAME_STEER_KEYS,
+    recordSearchPatch, attributePaperPatch,
+    type SteerKeys,
+} from './scaffoldConfig';
 import { apiFetch } from '../services/api';
 
 // ---------------------------------------------------------------------------
@@ -46,6 +51,16 @@ const INLINE_PLACEHOLDER: Partial<Record<FunctionType, string>> = {
     frame: 'pick a framing above, or write your own problem statement…',
     synthesize: 'what to synthesize, e.g. a unifying framework…',
     decompose: 'pick concepts above, then send…',
+};
+
+// Scaffolds whose inline field is ALSO fillable by picking a generated option, and
+// so needs a provenance tag on every write (study log). The rest of the inline
+// fields — elaborate's motivation, critique's focus, synthesize's direction — have
+// no option cascade behind them, so they are manual by construction.
+const STEER_KEYS: Partial<Record<FunctionType, SteerKeys>> = {
+    associate: SEED_STEER_KEYS,
+    thinkOutsideBox: SEED_STEER_KEYS,
+    frame: FRAME_STEER_KEYS,
 };
 
 const FRAME_TYPE_LABELS: Record<string, string> = {
@@ -118,8 +133,13 @@ export function ScaffoldSlashComposer({
     // type IS the parameter); with nothing armed it's a plain chat message.
     const inputValue = inlineField && cfg ? (cfg[inlineField] ?? '') : chatInput;
     const setInputValue = (v: string) => {
-        if (armedSkill && inlineField) patchConfig(armedSkill, { [inlineField]: v });
-        else onChatInput(v);
+        if (!armedSkill || !inlineField) { onChatInput(v); return; }
+        // Typing into a field that a generated option can also fill: tag the write
+        // so the log separates a self-authored steer from an edited suggestion.
+        const keys = STEER_KEYS[armedSkill];
+        patchConfig(armedSkill, keys
+            ? typedSteerPatch(inlineField, v, cfg?.[keys.adopted], keys)
+            : { [inlineField]: v });
     };
 
     // Auto-grow the composer textarea to fit its content (per wrapped line, capped).
@@ -184,7 +204,7 @@ export function ScaffoldSlashComposer({
             return normalizeSeedSuggestions(skillOptions[armedSkill]).map(s => ({
                 tag: s.tag, text: s.text, multi: false,
                 selected: cfg.seed === s.text,
-                pick: () => patchConfig(armedSkill, { seed: cfg.seed === s.text ? '' : s.text }),
+                pick: () => patchConfig(armedSkill, adoptSteerPatch('seed', s.text, cfg.seed !== s.text, SEED_STEER_KEYS)),
             }));
         }
         if (armedSkill === 'critique') {
@@ -206,7 +226,7 @@ export function ScaffoldSlashComposer({
             return opts.map((o) => ({
                 tag: FRAME_TYPE_LABELS[o.type] || o.type, text: o.framing, multi: false,
                 selected: cur === (o.framing ?? '').trim(),
-                pick: () => patchConfig('frame', { refinement: cur === (o.framing ?? '').trim() ? '' : o.framing }),
+                pick: () => patchConfig('frame', adoptSteerPatch('refinement', o.framing, cur !== (o.framing ?? '').trim(), FRAME_STEER_KEYS)),
             }));
         }
         // decompose has its own grouped dropdown (theory + domain), not this cascade.
@@ -363,6 +383,10 @@ export function ScaffoldSlashComposer({
             setSearchResults(results.filter((r: any) => !existing.has(r.id)));
             nextOffsetRef.current = PAGE_SIZE;
             setHasMore(results.length > 0);
+            // Study log: the query is the participant's steer, kept whether or not
+            // anything from it is ultimately selected. (Inline search sorts by
+            // relevance — there's no sort control in the composer.)
+            patchConfig('elaborate', recordSearchPatch(cfg, activeQueryRef.current, 'relevance', results.length));
         } catch (e) { console.error('Paper search failed:', e); }
         finally { setIsSearching(false); }
     };
@@ -388,7 +412,11 @@ export function ScaffoldSlashComposer({
     };
     const addPaper = (p: any) => {
         if ((cfg?.paperIds || []).includes(p.id)) return;
-        patchConfig('elaborate', { paperIds: [...(cfg?.paperIds || []), p.id], paperObjects: [...(cfg?.paperObjects || []), p] });
+        patchConfig('elaborate', {
+            paperIds: [...(cfg?.paperIds || []), p.id],
+            paperObjects: [...(cfg?.paperObjects || []), p],
+            ...attributePaperPatch(cfg, p.id, activeQueryRef.current),
+        });
         setSearchResults(prev => prev.filter(r => r.id !== p.id));
     };
     const removePaper = (id: string) => {
