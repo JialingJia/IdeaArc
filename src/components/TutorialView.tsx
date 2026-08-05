@@ -126,9 +126,10 @@ export function TutorialView({ variant = 'editor' }: { variant?: Variant }) {
                                 <strong>Set it up — right in the composer.</strong> Type your own direction or
                                 focus, or pick from the AI-suggested options that appear. Some functions ask you
                                 to point at what to work on: <strong>highlight a passage</strong> in a message
-                                (Frame, Decompose), <strong>select messages</strong> to combine (Synthesize), or
-                                <strong> search papers</strong> to attach (Elaborate). You can also mark an earlier
-                                reply as the target with <em>Use as target</em>.
+                                (Decompose), <strong>select messages</strong> to combine (Synthesize), or
+                                <strong> search papers</strong> to attach (Elaborate). By default a function works
+                                on the recent conversation; to point it at one specific reply, mark that reply
+                                with <em>Use as target</em>.
                             </li>
                             <li>
                                 <strong>Execute</strong> — send. The result comes back as a new message in the
