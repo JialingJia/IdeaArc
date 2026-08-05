@@ -156,8 +156,8 @@ export function ScaffoldSlashComposer({
 
     // ----- Frame / Decompose target-first state ------------------------------
     const focusText: string = (cfg?.focus ?? '').trim();
-    // Frame no longer requires a highlight — it grounds on the target/recent context
-    // and pre-generates framings on arm; only decompose still gates on a highlight.
+    // Frame is not highlight-driven — it grounds on the target/recent context and
+    // pre-generates framings on arm; only decompose still gates on a highlight.
     const needsFocus = armedSkill === 'decompose' && !focusText;
     const hasFrameOptions = armedSkill === 'frame' && Array.isArray(skillOptions.frame) && skillOptions.frame.length > 0;
     const hasExtractedConcepts = armedSkill === 'decompose' && (cfg?.extractedConcepts?.length ?? 0) > 0;
@@ -239,7 +239,7 @@ export function ScaffoldSlashComposer({
     const cascadeHint = useMemo(() => {
         if (!armedSkill) return '';
         if (armedSkill === 'decompose') return cfg?.activeConcept ? 'Select sub-concepts (multiple allowed)' : 'Pick a concept to break down';
-        if (armedSkill === 'frame') return 'Pick a framing or write your own · highlight a passage to refocus';
+        if (armedSkill === 'frame') return 'Pick a framing or write your own';
         if (armedSkill === 'critique') return 'Pick a framework, or type a focus below';
         return 'Pick a direction, or type your own below';
     }, [armedSkill, cfg]);
@@ -305,8 +305,7 @@ export function ScaffoldSlashComposer({
     }, [armedSkill]);
 
     // Auto-generate options the moment they're needed — no extra button:
-    //  • frame: as soon as it's armed (grounds on the target/recent context); a
-    //    later highlight re-grounds and regenerates on that passage
+    //  • frame: as soon as it's armed (grounds on the target/recent context)
     //  • decompose: once a passage is highlighted (focus captured)
     //  • associate/thinkOutsideBox: as soon as the scaffold is armed
     // The ref guards against re-firing (and StrictMode double-mount).
@@ -315,12 +314,11 @@ export function ScaffoldSlashComposer({
         if (generating) return;
         let key = '';
         if (armedSkill === 'frame') {
-            // Pre-generate on arm; regenerate when a highlight changes the focus.
-            // But if framings already exist for this same grounding, keep them —
-            // re-arming with the same target must not duplicate generation (mirrors
+            // Pre-generate on arm from the target/recent context. If framings already
+            // exist, keep them — re-arming must not duplicate generation (mirrors
             // Associate/TOB, whose seeds persist across re-arm). The Regenerate
             // button is the explicit refresh.
-            key = `frame|${focusText}`;
+            key = 'frame';
             if (hasFrameOptions && autoGenRef.current === key) return;
         } else if (armedSkill === 'decompose') {
             if (!focusText || hasExtractedConcepts) return;

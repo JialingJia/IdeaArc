@@ -884,10 +884,11 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const { title, description } = targetContent({ recentDefault: true, ignoreTarget: true });
         const targetMsg = targetMessageId ? chatHistory.find(m => m.id === targetMessageId) : null;
         const targetText = targetMsg ? (targetMsg.plainText?.trim() || targetMsg.content || '').trim() : '';
-        // Frame/Decompose are highlight-driven, so an on-surface highlight (cfg.focus)
-        // wins over a targeted message; the other scaffolds have no highlight, so a
-        // targeted message is the focus.
-        const focusText = (key === 'frame' || key === 'decompose')
+        // Decompose is the only highlight-driven scaffold left, so its on-surface
+        // highlight (cfg.focus) wins over a targeted message. Every other scaffold —
+        // frame included — grounds like the dialogue scaffolds: the targeted message
+        // is the focus, else the recent conversation.
+        const focusText = key === 'decompose'
             ? (cfg.focus?.trim?.() || targetText)
             : (targetText || cfg.focus?.trim?.() || '');
 
@@ -1017,8 +1018,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         if (key !== 'frame' && key !== 'decompose') return;
         if (!force && skillOptions[key]) return;
         const { title, description } = targetContent({ recentDefault: true });
-        // Ground the framings/domains on the highlighted message text the user
-        // picked in the guided flow (cfg.focus); fall back to the whole idea.
+        // Frame grounds on the target/recent context (description). Decompose still
+        // grounds on the passage the user highlighted in its guided flow (cfg.focus),
+        // falling back to the whole idea.
         const focus = (configFor(key) as any).focus?.trim?.() || description;
         try {
             if (key === 'decompose') {
@@ -1057,19 +1059,16 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // Capture a text selection made inside the chat transcript as the focus for
     // the active guided scaffold.
     const captureGuideSelection = () => {
-        // Which scaffold a transcript highlight re-grounds:
-        //  • decompose: only during the pre-options guide (guideSkill).
-        //  • frame: any time it's armed — a highlight refocuses the framings even
-        //    after they were generated from the target/recent context.
-        const target: FunctionType | null = armedSkill === 'frame' ? 'frame' : guideSkill;
+        // Only decompose is highlight-driven, and only during its pre-options guide
+        // (guideSkill). Frame and every other scaffold ground on the target/recent
+        // context instead, so a transcript highlight no longer re-grounds them.
+        const target: FunctionType | null = guideSkill === 'decompose' ? 'decompose' : null;
         if (!target) return;
         const sel = window.getSelection()?.toString().trim();
         if (!sel) return;
         const cur = ((configFor(target) as any).focus ?? '').trim();
         if (sel === cur) return;
-        patchConfig(target, target === 'frame'
-            ? { focus: sel, selectedIndex: -1, refinement: '', selectedFraming: '', framingSource: 'none' }
-            : { focus: sel });
+        patchConfig(target, { focus: sel });
     };
 
     // Step 2 of the guide: generate framings/domains from the captured focus, then
