@@ -23,3 +23,10 @@ langgraph-prebuilt==0.6.5
 boto3==1.42.89
 requests
 
+# eval/idea_quality_judge.py — search-grounded ReAct judge (LangGraph) + GPT-5.6 via
+# ChatOpenAI on the bedrock-mantle OpenAI Responses endpoint (langchain-openai);
+# langgraph / langchain-aws / langchain-core already pinned above.
+openai>=2.45.0
+aws-bedrock-token-generator
+langchain-openai
+

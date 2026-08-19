@@ -13,7 +13,7 @@ import { MermaidDiagram } from '../tiptap/MermaidDiagram';
 import { useEditorStore } from '../store/useEditorStore';
 import { transformCitationsToMarkdownLinks, citeLinksFromHtml, mergeReferences, transformCitations, markdownToHtml, stripLegacyRefsBlocks, filterCitedReferences, visibleText } from '../utils';
 import type { RefEntry, FunctionType, AnnotationConfig, SynthSource } from '../types';
-import { metricsForSets } from '../types';
+import { metricsForSets, CRITIQUE_FRAMEWORKS } from '../types';
 import { SKILLS, skillByKey } from '../skills';
 import { ScaffoldConfig, normalizeSeedSuggestions } from './scaffoldConfig';
 import { ScaffoldSlashComposer } from './ScaffoldSlashComposer';
@@ -43,6 +43,54 @@ interface ChatMessage {
 // conversation turns (both sides) instead of the static editor document, so it
 // builds on what was just discussed.
 const RECENT_CONTEXT_MESSAGES = 6;
+
+const FRAME_TYPE_LABELS: Record<string, string> = {
+    gap: 'Gap', tension: 'Tension', anomaly: 'Anomaly', design: 'Design Problem',
+};
+
+// Summarize what the user selected on a scaffold's options — or the direct text
+// they typed/edited into them — for the two-part message bubble
+// ([scaffold] [selection]). Reads the same config fields the composer writes to,
+// so a picked suggestion card and a hand-written steer both surface here.
+function scaffoldSelection(key: FunctionType, cfg: any, frameOptions: any[] = []): string {
+    const t = (s?: string) => (s ?? '').trim();
+    switch (key) {
+        case 'associate':
+        case 'thinkOutsideBox':
+            return t(cfg.seed);
+        case 'frame': {
+            const framing = t(cfg.refinement);
+            if (!framing) return '';
+            const match = frameOptions.find((o: any) => t(o.framing) === framing);
+            const type = match ? (FRAME_TYPE_LABELS[match.type] || match.type) : '';
+            return type ? `${type}: ${framing}` : framing;
+        }
+        case 'critique': {
+            const focus = t(cfg.freeformPrompt);
+            if (focus) return focus;
+            return (cfg.selectedSets || [])
+                .map((id: string) => CRITIQUE_FRAMEWORKS.find(f => f.id === id)?.name)
+                .filter(Boolean)
+                .join(', ');
+        }
+        case 'elaborate': {
+            const parts: string[] = [];
+            const m = t(cfg.motivation); if (m) parts.push(m);
+            const n = (cfg.paperIds || []).length; if (n) parts.push(`${n} paper${n > 1 ? 's' : ''}`);
+            return parts.join(' · ');
+        }
+        case 'synthesize': {
+            const parts: string[] = [];
+            const d = t(cfg.direction); if (d) parts.push(d);
+            const n = (cfg.sourceItems || []).length; if (n) parts.push(`${n} source${n > 1 ? 's' : ''}`);
+            return parts.join(' · ');
+        }
+        case 'decompose':
+            return (cfg.selectedConcepts || []).join(', ');
+        default:
+            return '';
+    }
+}
 
 // Default config for a freshly-armed skill (mirrors the annotation store's
 // defaultConfig so the editor and chat start scaffolds from the same state).
@@ -959,12 +1007,30 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         }
         if (!body) return;
 
-        const displayText = typed || `${skill.label}`;
+        // In slash mode the composer writes the user's typed query into the armed
+        // The user message renders in two parts: [scaffold] [selection]. `selection`
+        // is what the user picked on the scaffold's options — or the text they typed /
+        // edited into them. In slash mode the composer writes that text into the
+        // scaffold's config field, NOT chatInput, so we read it back from cfg (with a
+        // direct-typed chatInput taking precedence for chips mode). The study-log
+        // `query` keeps its prior meaning (the raw composer text is already captured
+        // in scaffoldAction/cfg).
+        // Decompose ignores typed text in generation (its work is concept selection),
+        // so the bubble must always show the selected concepts — never the inert typed
+        // text. Every other scaffold lets a direct-typed steer take precedence.
+        const selection = key === 'decompose'
+            ? scaffoldSelection(key, cfg)
+            : (typed || scaffoldSelection(key, cfg, skillOptions['frame'] || []));
+        // The scaffold name leads the message text itself (no separate badge chip):
+        // "Frame: <selection>", or just the label when there's no selection. Reused
+        // as the backend session mirror so a later plain-chat turn sees the scaffold.
+        const displayText = selection ? `${skill.label}: ${selection}` : `${skill.label}`;
+        const logQuery = typed || `${skill.label}`;
         const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
         const aiId = (Date.now() + 1).toString();
         setChatHistory(prev => [...prev, userMessage, { id: aiId, role: 'assistant', content: '', skill: key }]);
         logUserInput(activeTabId, activeTab?.title || '', {
-            query: displayText,
+            query: logQuery,
             scaffold: key,
             scaffoldAction: cfg,
         });
@@ -1272,6 +1338,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                                         </div>
                                                     </>
                                                 ) : (
+                                                    // User turn — plain text. A scaffolded turn leads with the
+                                                    // scaffold name folded into the text ("Frame: <selection>"),
+                                                    // so no separate badge is needed.
                                                     msg.content
                                                 )}
                                             </div>
