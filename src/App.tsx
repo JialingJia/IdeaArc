@@ -1,8 +1,9 @@
 import React from 'react';
 import { useUiStore } from './store/useUiStore';
 
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { KnowledgeGraphExplorer } from './components/canvas_board/KnowledgeGraphExplorer';
+import { TutorialView } from './components/TutorialView';
 
 // Global helper to show short-lived graphDelta notification
 function GlobalGraphDeltaToast() {
@@ -59,6 +60,18 @@ function ChatWorkspace({ isBaseline = false }: { isBaseline?: boolean }) {
     );
 }
 
+// A standalone, directly-linkable tutorial page (/tutorial). Unlike the in-workspace
+// tutorial (a chat toggle / editor tab), this stands on its own so it can be shared
+// as a landing page. Its single call-to-action drops the reader into the chat surface.
+function TutorialWorkspace() {
+    const navigate = useNavigate();
+    return (
+        <div className="app-container">
+            <TutorialView variant="chat" onGetStarted={() => navigate('/chat/scaffold')} />
+        </div>
+    );
+}
+
 // The floating References panel belongs to both editor conditions: the scaffold
 // editor cites papers directly, and the plain editor can receive inline
 // citations applied from the chat. Neither chat surface uses it.
@@ -78,6 +91,7 @@ export default function App() {
                 <Route path="/editor/plain" element={<EditorWorkspace isBaseline />} />
                 <Route path="/chat/scaffold" element={<ChatWorkspace />} />
                 <Route path="/chat/plain" element={<ChatWorkspace isBaseline />} />
+                <Route path="/tutorial" element={<TutorialWorkspace />} />
                 <Route path="/graph" element={<KnowledgeGraphExplorer />} />
             </Routes>
             <GlobalGraphDeltaToast />

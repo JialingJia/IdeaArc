@@ -6,6 +6,7 @@ import decomposeDiagram from './tutorials/scaffold-decompose.svg';
 import critiqueDiagram from './tutorials/scaffold-critique.svg';
 import synthesizeDiagram from './tutorials/scaffold-synthesize.svg';
 import ideaJourneyDiagram from './tutorials/idea-journey-diagram.svg';
+import toolDemo from './tutorials/tool-demo.mov';
 import { useState } from 'react';
 
 // The seven scaffolding functions, in the diverge → converge arc (Guilford 1967:
@@ -97,13 +98,30 @@ const GROUP_META: Record<ScaffoldGroup, { label: string; blurb: string }> = {
 // the trajectory diagram) is shared verbatim between the two variants.
 type Variant = 'editor' | 'chat';
 
-export function TutorialView({ variant = 'editor' }: { variant?: Variant }) {
+export function TutorialView({
+    variant = 'editor',
+    onGetStarted,
+}: {
+    variant?: Variant;
+    /** When provided (standalone landing page), render "Get started" call-to-action buttons. */
+    onGetStarted?: () => void;
+}) {
     const [zoomedSrc, setZoomedSrc] = useState<string | null>(null);
     const groups: ScaffoldGroup[] = ['divergent', 'convergent'];
 
     return (
         <div className="tutorial-view">
             <div className="tutorial-inner">
+                {onGetStarted && (
+                    <div className="tutorial-cta-bar">
+                        <span className="tutorial-cta-hint">
+                            A quick tour of how the scaffolding functions work.
+                        </span>
+                        <button type="button" className="tutorial-cta" onClick={onGetStarted}>
+                            Get started →
+                        </button>
+                    </div>
+                )}
                 <h2 className="tutorial-section-title">What this is</h2>
                 {variant === 'chat' ? (
                     <>
@@ -165,6 +183,15 @@ export function TutorialView({ variant = 'editor' }: { variant?: Variant }) {
                         </ol>
                     </>
                 )}
+
+                <p className="tutorial-intro">See the full flow in action:</p>
+                <video
+                    className="tutorial-video"
+                    src={toolDemo}
+                    controls
+                    playsInline
+                    preload="metadata"
+                />
 
                 <h2 className="tutorial-section-title">The seven scaffolding functions</h2>
                 <p className="tutorial-intro">
@@ -244,6 +271,18 @@ export function TutorialView({ variant = 'editor' }: { variant?: Variant }) {
                     ghost highlights you can hover to read; apply them one at a time to build on the
                     recommended direction, or regenerate for a different set.
                 </p> */}
+
+                {onGetStarted && (
+                    <div className="tutorial-cta-footer">
+                        <button
+                            type="button"
+                            className="tutorial-cta tutorial-cta--lg"
+                            onClick={onGetStarted}
+                        >
+                            Get started →
+                        </button>
+                    </div>
+                )}
             </div>
 
             {zoomedSrc && (
