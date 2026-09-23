@@ -546,13 +546,10 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // IndexedDB event log, not here.
             console.error('Could not persist chat history for this tab:', err);
         }
-        // Auto-scroll to follow new text ONLY when the user is already near the
-        // bottom. If they've scrolled up to read earlier messages, don't yank the
-        // view back down on every streaming update. (Conversation switches jump to
-        // the latest message via the rAF in the activeTabId effect above.)
-        const el = chatHistoryRef.current;
-        const nearBottom = !el || (el.scrollHeight - el.scrollTop - el.clientHeight) < 120;
-        if (nearBottom) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        // NOTE: auto-scroll-to-follow while a reply streams in has been removed by
+        // request. The view no longer moves on every streaming update; the reader
+        // stays wherever they scrolled. (Conversation switches still jump to the
+        // latest message via the rAF in the activeTabId effect above.)
     }, [chatHistory, activeTabId]);
 
     const handleClearChat = async () => {

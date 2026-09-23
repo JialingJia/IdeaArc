@@ -29,7 +29,7 @@ const scaffolds: ScaffoldEntry[] = [
         group: 'divergent',
         diagram: frameDiagram,
         description:
-            'Turns a vague observation or loose note into a sharp, well-posed problem statement. You can steer the angle — a study gap, a tension, an anomaly, or a design problem — so the rest of your idea has something concrete to build on.',
+            'Turns a vague observation or loose note into a sharp, well-posed problem statement. It proposes the angle that best fits your idea — a study gap, a tension, an anomaly, a design goal, or whatever structure suits it — so the rest of your idea has something concrete to build on.',
     },
     {
         name: 'Associate',
