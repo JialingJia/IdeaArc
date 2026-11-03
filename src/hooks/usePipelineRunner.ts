@@ -158,9 +158,11 @@ async function executeStep(
             refsStructured = data.payload?.refsStructured || [];
             paperIds = data.payload?.paperIds || [];
             const allRefs = mergeReferences(existingRefs, refsStructured);
+            // Definitions carry no citations; one grounding sentence names the sources.
+            const grounding = (data.payload?.output?.grounding || '').trim();
             const resultText = cfg.selectedConcepts
                 .map(t => (explanations[t] ? `**${t}**: ${explanations[t]}` : t))
-                .join('\n\n');
+                .join('\n\n') + (grounding ? `\n\n*${grounding}*` : '');
             let html = transformCitations(markdownToHtml(resultText), allRefs);
             html = stripLegacyRefsBlocks(html);
             bodyHtml = html;

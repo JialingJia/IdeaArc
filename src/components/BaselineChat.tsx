@@ -923,7 +923,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             const resultText = concepts
                 .map(c => (expl[c] ? `**${c}**: ${expl[c]}` : c))
                 .join('\n\n');
-            return finish(markdownToHtml(resultText));
+            // Definitions carry no citations; one grounding sentence names the sources.
+            const grounding = (output.grounding || '').trim();
+            return finish(markdownToHtml(grounding ? `${resultText}\n\n*${grounding}*` : resultText));
         }
         if (skill === 'critique') {
             if (Array.isArray(output)) {

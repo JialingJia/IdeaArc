@@ -932,54 +932,70 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             # the theory route never touches the graph search.
             refs, p_ids, refs_structured = "", [], []
 
+            grounding_parts = []
             if append_explanations:
                 # ROUTE 1 — Theory-grounded concepts: canonical definitions straight
-                # from the framework, cited to the framework's VERIFIED source
-                # publication (found when the framework was listed). No gap-aware enrich.
+                # from the framework, WITHOUT inline citations. The framework's VERIFIED
+                # source (found when the framework was listed) is named once, in a
+                # grounding sentence built here — no model call, so it cannot misattribute.
                 theory_refs = []
                 if theory_concepts:
                     lines = [
                         "For each concept below, provide its canonical one-sentence academic definition "
                         "exactly as established in the referenced theoretical framework. "
                         "Do NOT situate it in any broader context — return only the definition the framework gives it. "
-                        "When a 'Cite as' hint is given, end the definition with that citation copied EXACTLY "
-                        "(author-year immediately followed by the [PAPER:<id>] tag, no space between). "
-                        "When no hint is given, include no citation. "
+                        "Do NOT include any citation, author name, or year. "
                         "Return ONLY a strict JSON object mapping concept names to definition strings."
                     ]
+                    by_framework: dict = {}
                     for concept in theory_concepts:
                         framework = concept_to_framework[concept]
-                        src = _framework_source(framework)
-                        hint = ""
-                        if src:
-                            yr = src.get("year")
-                            if src.get("venue") == "Wikipedia":
-                                hint = f" | Cite as: (Wikipedia, \"{src.get('title', '')}\")[PAPER:{src['id']}]"
-                            else:
-                                who = _apa_author_string(src.get("authors") or [])
-                                hint = f" | Cite as: ({who}, {yr})[PAPER:{src['id']}]" if yr else f" | Cite as: ({who})[PAPER:{src['id']}]"
-                            if all(r["paperId"] != src["id"] for r in theory_refs):
-                                theory_refs.append({
-                                    "paperId": src["id"],
-                                    "authors": src.get("authors") or [],
-                                    "year": yr if isinstance(yr, int) else None,
-                                    "title": src.get("title", ""),
-                                    "venue": src.get("venue", ""),
-                                    "url": src.get("url", ""),
-                                })
-                        lines.append(f'- "{concept}" from {framework}{hint}')
+                        by_framework.setdefault(framework, []).append(concept)
+                        lines.append(f'- "{concept}" from {framework}')
                     theory_result = _run_chain(_OP_CFG["decompose-explain"]["persona"], "\n".join(lines))
                     try:
                         explanations.update(parse_llm_json(theory_result))
                     except Exception:
                         for c in theory_concepts:
                             explanations[c] = ""
+                    clauses = []
+                    for framework, concepts in by_framework.items():
+                        name = _parse_framework_label(framework)[0] or framework
+                        if not name.lower().startswith("the "):
+                            name = f"the {name}"
+                        listed = concepts[0] if len(concepts) == 1 else f"{', '.join(concepts[:-1])} and {concepts[-1]}"
+                        verb = "comes" if len(concepts) == 1 else "come"
+                        src = _framework_source(framework)
+                        if not src:
+                            clauses.append(f"{listed} {verb} from {name} (source not verified)")
+                            continue
+                        if src.get("venue") == "Wikipedia":
+                            cite = f"(Wikipedia, \"{src.get('title', '')}\")[PAPER:{src['id']}]"
+                            clauses.append(f"{listed} {verb} from {name}, as described in its Wikipedia article {cite}")
+                        else:
+                            yr = src.get("year")
+                            who = _apa_author_string(src.get("authors") or [])
+                            cite = f"({who}, {yr})[PAPER:{src['id']}]" if yr else f"({who})[PAPER:{src['id']}]"
+                            clauses.append(f"{listed} {verb} from {name}, introduced in \"{src.get('title', '')}\" {cite}")
+                        if all(r["paperId"] != src["id"] for r in theory_refs):
+                            theory_refs.append({
+                                "paperId": src["id"],
+                                "authors": src.get("authors") or [],
+                                "year": src.get("year") if isinstance(src.get("year"), int) else None,
+                                "title": src.get("title", ""),
+                                "venue": src.get("venue", ""),
+                                "url": src.get("url", ""),
+                            })
+                    if clauses:
+                        grounding_parts.append("; ".join(clauses) + ".")
                     if theory_refs:
-                        ingest_selected_candidates(graph, _cited_paper_ids(theory_result), link_to_node=node_id)
+                        ingest_selected_candidates(graph, [r["paperId"] for r in theory_refs], link_to_node=node_id)
 
                 # ROUTE 2 — Domain concepts: context-situated explanations grounded in
                 # literature. Gap-aware enrich runs ONLY here, and only when there are
                 # such concepts to ground — so a pure-theory selection pays nothing.
+                # Explanations stay citation-free; the papers used are named once in a
+                # grounding sentence the model writes alongside them.
                 if regular_concepts:
                     abs_ctx, refs, p_ids, refs_structured = _gap_aware_enrich(
                         graph,
@@ -992,32 +1008,51 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                     )
                     paper_section = _build_paper_section(abs_ctx)
                     extra_format_rules = (
-                        "\n\nADDITIONAL RULES for explanations:\n"
+                        "\n\nADDITIONAL RULES for this task:\n"
+                        "  - Each explanation must be ONE sentence with NO citations, author names, or years.\n"
+                        "  - Put ALL citations in a single 'grounding' sentence that says which listed paper(s) "
+                        "the explanations draw on and for which concepts, citing each paper once in the "
+                        "'Cite as' format. If no listed paper was used, set 'grounding' to an empty string.\n"
                         "  - Copy the citation format EXACTLY from the 'Cite as:' hint (1 author: 'Smith'; 2 authors: 'Smith & Jones'; 3+: 'Smith et al.').\n"
-                        "  - Do NOT wrap citations in bold/italic/markdown (no `**`, no `_`, no `<b>`).\n"
-                        "  - Each explanation must be ONE sentence only."
+                        "  - Do NOT wrap citations in bold/italic/markdown (no `**`, no `_`, no `<b>`)."
                     )
                     prompt = (
                         f"Based on the context of '{node_content.get('title')}', "
                         f"provide a one-sentence academic explanation for each of the following concepts: "
                         f"{', '.join(regular_concepts)}."
                         f"{paper_section}{extra_format_rules}\n\n"
-                        "Return ONLY a strict JSON object where keys are the concepts and values are the explanation strings."
+                        "Return ONLY a strict JSON object with two keys: 'explanations' (an object mapping each "
+                        "concept to its explanation string) and 'grounding' (the one citation sentence)."
                     )
                     result = _run_chain(_OP_CFG["decompose-explain"]["persona"], prompt)
                     try:
-                        explanations.update(parse_llm_json(result))
+                        parsed = parse_llm_json(result)
+                        if isinstance(parsed, dict) and isinstance(parsed.get("explanations"), dict):
+                            explanations.update(parsed["explanations"])
+                            if str(parsed.get("grounding") or "").strip():
+                                grounding_parts.append(str(parsed["grounding"]).strip())
+                        elif isinstance(parsed, dict):
+                            explanations.update(parsed)
                     except Exception:
                         for c in regular_concepts:
                             explanations[c] = ""
-                    # Persist ONLY the papers the explanations actually cite.
-                    ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
+                    # Persist ONLY the papers the grounding sentence actually cites.
+                    ingest_selected_candidates(graph, _cited_paper_ids(*grounding_parts), link_to_node=node_id)
 
                 refs_structured = theory_refs + [r for r in refs_structured
                                                  if all(t["paperId"] != r.get("paperId") for t in theory_refs)]
                 p_ids = [r["paperId"] for r in theory_refs if r["paperId"] not in p_ids] + p_ids
 
-            return {"output": {"explanations": explanations}, "refs": refs, "paperIds": p_ids, "refsStructured": refs_structured}
+            # Citations belong in the grounding sentence only; drop any that slipped
+            # into a definition, together with their author-year text.
+            explanations = {
+                c: re.sub(r'\s*(?:\([^()\n]{1,200}?\))?\s*\[PAPER:[^\]]+\]', '', str(e)).strip()
+                for c, e in explanations.items()
+            }
+            output = {"explanations": explanations}
+            if grounding_parts:
+                output["grounding"] = " ".join(grounding_parts)
+            return {"output": output, "refs": refs, "paperIds": p_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
     # REGISTER CONCEPT — write user-selected concept to graph after confirm
