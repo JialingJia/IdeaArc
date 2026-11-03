@@ -1125,10 +1125,14 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         prior_section = _build_prior_section(prior_outputs)
         refinement_section = f"\nUser refinement guidance: {refinement}" if refinement else ""
 
+        # The third section is labeled after the selected type; state it exactly so an
+        # uncommon type (e.g. "Measurement Problem") is not relabeled as a familiar one.
+        type_label = f"The {framing_type.strip()}" if framing_type.strip() else "The Problem Structure"
         prompt = (
             f"Idea Title: {node_content.get('title')}\n"
             f"Idea Description: {_strip_cite_tags(node_content.get('description', ''))}\n"
-            f"Selected Problem Framing ({framing_type}): {selected_framing}"
+            f"Selected Problem Framing ({framing_type}): {selected_framing}\n"
+            f"Label the third section exactly: **{type_label}**"
             f"{refinement_section}"
             f"{prior_section}"
             f"{paper_section}"
@@ -1136,6 +1140,16 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         result = _run_chain(cfg["persona"].format(count=1), prompt)
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = parse_llm_json(result)
+        if isinstance(result_json, dict):
+            desc = result_json.get("description") or ""
+            # Enforce the type label on the third section if the model drifted.
+            desc = re.sub(r'(?m)^\*\*The (?!' + re.escape(framing_type.strip() or 'Problem Structure') + r'\*\*)[^*\n]{1,40}\*\*',
+                          f"**{type_label}**", desc, count=1)
+            # The frontend markdown renderer splits blocks on blank lines, so a section
+            # label directly followed by its bullets would render the "- " literally.
+            result_json["description"] = re.sub(
+                r'(\*\*(?:Problem|What we know|Why it matters|The [^*\n]{1,40})\*\*:?)[ \t]*\n(?!\s*\n)',
+                r'\1\n\n', desc)
         # Persist ONLY the papers the problem statement actually cites.
         ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
         return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
