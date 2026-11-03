@@ -1316,8 +1316,10 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                         <div
                                             key={msg.id}
                                             style={{
-                                                alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
-                                                maxWidth: '85%',
+                                                // User turns stay right-aligned bubbles; assistant output
+                                                // spans the full message column with no box around it.
+                                                alignSelf: msg.role === 'user' ? 'flex-end' : 'stretch',
+                                                maxWidth: msg.role === 'user' ? '85%' : '100%',
                                                 display: 'flex',
                                                 flexDirection: 'column',
                                             }}
