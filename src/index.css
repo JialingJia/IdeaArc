@@ -5171,6 +5171,7 @@ cite.inline-citation:focus {
     cursor: pointer;
 }
 .slash-more-btn.small { font-size: 10px; padding: 1px 6px; }
+.slash-group-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .slash-more-btn:disabled { opacity: 0.6; cursor: default; }
 .slash-group { padding: 2px 8px 6px; }
 .slash-group-sub {

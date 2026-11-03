@@ -181,6 +181,17 @@ export function ScaffoldSlashComposer({
         const next = cur.includes(c) ? cur.filter(x => x !== c) : [...cur, c];
         patchConfig('decompose', { selectedConcepts: next });
     };
+    // Select every sub-concept of one framework/domain, or clear them all when the
+    // whole group is already selected. Selections in other groups are untouched.
+    const groupAllSelected = (subs: string[]) =>
+        subs.length > 0 && subs.every(c => (cfg?.selectedConcepts ?? []).includes(c));
+    const toggleGroup = (subs: string[]) => {
+        const cur: string[] = cfg?.selectedConcepts ?? [];
+        const next = groupAllSelected(subs)
+            ? cur.filter(c => !subs.includes(c))
+            : [...cur, ...subs.filter(c => !cur.includes(c))];
+        patchConfig('decompose', { selectedConcepts: next });
+    };
     const runDecomposeMore = async (kind: 'concepts' | 'domains' | 'frameworks', domain?: string) => {
         const tag = kind === 'concepts' ? `concepts:${domain}` : kind;
         setDecomposeBusy(tag);
@@ -582,7 +593,14 @@ export function ScaffoldSlashComposer({
                             )}
                             {Object.entries(decomposeFrameworks).map(([fw, subs]) => (
                                 <div key={fw} className="slash-group">
-                                    <div className="slash-group-sub"><span>{fw}</span></div>
+                                    <div className="slash-group-sub">
+                                        <span>{fw}</span>
+                                        <span className="slash-group-actions">
+                                            <button className="slash-more-btn small" onClick={() => toggleGroup(subs)}>
+                                                {groupAllSelected(subs) ? 'Clear' : 'Select all'}
+                                            </button>
+                                        </span>
+                                    </div>
                                     <div className="slash-chip-row">
                                         {subs.map(c => (
                                             <button key={c} className={`slash-concept-chip${(cfg.selectedConcepts || []).includes(c) ? ' selected' : ''}`} onClick={() => toggleConcept(c)}>{c}</button>
@@ -607,9 +625,14 @@ export function ScaffoldSlashComposer({
                                 <div key={dom} className="slash-group">
                                     <div className="slash-group-sub">
                                         <span>{dom}</span>
-                                        <button className="slash-more-btn small" onClick={() => runDecomposeMore('concepts', dom)} disabled={!!decomposeBusy}>
-                                            {decomposeBusy === `concepts:${dom}` ? <Loader2 size={11} className="spin" /> : '+ More'}
-                                        </button>
+                                        <span className="slash-group-actions">
+                                            <button className="slash-more-btn small" onClick={() => toggleGroup(subs)}>
+                                                {groupAllSelected(subs) ? 'Clear' : 'Select all'}
+                                            </button>
+                                            <button className="slash-more-btn small" onClick={() => runDecomposeMore('concepts', dom)} disabled={!!decomposeBusy}>
+                                                {decomposeBusy === `concepts:${dom}` ? <Loader2 size={11} className="spin" /> : '+ More'}
+                                            </button>
+                                        </span>
                                     </div>
                                     <div className="slash-chip-row">
                                         {subs.map(c => (
