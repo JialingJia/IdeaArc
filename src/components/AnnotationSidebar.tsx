@@ -57,7 +57,7 @@ function ConfigureTab({ activeAnnotationId, annotations, activeTabId }: { active
         return (
             <div className="configure-empty">
                 <div className="configure-empty-icon">✏️</div>
-                <p>Highlight text in the editor to annotate it with a scaffolding function.</p>
+                <p>Highlight text in the editor to annotate it with a scaffolding move.</p>
             </div>
         );
     }

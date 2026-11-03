@@ -1310,17 +1310,17 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                 <FileText size={14} /> Editor
                             </button>
                         )}
-                        {!isBaseline && (
-                            <button
-                                className="session-btn"
-                                onClick={() => setShowTutorial(v => !v)}
-                                title="How the scaffolding functions work"
-                            >
-                                {showTutorial
-                                    ? <><X size={14} /> Close Tutorial</>
-                                    : <><HelpCircle size={14} /> Tutorial</>}
-                            </button>
-                        )}
+                        {/* Scaffold chat: tutorial for the scaffolding moves. Plain chat: a
+                            cheatsheet of the same seven moves, done by prompting the assistant. */}
+                        <button
+                            className="session-btn"
+                            onClick={() => setShowTutorial(v => !v)}
+                            title={isBaseline ? 'A guide to the seven scaffolding moves' : 'How the scaffolding moves work'}
+                        >
+                            {showTutorial
+                                ? <><X size={14} /> {isBaseline ? 'Close Cheatsheet' : 'Close Tutorial'}</>
+                                : <><HelpCircle size={14} /> {isBaseline ? 'Cheatsheet' : 'Tutorial'}</>}
+                        </button>
                         <ExampleMenu onSelect={loadExample} />
                         <button
                             className="session-btn"
@@ -1344,7 +1344,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                     </div>
                 </div>
 
-                {showTutorial ? <TutorialView variant="chat" /> : (<>
+                {showTutorial ? <TutorialView variant={isBaseline ? 'cheatsheet' : 'chat'} /> : (<>
                             <div className="chat-history" ref={chatHistoryRef} onMouseUp={captureGuideSelection}>
                               <div className="chat-history-inner">
                                 {chatHistory.length === 0 ? (

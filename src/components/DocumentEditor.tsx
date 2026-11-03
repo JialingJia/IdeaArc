@@ -1185,7 +1185,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                                 <button
                                     onClick={() => fetchSuggestions()}
                                     disabled={suggestionsLoading}
-                                    title="Suggest scaffolding functions for this document"
+                                    title="Suggest scaffolding moves for this document"
                                     className="suggest-btn"
                                 >
                                     {suggestionsLoading ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />} Suggest
@@ -1207,7 +1207,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                             <button
                                 className="session-btn"
                                 onClick={openTutorialTab}
-                                title="How the scaffolding functions work"
+                                title="How the scaffolding moves work"
                             >
                                 <HelpCircle size={14} /> Tutorial
                             </button>

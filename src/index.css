@@ -2976,6 +2976,8 @@ cite.inline-citation:focus {
     line-height: 1.6;
 }
 
+.tutorial-scaffold-copy p.tutorial-scaffold-when { margin-top: 6px; }
+
 .tutorial-scaffold-name {
     display: flex;
     align-items: center;

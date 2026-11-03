@@ -19,6 +19,8 @@ interface ScaffoldEntry {
     group: ScaffoldGroup;
     diagram: string;
     description: string;
+    /** The situation the scaffold helps with (shown in both tutorial and cheatsheet). */
+    whenToUse: string;
 }
 
 const scaffolds: ScaffoldEntry[] = [
@@ -30,6 +32,8 @@ const scaffolds: ScaffoldEntry[] = [
         diagram: frameDiagram,
         description:
             'Turns a vague observation or loose note into a sharp, well-posed problem statement. It proposes the angle that best fits your idea — a study gap, a tension, an anomaly, a design goal, or whatever structure suits it — so the rest of your idea has something concrete to build on.',
+        whenToUse:
+            "Your idea is still a loose observation and you can't yet say what problem it solves.",
     },
     {
         name: 'Associate',
@@ -38,6 +42,8 @@ const scaffolds: ScaffoldEntry[] = [
         diagram: associateDiagram,
         description:
             'Connects your idea outward to remote, cross-disciplinary concepts and analogies, surfacing links to other fields that spark new thinking. You can seed it with a field or analogy to reach toward, or let it choose.',
+        whenToUse:
+            "Your idea feels stuck inside one field and you want a fresh angle.",
     },
     {
         name: 'Think Outside the Box',
@@ -46,6 +52,8 @@ const scaffolds: ScaffoldEntry[] = [
         diagram: thinkOutsideBoxDiagram,
         description:
             "Surfaces an unexamined assumption your idea rests on and breaks it open with a bold, unconventional reframe. You can name the assumption to overturn, or let it find the one worth challenging.",
+        whenToUse:
+            "Your idea feels predictable, or every option you see follows the same logic.",
     },
     {
         name: 'Elaborate',
@@ -54,6 +62,8 @@ const scaffolds: ScaffoldEntry[] = [
         diagram: elaborateDiagram,
         description:
             'Expands a selected part with concrete detail, grounded in the literature. Attach reference papers to steer what it draws on, and give it a motivation to focus the expansion.',
+        whenToUse:
+            "A point in your idea is thin, vague, or not yet backed by literature.",
     },
     // ----- Convergent: narrow the idea space -----
     {
@@ -63,6 +73,8 @@ const scaffolds: ScaffoldEntry[] = [
         diagram: decomposeDiagram,
         description:
             'Unpacks a broad, umbrella concept into sharper, more specific sub-concepts, and surfaces the theoretical frameworks the concept connects to so you can ground the breakdown.',
+        whenToUse:
+            "A key term in your idea (e.g. \"trust\", \"creativity\", \"values\") covers too much to study as one thing.",
     },
     {
         name: 'Critique',
@@ -71,6 +83,8 @@ const scaffolds: ScaffoldEntry[] = [
         diagram: critiqueDiagram,
         description:
             'Stress-tests the idea against criteria you define (e.g. novelty, feasibility, impact) and gaps in the literature — either against a standard evaluation framework or a freeform prompt aimed at one argument.',
+        whenToUse:
+            "Your idea feels promising and you want to find its weak spots before someone else does.",
     },
     {
         name: 'Synthesize',
@@ -79,6 +93,8 @@ const scaffolds: ScaffoldEntry[] = [
         diagram: synthesizeDiagram,
         description:
             'Folds several parts of your idea inward into one unified, stronger idea. You can steer what it produces, such as a research gap, a unifying framework, a theoretical construct, and more.',
+        whenToUse:
+            "You have several promising pieces and want the single idea that ties them together.",
     },
 ];
 
@@ -95,8 +111,11 @@ const GROUP_META: Record<ScaffoldGroup, { label: string; blurb: string }> = {
 
 // The workspace-specific half of the tutorial: what the surface is and how a
 // single scaffold is invoked on it. Everything below this (the seven functions,
-// the trajectory diagram) is shared verbatim between the two variants.
-type Variant = 'editor' | 'chat';
+// the trajectory diagram) is shared verbatim between the variants. 'cheatsheet'
+// is the plain chat's version: it has no scaffold UI, so only its intro differs
+// (and it skips the demo video). It deliberately offers no example prompts: the
+// study observes how participants phrase the scaffolds themselves.
+type Variant = 'editor' | 'chat' | 'cheatsheet';
 
 export function TutorialView({
     variant = 'editor',
@@ -108,6 +127,7 @@ export function TutorialView({
 }) {
     const [zoomedSrc, setZoomedSrc] = useState<string | null>(null);
     const groups: ScaffoldGroup[] = ['divergent', 'convergent'];
+    const cheatsheet = variant === 'cheatsheet';
 
     return (
         <div className="tutorial-view">
@@ -115,7 +135,7 @@ export function TutorialView({
                 {onGetStarted && (
                     <div className="tutorial-cta-bar">
                         <span className="tutorial-cta-hint">
-                            A quick tour of how the scaffolding functions work.
+                            A quick tour of how the scaffolding moves work.
                         </span>
                         <button type="button" className="tutorial-cta" onClick={onGetStarted}>
                             Get started →
@@ -123,29 +143,42 @@ export function TutorialView({
                     </div>
                 )}
                 <h2 className="tutorial-section-title">What this is</h2>
-                {variant === 'chat' ? (
+                {cheatsheet ? (
+                    <>
+                        <p className="tutorial-intro">
+                            This is a chat workspace for developing research ideas. You think your idea out loud
+                            in conversation with the AI assistant, which can push it forward by sharpening,
+                            expanding, combining, or evaluating what you've said.
+                        </p>
+                        <p className="tutorial-intro">
+                            Below are seven <strong>scaffolding moves</strong>, common ways to develop a
+                            research idea. Use them as a guide: whenever one fits where your idea is, ask the
+                            assistant for it in your own words.
+                        </p>
+                    </>
+                ) : variant === 'chat' ? (
                     <>
                         <p className="tutorial-intro">
                             This is a chat workspace for developing research ideas. You think your idea
-                            out loud in conversation, then call on AI <strong>scaffolding functions</strong> to push
+                            out loud in conversation, then call on AI <strong>scaffolding moves</strong> to push
                             it forward by sharpening, expanding, combining, or evaluating what you've
                             said, always grounded in your own words and the literature.
                         </p>
                         <p className="tutorial-intro">
-                            Every function follows the same three-step pattern, all from the message box:
+                            Every move follows the same three-step pattern, all from the message box:
                         </p>
                         <ol className="tutorial-steps">
                             <li>
                                 <strong>Invoke</strong> — type <code>/</code> in the message box to open the menu
-                                of scaffolding functions, then pick one (arrow keys and Enter, or click). The
-                                chosen function appears as a chip in the composer and colors the message it produces.
+                                of scaffolding moves, then pick one (arrow keys and Enter, or click). The
+                                chosen move appears as a chip in the composer and colors the message it produces.
                             </li>
                             <li>
                                 <strong>Set it up — right in the composer.</strong> Type your own direction or
-                                focus, or pick from the AI-suggested options that appear. Some functions ask you
+                                focus, or pick from the AI-suggested options that appear. Some moves ask you
                                 to point at what to work on: <strong>highlight a passage</strong> in a message
                                 (Decompose), <strong>select messages</strong> to combine (Synthesize), or
-                                <strong> search papers</strong> to attach (Elaborate). By default a function works
+                                <strong> search papers</strong> to attach (Elaborate). By default a move works
                                 on the recent conversation; to point it at one specific reply, mark that reply
                                 with <em>Use as target</em>.
                             </li>
@@ -159,20 +192,20 @@ export function TutorialView({
                     <>
                         <p className="tutorial-intro">
                             This is a writing workspace for developing research ideas. You draft your idea
-                            as a normal document, then call on AI <strong>scaffolding functions</strong> to push
+                            as a normal document, then call on AI <strong>scaffolding moves</strong> to push
                             specific parts of it forward by sharpening, expanding, combining, or evaluating
                             what you've written, always grounded in your own text and the literature.
                         </p>
                         <p className="tutorial-intro">
-                            Every function follows the same three-step pattern:
+                            Every move follows the same three-step pattern:
                         </p>
                         <ol className="tutorial-steps">
                             <li>
                                 <strong>Annotate</strong> — highlight the passage you want to work on. A small
-                                menu of scaffolding functions appears above your selection.
+                                menu of scaffolding moves appears above your selection.
                             </li>
                             <li>
-                                <strong>Configure</strong> — pick a function to annotate the passage, then refine
+                                <strong>Configure</strong> — pick a move to annotate the passage, then refine
                                 its options in the side panel (e.g. which sub-concepts to keep, which papers to
                                 ground in, which critique criteria to apply).
                             </li>
@@ -184,16 +217,21 @@ export function TutorialView({
                     </>
                 )}
 
-                <p className="tutorial-intro">See the full flow in action:</p>
-                <video
-                    className="tutorial-video"
-                    src={toolDemo}
-                    controls
-                    playsInline
-                    preload="metadata"
-                />
+                {/* The demo video shows the scaffold UI, which the plain chat does not have. */}
+                {!cheatsheet && (
+                    <>
+                        <p className="tutorial-intro">See the full flow in action:</p>
+                        <video
+                            className="tutorial-video"
+                            src={toolDemo}
+                            controls
+                            playsInline
+                            preload="metadata"
+                        />
+                    </>
+                )}
 
-                <h2 className="tutorial-section-title">The seven scaffolding functions</h2>
+                <h2 className="tutorial-section-title">The seven scaffolding moves</h2>
                 <p className="tutorial-intro">
                     The scaffolds come in two families, following the two modes of creative thinking
                     (Guilford, 1967). <strong>Divergent</strong> scaffolds expand your idea space;
@@ -225,6 +263,9 @@ export function TutorialView({
                                             {s.name}
                                         </h4>
                                         <p>{s.description}</p>
+                                        <p className="tutorial-scaffold-when">
+                                            <strong>When to use:</strong> {s.whenToUse}
+                                        </p>
                                     </div>
                                 </div>
                             ))}
@@ -234,7 +275,7 @@ export function TutorialView({
                 <h2 className="tutorial-section-title">Chaining scaffolds into an idea trajectory</h2>
                 <p className="tutorial-intro">
                     No single scaffold develops an idea on its own. The power comes from <strong>chaining</strong> them:
-                    the text one function produces becomes the passage you hand to the next, so each move builds on
+                    the text one move produces becomes the passage you hand to the next, so each move builds on
                     the state the previous move left behind. A rough note grows into a developed idea through a
                     sequence of these small, deliberate steps.
                 </p>
@@ -259,15 +300,15 @@ export function TutorialView({
                     <strong style={{ color: '#ec4899' }}> Synthesize</strong> fuses those two strands into a single
                     construct; and <strong style={{ color: '#ef4444' }}>Critique</strong> stress-tests that construct
                     into a validated idea. Notice that every arrow starts from text an earlier scaffold wrote — that
-                    is what chaining means in practice. The exact path is up to you: the same seven functions compose
+                    is what chaining means in practice. The exact path is up to you: the same seven moves compose
                     into as many trajectories as there are ideas.
                 </p>
 
                 {/* <h2 className="tutorial-section-title">Suggest</h2>
                 <p className="tutorial-intro">
-                    Not sure where to apply a function? <strong>Suggest</strong> reads your whole document
+                    Not sure where to apply a move? <strong>Suggest</strong> reads your whole document
                     and recommends a set of moves for you: pairing specific passages with the scaffolding
-                    function that would help most, each with a short rationale. Suggestions appear as inline
+                    move that would help most, each with a short rationale. Suggestions appear as inline
                     ghost highlights you can hover to read; apply them one at a time to build on the
                     recommended direction, or regenerate for a different set.
                 </p> */}
