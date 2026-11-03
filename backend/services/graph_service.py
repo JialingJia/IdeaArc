@@ -40,11 +40,14 @@ llm = ChatBedrock(
     # model_id="qwen.qwen3-next-80b-a3b",
     # model_id="minimax.minimax-m2",
     # model_id="us.anthropic.claude-haiku-4-5-20251001-v1:0",
-    model_id="us.anthropic.claude-sonnet-4-6",
+    # model_id="us.anthropic.claude-sonnet-4-6",
+    model_id="us.anthropic.claude-sonnet-5-5",
     region_name=os.environ.get("AWS_DEFAULT_REGION", "us-east-2"),
     beta_use_converse_api=True,
     max_tokens=8192,
-    model_kwargs={"temperature": 0.7}
+    # Sonnet 5.5 rejects `temperature` (deprecated for this model); restore it
+    # only when switching back to an older model above.
+    # model_kwargs={"temperature": 0.7}
 )
 
 CONCEPT_EXTRACTION_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=5)

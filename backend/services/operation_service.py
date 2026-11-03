@@ -4,7 +4,7 @@ import threading
 import concurrent.futures
 import arxiv
 
-from services.search_service import fetch_article_abstract, fetch_article_fulltext, hybrid_search, DEFAULT_SEARCH_LIMIT
+from services.search_service import fetch_article_abstract, fetch_article_fulltext, hybrid_search, DEFAULT_SEARCH_LIMIT, find_framework_source_candidates, find_wikipedia_framework_article, WikipediaRateLimited
 from services.graph_service import ingest_paper_unified, _is_real_abstract, ingest_selected_candidates, record_search_candidates, peek_search_candidates
 from services.status_bus import emit_status
 from agents.text_agent import _run_chain, clean_json_string, parse_llm_json
@@ -123,13 +123,13 @@ _TAXONOMY_PERSONA = (
     "You are an expert in academic research frameworks and theoretical literature. "
     "Given a SINGLE concept or term, identify the established theoretical frameworks, models, "
     "theories, or taxonomies that scholars use to conceptualize, classify, measure, or study it. "
-    "Be generous but accurate: most substantive academic concepts are addressed by at least one "
-    "recognized framework — surface the strongest 1-3 that genuinely apply. "
-    "Return a JSON object where each key is 'Framework Name (Author(s), Year)' and the value is "
+    "List up to 5 candidates, strongest first; each will be checked against the published "
+    "literature, so only name frameworks you are confident exist. "
+    "Return a JSON object where each key is 'Framework Name (First Author Surname, Year)' — the "
+    "work that introduced the framework, with its original publication year — and the value is "
     "an array of that framework's main sub-types, dimensions, or constituent constructs. "
-    "Prefer well-known, widely-cited frameworks and use real author/year attributions; do NOT "
-    "invent framework or author names. "
-    "Only return an empty JSON object {} if the term is truly not a scholarly concept. "
+    "Do NOT invent framework or author names. "
+    "Return an empty JSON object {} if the term is not a scholarly concept. "
     "Return ONLY the JSON object — no markdown, no preamble, no explanation."
 )
 
@@ -157,19 +157,132 @@ def _extract_literal_concepts(selected_text: str) -> list:
     return []
 
 
-_MAX_FRAMEWORKS_PER_CONCEPT = 3  # hard cap; the persona targets 1-3
+_MAX_FRAMEWORKS_PER_CONCEPT = 3  # hard cap on VERIFIED frameworks shown per concept
+
+# Verified source paper for each framework label returned to the client, keyed by
+# the exact label, so finalize can cite it. Rebuilt on demand if the server restarts.
+_FRAMEWORK_SOURCES: dict = {}
+_FRAMEWORK_SOURCES_LOCK = threading.Lock()
+_FRAMEWORK_TITLE_STOPWORDS = {
+    "theory", "theories", "model", "models", "framework", "of", "the", "and", "in", "a", "an",
+    "for", "to", "on", "types", "type", "dimensions", "stages", "two", "three", "four", "five",
+    "six", "seven", "process", "approach", "taxonomy", "effect", "scale", "index", "unified",
+}
+
+_FRAMEWORK_JUDGE_PERSONA = (
+    "You check citations for theoretical frameworks. For each framework you get a few candidate "
+    "publications found by author and year. Pick the candidate that is the work which introduced "
+    "the framework or is its standard citation (a later book or paper by the same author restating "
+    "the framework also counts). Pick 0 if no candidate is that work: same author but a different "
+    "topic does NOT count. Return ONLY a strict JSON object mapping each framework label exactly as "
+    "given to the chosen candidate number (integer)."
+)
+
+
+def _parse_framework_label(label: str):
+    """'Name (Surname et al., 1992)' -> (name, surname, 1992); missing parts -> '' / None."""
+    m = re.match(r'^(.*?)\s*\(([^()]*?)(?:,\s*(\d{4}))?\)\s*$', (label or '').strip())
+    if not m:
+        return (label or '').strip(), '', None
+    first = re.split(r'\s*(?:&|,|;| and |et al\.?)\s*', m.group(2))[0].strip()
+    return m.group(1).strip(), (first.split()[-1] if first else ''), (int(m.group(3)) if m.group(3) else None)
+
+
+def _framework_keywords(name: str) -> list:
+    return [w for w in re.findall(r'[a-z]+', name.lower())
+            if w not in _FRAMEWORK_TITLE_STOPWORDS and len(w) > 2]
+
+
+def _framework_candidates(label: str) -> list:
+    name, surname, year = _parse_framework_label(label)
+    if not surname or not year:
+        return []
+    return find_framework_source_candidates(surname, year, _framework_keywords(name))
+
+
+def _framework_wikipedia(label: str):
+    name, surname, _ = _parse_framework_label(label)
+    return find_wikipedia_framework_article(name, surname, _framework_keywords(name))
+
+
+def _verify_frameworks(frameworks: dict, limit: int = _MAX_FRAMEWORKS_PER_CONCEPT) -> dict:
+    """Keep only frameworks whose source can be found — the original publication via
+    OpenAlex (model-judged), else a dedicated Wikipedia article — in their original
+    order, capped at `limit`. Each kept label's source is cached for finalize."""
+    labels = [k for k, v in (frameworks or {}).items() if isinstance(v, list)]
+    if not labels:
+        return {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+        candidates = dict(zip(labels, ex.map(_framework_candidates, labels)))
+    listing = []
+    for label in labels:
+        if not candidates[label]:
+            continue
+        lines = [f'Framework: "{label}"']
+        for i, c in enumerate(candidates[label], start=1):
+            lines.append(f"  {i}. {', '.join((c.get('authors') or [])[:3])} ({c.get('year')}). {c.get('title')}")
+        listing.append("\n".join(lines))
+    picks = {}
+    if listing:
+        try:
+            picks = parse_llm_json(_run_chain(_FRAMEWORK_JUDGE_PERSONA, "\n\n".join(listing),
+                                              status="Checking framework sources…")) or {}
+        except Exception as e:
+            print(f"[decompose/frameworks] source check failed: {e}")
+    sources = {}
+    for label in labels:
+        try:
+            idx = int(picks.get(label, 0)) if isinstance(picks, dict) else 0
+        except (TypeError, ValueError):
+            idx = 0
+        if 1 <= idx <= len(candidates[label]):
+            sources[label] = candidates[label][idx - 1]
+    # Fallback: a dedicated Wikipedia article for frameworks OpenAlex could not
+    # source (typically classic theories first published as books).
+    # Sequential on purpose: Wikipedia rate-limits parallel anonymous requests.
+    for label in [label for label in labels if label not in sources]:
+        try:
+            article = _framework_wikipedia(label)
+        except WikipediaRateLimited:
+            print("[decompose/frameworks] Wikipedia rate-limited; skipping remaining fallbacks")
+            break
+        if article:
+            sources[label] = article
+    kept = {}
+    for label in labels:
+        source = sources.get(label)
+        if not source:
+            print(f"[decompose/frameworks] dropped unverified framework: {label}")
+            continue
+        record_search_candidates([source])
+        with _FRAMEWORK_SOURCES_LOCK:
+            _FRAMEWORK_SOURCES[label] = source
+        kept[label] = frameworks[label]
+        if len(kept) >= limit:
+            break
+    return kept
+
+
+def _framework_source(label: str):
+    """Cached verified source for a framework label; re-verifies if the cache was lost."""
+    with _FRAMEWORK_SOURCES_LOCK:
+        if label in _FRAMEWORK_SOURCES:
+            return _FRAMEWORK_SOURCES[label]
+    _verify_frameworks({label: []}, limit=1)
+    with _FRAMEWORK_SOURCES_LOCK:
+        return _FRAMEWORK_SOURCES.get(label)
 
 
 def _frameworks_for_concept(concept: str) -> dict:
-    """Framework->subtypes map for one concept ({} if none well-known). Capped at 3."""
+    """Verified framework->subtypes map for one concept ({} if none can be sourced)."""
     raw = _run_chain(_TAXONOMY_PERSONA, f"Concept: {concept}")
     try:
         d = parse_llm_json(raw)
         if not isinstance(d, dict):
             return {}
-        return dict(list(d.items())[:_MAX_FRAMEWORKS_PER_CONCEPT])
     except Exception:
         return {}
+    return _verify_frameworks(d)
 
 
 def _frameworks_for_concepts(concepts: list) -> dict:
@@ -208,7 +321,7 @@ def _more_frameworks_for_concept(concept: str, existing: list) -> dict:
         return {}
     ex = {str(e).strip().lower() for e in (existing or [])}
     filtered = {k: v for k, v in d.items() if isinstance(v, list) and k.strip().lower() not in ex}
-    return dict(list(filtered.items())[:_MAX_FRAMEWORKS_PER_CONCEPT])
+    return _verify_frameworks(filtered)
 
 
 def _enrich_with_papers(graph, node_id: str, query: str, max_papers: int = 8):
@@ -489,6 +602,41 @@ def _format_citable_context(graph, selected_ids, start_index: int = 1):
         })
 
     return "\n\n".join(abstracts_parts), "\n".join(refs_parts), paper_ids, refs_structured
+
+
+_ASSOCIATE_QUERY_PERSONA = (
+    "You write academic search queries. Given a suggested cross-disciplinary connection, "
+    "output ONE short search query (3-6 words) for the key concept or mechanism in the OTHER "
+    "field it points to. Use only that field's own terms; do NOT include the research topic "
+    "it is being applied to. Reply with the query only, no quotes or punctuation."
+)
+
+
+def _associated_field_papers(graph, seed: str, max_papers: int = 5):
+    """Associate grounding: search the associated field named by the starting point.
+    Returns (abstracts_ctx, refs_text, paper_ids, refs_structured); empty on failure.
+    Hits are only stashed as candidates; the caller persists the ones actually cited."""
+    try:
+        query = _run_chain(_ASSOCIATE_QUERY_PERSONA, f"Connection: {seed.strip()[:500]}",
+                           status="Choosing what to search for…")
+        query = re.sub(r'<think>.*?</think>', '', query, flags=re.DOTALL).strip().splitlines()[0]
+        query = query.strip(' "\'.')[:100]
+        if not query:
+            return "", "", [], []
+        print(f"[associate-node] Associated-field search query: {query}")
+        emit_status("Searching papers in the associated field…")
+        results = hybrid_search(query, limit=10)
+        record_search_candidates(results)
+        ids = [r.get("id") for r in results if r.get("id")]
+        # Over-fetch: _format_citable_context drops title-only papers; then re-format
+        # just the first max_papers usable ones so the prompt stays small.
+        ctx = _format_citable_context(graph, ids)
+        if len(ctx[2]) > max_papers:
+            ctx = _format_citable_context(graph, ctx[2][:max_papers])
+        return ctx
+    except Exception as e:
+        print(f"[associate-node] associated-field search failed: {e}")
+        return "", "", [], []
 
 
 def _build_paper_section(abs_ctx: str) -> str:
@@ -786,22 +934,48 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
 
             if append_explanations:
                 # ROUTE 1 — Theory-grounded concepts: canonical definitions straight
-                # from the framework. No gap-aware enrich, no literature lookup.
+                # from the framework, cited to the framework's VERIFIED source
+                # publication (found when the framework was listed). No gap-aware enrich.
+                theory_refs = []
                 if theory_concepts:
                     lines = [
                         "For each concept below, provide its canonical one-sentence academic definition "
                         "exactly as established in the referenced theoretical framework. "
                         "Do NOT situate it in any broader context — return only the definition the framework gives it. "
+                        "When a 'Cite as' hint is given, end the definition with that citation copied EXACTLY "
+                        "(author-year immediately followed by the [PAPER:<id>] tag, no space between). "
+                        "When no hint is given, include no citation. "
                         "Return ONLY a strict JSON object mapping concept names to definition strings."
                     ]
                     for concept in theory_concepts:
-                        lines.append(f'- "{concept}" from {concept_to_framework[concept]}')
+                        framework = concept_to_framework[concept]
+                        src = _framework_source(framework)
+                        hint = ""
+                        if src:
+                            yr = src.get("year")
+                            if src.get("venue") == "Wikipedia":
+                                hint = f" | Cite as: (Wikipedia, \"{src.get('title', '')}\")[PAPER:{src['id']}]"
+                            else:
+                                who = _apa_author_string(src.get("authors") or [])
+                                hint = f" | Cite as: ({who}, {yr})[PAPER:{src['id']}]" if yr else f" | Cite as: ({who})[PAPER:{src['id']}]"
+                            if all(r["paperId"] != src["id"] for r in theory_refs):
+                                theory_refs.append({
+                                    "paperId": src["id"],
+                                    "authors": src.get("authors") or [],
+                                    "year": yr if isinstance(yr, int) else None,
+                                    "title": src.get("title", ""),
+                                    "venue": src.get("venue", ""),
+                                    "url": src.get("url", ""),
+                                })
+                        lines.append(f'- "{concept}" from {framework}{hint}')
                     theory_result = _run_chain(_OP_CFG["decompose-explain"]["persona"], "\n".join(lines))
                     try:
                         explanations.update(parse_llm_json(theory_result))
                     except Exception:
                         for c in theory_concepts:
                             explanations[c] = ""
+                    if theory_refs:
+                        ingest_selected_candidates(graph, _cited_paper_ids(theory_result), link_to_node=node_id)
 
                 # ROUTE 2 — Domain concepts: context-situated explanations grounded in
                 # literature. Gap-aware enrich runs ONLY here, and only when there are
@@ -838,6 +1012,10 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                             explanations[c] = ""
                     # Persist ONLY the papers the explanations actually cite.
                     ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
+
+                refs_structured = theory_refs + [r for r in refs_structured
+                                                 if all(t["paperId"] != r.get("paperId") for t in theory_refs)]
+                p_ids = [r["paperId"] for r in theory_refs if r["paperId"] not in p_ids] + p_ids
 
             return {"output": {"explanations": explanations}, "refs": refs, "paperIds": p_ids, "refsStructured": refs_structured}
 
@@ -972,17 +1150,52 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
     elif operation in ("associate-node", "think-outside-the-box-node"):
         seed = user_input.get("seed", "") if isinstance(user_input, dict) else ""
         seed_section = f"\nOptional starting point to steer this: {seed}" if seed else ""
+        # Chat sends no selected text unless the user targeted a message; name the
+        # subject explicitly instead of leaving a blank "Selected text" line.
+        subject = (
+            f"Selected text to develop: {selected_text}" if (selected_text or "").strip()
+            else "No text is selected. Develop the idea's current direction, focusing on "
+                 "the most recent turns of the conversation."
+        )
+        # Associate only: ground "What we can learn" in real work from the ASSOCIATED
+        # field (never the user's own topic, which would pull the connection back home).
+        # One concept-only search, no agent loop; skipped when no starting point names
+        # the concept, in which case the prompt forbids citations.
+        abstracts_ctx, refs_text, paper_ids, refs_structured = "", "", [], []
+        node_id = context.get("nodeId", "") if isinstance(context, dict) else ""
+        if operation == "associate-node" and seed.strip():
+            abstracts_ctx, refs_text, paper_ids, refs_structured = _associated_field_papers(graph, seed)
+        paper_section = ""
+        if operation == "associate-node":
+            paper_section = _build_paper_section(abstracts_ctx) + (
+                "\nCitation scope for this task: cite ONLY inside the 'What we can learn' section, and "
+                "only where a listed abstract directly supports that insight. Never cite in 'Why it "
+                "connects' or 'How to improve the idea'. Keep 'What we can learn' to 2-3 bullets no "
+                "matter how many papers are listed: choose the strongest insights, cite at most one "
+                "or two papers per bullet, and leave the rest uncited.\n" if abstracts_ctx else ""
+            )
         prompt = (
             f"Idea Title: {node_content.get('title')}\n"
             f"Idea Description: {_strip_cite_tags(node_content.get('description', ''))}\n"
-            f"Selected text to develop: {selected_text}"
+            f"{subject}"
             f"{seed_section}"
+            f"{paper_section}"
         )
         result = _run_chain(cfg["persona"], prompt)
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = parse_llm_json(result)
-        return {"output": result_json, "refs": "", "paperIds": [], "refsStructured": []}
+        if paper_ids:
+            # Persist ONLY the papers the development actually cites.
+            ingest_selected_candidates(graph, _cited_paper_ids(result), link_to_node=node_id)
+        if isinstance(result_json, dict):
+            # The frontend markdown renderer splits blocks on blank lines, so a section
+            # label directly followed by its bullets would render the "- " literally.
+            result_json["description"] = re.sub(
+                r'(\*\*(?:Why it connects|What we can learn|The hidden assumption|What flipping it reveals'
+                r'|How to improve the idea)\*\*:?)[ \t]*\n(?!\s*\n)',
+                r'\1\n\n', result_json.get("description") or "")
+        return {"output": result_json, "refs": refs_text, "paperIds": paper_ids, "refsStructured": refs_structured}
 
     # -----------------------------------------------------------------------
     # ASSOCIATE-SEED / THINK-OUTSIDE-THE-BOX-SEED — 3 conversation starters.

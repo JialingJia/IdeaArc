@@ -43,6 +43,14 @@ interface ChatMessage {
 // conversation turns (both sides) instead of the static editor document, so it
 // builds on what was just discussed.
 const RECENT_CONTEXT_MESSAGES = 6;
+// Placeholder title for a fresh conversation; replaced by an auto-generated title
+// once TITLE_AFTER_EXCHANGES replies have come back (a title the user typed is
+// never overwritten).
+const NEW_CHAT_TITLE = 'New chat';
+const TITLE_AFTER_EXCHANGES = 3;
+// Hide the editor entrances (header "Editor" button and per-message "Add to editor")
+// so chat participants stay in the chat interface.
+const SHOW_EDITOR_ENTRANCE = false;
 
 const FRAME_TYPE_LABELS: Record<string, string> = {
     gap: 'Gap', tension: 'Tension', anomaly: 'Anomaly', design: 'Design Problem',
@@ -142,7 +150,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
     const createConversation = () => {
         const id = uuidv4();
-        addTab({ id, title: 'New chat', content: '', historyCursor: null });
+        addTab({ id, title: NEW_CHAT_TITLE, content: '', historyCursor: null });
         setActiveTab(id);
     };
     // Load a ready-made example idea into a fresh conversation (tool-learning phase),
@@ -185,10 +193,16 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [conversations.length]);
 
-    // Tracks which tab the in-state chatHistory currently belongs to, so the save
-    // effect never writes one tab's transcript into another's key during a switch.
-    const loadedTabRef = useRef<string | null | undefined>(activeTabId);
+    // Which tab the in-state chatHistory belongs to. On a tab switch the transcript is
+    // swapped during render (below), so no effect ever sees the new activeTabId paired
+    // with the previous tab's messages — which used to let the save effect write the
+    // old transcript over a freshly seeded example or a new chat.
+    const [historyTabId, setHistoryTabId] = useState<string | null | undefined>(activeTabId);
     const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => loadHistory(activeTabId));
+    if (historyTabId !== activeTabId) {
+        setHistoryTabId(activeTabId);
+        setChatHistory(loadHistory(activeTabId));
+    }
 
     const [chatInput, setChatInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -522,10 +536,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         return acc;
     }, [chatHistory]);
 
-    // Swap the visible transcript when the active tab changes.
+    // The transcript itself is swapped during render (see historyTabId).
     useEffect(() => {
-        loadedTabRef.current = activeTabId;
-        setChatHistory(loadHistory(activeTabId));
         // Switching conversations: jump straight to the most recent message once the
         // new history has painted (rAF), bypassing the near-bottom auto-scroll gate.
         const raf = requestAnimationFrame(() =>
@@ -537,7 +549,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     useEffect(() => {
         // Only persist once chatHistory belongs to the current tab, so a tab switch
         // doesn't overwrite the new tab's stored history with the previous one.
-        if (!activeTabId || loadedTabRef.current !== activeTabId) return;
+        if (!activeTabId || historyTabId !== activeTabId) return;
         try {
             localStorage.setItem(historyKey(activeTabId), JSON.stringify(chatHistory));
         } catch (err) {
@@ -550,7 +562,38 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         // request. The view no longer moves on every streaming update; the reader
         // stays wherever they scrolled. (Conversation switches still jump to the
         // latest message via the rAF in the activeTabId effect above.)
-    }, [chatHistory, activeTabId]);
+    }, [chatHistory, activeTabId, historyTabId]);
+
+    // Auto-name a "New chat" once TITLE_AFTER_EXCHANGES replies have finished, so the
+    // title reflects where the conversation went rather than just its first line.
+    // Asks the backend for a short topic title from those exchanges; falls back to the
+    // first line of the user's first message. Re-checks the title before writing so a
+    // rename made while the request was in flight wins.
+    const titledTabsRef = useRef<Set<string>>(new Set());
+    useEffect(() => {
+        if (!activeTabId || historyTabId !== activeTabId || isLoading) return;
+        if (activeTab?.title !== NEW_CHAT_TITLE || titledTabsRef.current.has(activeTabId)) return;
+        const text = (m: ChatMessage) => (m.plainText || m.content || '').trim();
+        const replies = chatHistory.filter((m) => m.role === 'assistant' && text(m));
+        if (replies.length < TITLE_AFTER_EXCHANGES) return;
+        titledTabsRef.current.add(activeTabId);
+        const tabId = activeTabId;
+        const lastIncluded = chatHistory.indexOf(replies[TITLE_AFTER_EXCHANGES - 1]);
+        const messages = chatHistory.slice(0, lastIncluded + 1)
+            .filter((m) => text(m))
+            .map((m) => ({ role: m.role, content: text(m) }));
+        const firstLine = (messages.find((m) => m.role === 'user')?.content || '').split('\n')[0];
+        const fallback = firstLine.length > 50 ? `${firstLine.slice(0, 50).trimEnd()}…` : firstLine;
+        apiFetch('/api/agent/title', { method: 'POST', body: JSON.stringify({ messages }) })
+            .then((res) => (res.ok ? res.json() : null))
+            .catch(() => null)
+            .then((data) => {
+                const title = (data?.title || '').trim() || fallback;
+                const tab = useEditorStore.getState().tabs.find((t) => t.id === tabId);
+                if (tab && tab.title === NEW_CHAT_TITLE && title) updateTabContent(tabId, tab.content, title);
+            });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chatHistory, activeTabId, historyTabId, isLoading, activeTab?.title]);
 
     const handleClearChat = async () => {
         if (window.confirm('Clear this chat? This will erase the message history and the knowledge graph for this idea.')) {
@@ -1216,13 +1259,15 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                     <span className="chat-header-title"><MessageSquare size={14} /> {activeTab?.title || 'New chat'}</span>
                     {/* Same pair, same order, same icons as the editor toolbar. */}
                     <div className="session-actions">
-                        <button
-                            className="session-btn"
-                            onClick={() => navigate(isBaseline ? '/editor/plain' : '/editor/scaffold')}
-                            title="Switch to the editor interface"
-                        >
-                            <FileText size={14} /> Editor
-                        </button>
+                        {SHOW_EDITOR_ENTRANCE && (
+                            <button
+                                className="session-btn"
+                                onClick={() => navigate(isBaseline ? '/editor/plain' : '/editor/scaffold')}
+                                title="Switch to the editor interface"
+                            >
+                                <FileText size={14} /> Editor
+                            </button>
+                        )}
                         {!isBaseline && (
                             <button
                                 className="session-btn"
@@ -1359,21 +1404,23 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                                         {copiedId === msg.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
                                                         {copiedId === msg.id ? 'Copied' : 'Copy'}
                                                     </button>
-                                                    <button
-                                                        onClick={() => handleAddToEditor(msg)}
-                                                        style={{
-                                                            display: 'flex', alignItems: 'center', gap: '4px',
-                                                            background: 'none', border: '1px solid #e2e8f0',
-                                                            borderRadius: '4px', padding: '4px 8px',
-                                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
-                                                            transition: 'all 0.2s', backgroundColor: addedId === msg.id ? '#f0fdf4' : 'transparent',
-                                                            borderColor: addedId === msg.id ? '#bbf7d0' : '#e2e8f0'
-                                                        }}
-                                                        title="Append this message to the editor document"
-                                                    >
-                                                        {addedId === msg.id ? <Check size={12} color="#16a34a" /> : <FilePlus size={12} />}
-                                                        {addedId === msg.id ? 'Added' : 'Add to editor'}
-                                                    </button>
+                                                    {SHOW_EDITOR_ENTRANCE && (
+                                                        <button
+                                                            onClick={() => handleAddToEditor(msg)}
+                                                            style={{
+                                                                display: 'flex', alignItems: 'center', gap: '4px',
+                                                                background: 'none', border: '1px solid #e2e8f0',
+                                                                borderRadius: '4px', padding: '4px 8px',
+                                                                fontSize: '11px', color: '#64748b', cursor: 'pointer',
+                                                                transition: 'all 0.2s', backgroundColor: addedId === msg.id ? '#f0fdf4' : 'transparent',
+                                                                borderColor: addedId === msg.id ? '#bbf7d0' : '#e2e8f0'
+                                                            }}
+                                                            title="Append this message to the editor document"
+                                                        >
+                                                            {addedId === msg.id ? <Check size={12} color="#16a34a" /> : <FilePlus size={12} />}
+                                                            {addedId === msg.id ? 'Added' : 'Add to editor'}
+                                                        </button>
+                                                    )}
                                                     {!isBaseline && (
                                                     <button
                                                         onClick={() => setTargetMessageId(targetMessageId === msg.id ? null : msg.id)}

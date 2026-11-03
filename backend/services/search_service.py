@@ -1,5 +1,6 @@
 import os
 import re
+import unicodedata
 import requests
 import arxiv
 import math
@@ -100,6 +101,129 @@ def search_arxiv(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list:
 def _normalize_title(title: str) -> str:
     """Lowercase and strip punctuation for deduplication comparison."""
     return re.sub(r'[^a-z0-9 ]', '', (title or '').lower()).strip()
+
+
+def find_framework_source_candidates(surname: str, year: int, keywords: list, limit: int = 5) -> list:
+    """Candidate source works for a named theoretical framework: works whose author
+    list contains `surname`, published within +/-2 years of `year`, with at least
+    one of `keywords` in the title, most-cited first. Returns standardized paper
+    dicts (abstract may be empty — foundational books often have none)."""
+    params = {
+        "filter": f"raw_author_name.search:{surname},publication_year:{year - 2}-{year + 2}",
+        "search": " ".join(keywords),
+        "sort": "cited_by_count:desc",
+        "per-page": 25,
+    }
+    if OPENALEX_KEY:
+        params["api_key"] = OPENALEX_KEY
+    try:
+        response = requests.get("https://api.openalex.org/works", params=params,
+                                headers={"mailto": "ideatracker@example.com"}, timeout=10)
+        response.raise_for_status()
+        works = response.json().get("results", [])
+    except Exception as e:
+        print(f"Framework source lookup error: {e}")
+        return []
+
+    def _ascii(s: str) -> str:
+        return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+
+    out = []
+    for r in works:
+        authors = [(a.get("author") or {}).get("display_name", "") for a in r.get("authorships", [])]
+        surnames = [_ascii(a).split()[-1] for a in authors if _ascii(a).split()]
+        title = r.get("title") or ""
+        if _ascii(surname) not in surnames:
+            continue
+        if keywords and not any(k in _ascii(title) for k in keywords):
+            continue
+        venue = ""
+        loc = r.get("primary_location") or {}
+        if loc.get("source"):
+            venue = loc["source"].get("display_name", "")
+        out.append({
+            "id": f"openalex:{r.get('id', '').split('/')[-1]}",
+            "title": title,
+            "url": r.get("doi") or loc.get("landing_page_url") or "",
+            "abstract": reconstruct_abstract(r.get("abstract_inverted_index") or {}),
+            "authors": authors,
+            "year": r.get("publication_year", 0),
+            "venue": venue,
+            "cited_by_count": r.get("cited_by_count", 0),
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+_WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
+# Wikimedia asks API clients to identify themselves with contact details; set
+# WIKIPEDIA_CONTACT (an email or URL) in .env to add it to the User-Agent.
+_WIKIPEDIA_HEADERS = {"User-Agent": "IdeaTracker/1.0 (research ideation prototype"
+                      + (f"; {os.environ['WIKIPEDIA_CONTACT']}" if os.environ.get("WIKIPEDIA_CONTACT") else "")
+                      + ")"}
+
+
+class WikipediaRateLimited(Exception):
+    """Wikipedia answered 429; callers should stop issuing requests for now."""
+
+
+def find_wikipedia_framework_article(name: str, surname: str, keywords: list):
+    """A DEDICATED English Wikipedia article for a named framework, or None.
+
+    Fallback grounding for frameworks whose original publication OpenAlex does not
+    surface (often older books). Accepts a search hit only when its title contains
+    most of the framework's topical keywords AND the article intro (or title) names
+    the framework's author, so broad topic articles and unrelated hits are rejected.
+    One API request (search + intros together). Call sequentially: Wikipedia
+    rate-limits parallel anonymous clients; raises WikipediaRateLimited on 429.
+    Returns a standardized paper-like dict (venue "Wikipedia").
+    """
+    if not keywords or not surname:
+        return None
+
+    def _stem(w: str) -> str:
+        return w[:-1] if w.endswith("s") and len(w) > 3 else w
+
+    def _ascii(s: str) -> str:
+        return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+
+    stems = {_stem(k) for k in keywords}
+    try:
+        response = requests.get(_WIKIPEDIA_API, headers=_WIKIPEDIA_HEADERS, timeout=10, params={
+            "action": "query", "generator": "search", "gsrsearch": name, "gsrlimit": 3,
+            "prop": "extracts|info", "exintro": 1, "explaintext": 1, "exlimit": 3,
+            "inprop": "url", "format": "json",
+        })
+        if response.status_code == 429:
+            raise WikipediaRateLimited()
+        response.raise_for_status()
+        pages = sorted(response.json().get("query", {}).get("pages", {}).values(),
+                       key=lambda pg: pg.get("index", 99))
+    except WikipediaRateLimited:
+        raise
+    except Exception as e:
+        print(f"Wikipedia framework lookup error: {e}")
+        return None
+    for page in pages:
+        title = page.get("title", "")
+        title_stems = {_stem(w) for w in re.findall(r"[a-z]+", _ascii(title))}
+        if len(stems & title_stems) / len(stems) < 0.6:
+            continue
+        intro = page.get("extract") or ""
+        if _ascii(surname) not in _ascii(f"{title} {intro}"):
+            continue
+        return {
+            "id": f"wikipedia:{page.get('pageid')}",
+            "title": title,
+            "url": page.get("fullurl", ""),
+            "abstract": intro[:1500],
+            "authors": [],
+            "year": None,
+            "venue": "Wikipedia",
+            "cited_by_count": 0,
+        }
+    return None
 
 
 def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> list:

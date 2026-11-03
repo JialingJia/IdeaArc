@@ -48,3 +48,7 @@ npm-debug.log*
 # ─── OS junk ─────────────────────────────────────────────────────────────────
 .DS_Store
 .AppleDouble
+
+# ─── Local research notes ────────────────────────────────────────────────────
+associate-prompt-setup.md
+decompose-framework-grounding.md

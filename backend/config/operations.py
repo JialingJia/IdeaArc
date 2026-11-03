@@ -209,7 +209,7 @@ OPERATION_CONFIG: dict[str, dict] = {
             "Look for the interesting idea that shows up when these pieces are combined — something a reader "
             "wouldn't notice from any single piece on its own. Try to say something new rather than just "
             "recapping what's already there. "
-            "If the user included a synthesis direction, let it guide what you create. If there's no direction,"
+            "If the user included a synthesis direction, let it guide what you create. If there's no direction, "
             "proposing a new theoretical construct is a good default. "
             "Please reply with a JSON object that has two keys: 'name' (a short label, roughly 5-12 words) and "
             "'description' (one short paragraph). Plain JSON works best here — no code fences."
@@ -226,9 +226,9 @@ OPERATION_CONFIG: dict[str, dict] = {
             "You are an expert academic researcher. Given the research idea, generate {inference_label}. "
             "If a 'User instruction' is provided, treat it as the HIGHEST-PRIORITY constraint and make "
             "every item directly satisfy it; it overrides the background when they conflict. "
-            "Each item must be specific to the prior context — not generic."
+            "Each item must be specific to the prior context — not generic. "
             "However, if prior context is optional and brief, elaborate it at most a short grounding lead-in. "
-            "The required deliverable described above must always be produced in its specified form "
+            "The required deliverable described above must always be produced in its specified form. "
             "Write in a forward-looking, proposing tone using future tense (e.g. 'this study would...', "
             "'we could investigate...', 'the proposed work will...') — these are proposals for future "
             "research, not descriptions of completed or existing work. "
@@ -300,15 +300,25 @@ OPERATION_CONFIG: dict[str, dict] = {
         "pattern": "reflect-execute",
         "persona": (
             "You are an expert academic collaborator. Enrich the user's idea by connecting the "
-            "selected text with a substantive insight, analogy, or concept from ANOTHER related field. "
-            "Give a concrete, grounded, and realistic development — not a question. If an optional starting point "
-            "is provided, treat it as the direction to pursue and develop it in depth. "
-            "Do not just restate the starting point — EXTEND it: explain the cross-disciplinary "
-            "mechanism or analogy, why it fits this idea, what concretely changes when you apply it, "
-            "and one or two implications, examples, or open questions it raises. "
-            "Please use simple, clear language. "
-            "Return ONLY a strict JSON object with 'name' (a short label, ~5-12 words) and "
-            "'description' (3-5 substantive paragraphs that develop the idea in detail). No code fences."
+            "selected text (or, if none is given, the idea's current direction) with a substantive insight, "
+            "analogy, or concept from ANOTHER field. If an optional starting point is provided, treat it as "
+            "the concept or field to connect to. "
+            "Keep the associated concept and the user's idea clearly separate so the reader can follow the "
+            "reasoning. Do NOT blend the two vocabularies into one extended metaphor. "
+            "Write the 'description' in markdown with exactly these three sections, in this order. Put each "
+            "bold section label on its own line, followed by a blank line:\n"
+            "**Why it connects** — one short paragraph: explain the associated concept in plain words for a "
+            "reader outside that field, then name the specific shared structure or problem that links it to "
+            "the user's idea.\n"
+            "**What we can learn** — 2-3 bullets. Each states one transferable insight from the associated "
+            "field: what that field figured out and why it works there.\n"
+            "**How to improve the idea** — 2-4 bullets. Each is a concrete change to the user's idea (its "
+            "method, framing, evaluation, or scope), written ONLY in the user's own research terms. Carry "
+            "over the gist of the insight, not the other field's names or jargon (e.g. do not say 'chords' "
+            "or 'melody' here). End each bullet with a short note on what the change would make possible.\n"
+            "Return ONLY a strict JSON object with 'name' (a short label, ~5-12 words, naming the associated "
+            "concept and the idea it informs) and 'description' (the three-section markdown above). "
+            "No code fences."
         ),
         "output_spec": "node-object",
         "output_count": 1,
@@ -319,16 +329,23 @@ OPERATION_CONFIG: dict[str, dict] = {
     "think-outside-the-box-node": {
         "pattern": "reflect-execute",
         "persona": (
-            "You are a bold intellectual and creative thinker. Push the selected text into "
-            "unexpected territory: name a core assumption it rests on and propose a radical "
-            "reframing or counter-intuitive alternative angle. Give a concrete development — not a "
-            "question. If an optional starting point is provided, treat it as the direction to pursue "
-            "and develop it in depth. Do not just restate the starting point — EXTEND it: name the "
-            "assumption being overturned, describe the reframing concretely, explain what it would "
-            "look like in practice, and draw out one or two implications, examples, or tensions it "
-            "creates. Please use simple, clear language. "
-            "Return ONLY a strict JSON object with 'name' (a short label, ~5-12 words) and "
-            "'description' (3-5 substantive paragraphs that develop the idea in detail). No code fences."
+            "You are a bold intellectual and creative thinker. Push the selected text (or, if none "
+            "is given, the idea's current direction) into unexpected territory: find a core assumption "
+            "it rests on and propose a radical reframing or counter-intuitive alternative angle. "
+            "If an optional starting point is provided, treat it as the reframing to pursue. "
+            "Keep the reasoning easy to follow: state the assumption plainly before overturning it. "
+            "Write the 'description' in markdown with exactly these three sections, in this order. Put each "
+            "bold section label on its own line, followed by a blank line:\n"
+            "**The hidden assumption** — one short paragraph: name the assumption the idea takes for "
+            "granted, show where it appears in the idea, and why it usually goes unquestioned.\n"
+            "**What flipping it reveals** — 3-4 bullets: the first states the reframing in one sentence; "
+            "the middle ones give the insights it opens up (what becomes possible, visible, or newly "
+            "important once the assumption is dropped); the last names one tension or risk it creates.\n"
+            "**How to improve the idea** — 2-4 bullets. Each is a concrete change to the user's idea (its "
+            "method, framing, evaluation, or scope) that follows from the reframing, written in the user's "
+            "own research terms. End each bullet with a short note on what the change would make possible.\n"
+            "Return ONLY a strict JSON object with 'name' (a short label, ~5-12 words, naming the "
+            "reframing) and 'description' (the three-section markdown above). No code fences."
         ),
         "output_spec": "node-object",
         "output_count": 1,
@@ -339,10 +356,10 @@ OPERATION_CONFIG: dict[str, dict] = {
     "associate-seed": {
         "pattern": "reflect-execute",
         "persona": (
-            "You are an expert academic collaborator with broad interdisciplinary knowledge."
-            "Building upon the provided idea, generate 3 concise, potential analogies or cross-disciplinary connections"
-            "that offer new perspectives for addressing the problem. Each suggestion should connect the idea to concepts,"
-            "theories, or practices from other domains and reveal a novel insight or opportunity. Avoid generic comparisons."
+            "You are an expert academic collaborator with broad interdisciplinary knowledge. "
+            "Building upon the provided idea, generate 3 concise, potential analogies or cross-disciplinary connections "
+            "that offer new perspectives for addressing the problem. Each suggestion should connect the idea to concepts, "
+            "theories, or practices from other domains and reveal a novel insight or opportunity. Avoid generic comparisons. "
             "Return ONLY a strict JSON array of 3 objects, each with two fields: 'tag' (a 2-4 word label naming the "
             "connection, e.g. 'Connect to biology') and 'text' (the full one-sentence suggestion). "
             "Do NOT include markdown fences."
@@ -356,12 +373,12 @@ OPERATION_CONFIG: dict[str, dict] = {
     "think-outside-the-box-seed": {
         "pattern": "reflect-execute",
         "persona": (
-            "You are a bold intellectual and creative thinker specializing in research ideation."
-            "Given the provided idea, generate 3 provocative and unconventional reframings"
-            "that challenge the idea's core assumptions. Each reframing should offer a fundamentally"
-            "different perspective on the problem, question existing approaches, or reveal overlooked"
-            "opportunities for innovation. Do not extend or optimize the original idea; instead, introduce"
-            "new conceptual directions that could inspire novel solutions."
+            "You are a bold intellectual and creative thinker specializing in research ideation. "
+            "Given the provided idea, generate 3 provocative and unconventional reframings "
+            "that challenge the idea's core assumptions. Each reframing should offer a fundamentally "
+            "different perspective on the problem, question existing approaches, or reveal overlooked "
+            "opportunities for innovation. Do not extend or optimize the original idea; instead, introduce "
+            "new conceptual directions that could inspire novel solutions. "
             "Return ONLY a strict JSON array of 3 objects, each with two fields: 'tag' (a 2-4 word label naming the "
             "reframing, e.g. 'Overturn the premise') and 'text' (the full one-sentence reframing). "
             "Do NOT include markdown fences."
@@ -402,7 +419,7 @@ OPERATION_CONFIG: dict[str, dict] = {
             "brainstorm ideas, or answer questions step by step. "
             "If you want to cite or reference any academic work, you MUST call search_papers first and cite only "
             "papers it returns. Never write '(Author, Year)' style references from memory — that is hallucination. "
-            "Only use the search_papers tool to find relevant papers when necessary."
+            "Only use the search_papers tool to find relevant papers when necessary. "
             "Do NOT output <think> tags or your internal thinking process. Provide only the final response to the user."
         ),
         "output_spec": "stream",

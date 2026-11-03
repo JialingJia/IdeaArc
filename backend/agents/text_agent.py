@@ -28,11 +28,14 @@ llm = ChatBedrock(
     # model_id="openai.gpt-oss-120b-1:0",
     # model_id="qwen.qwen3-next-80b-a3b",
     # model_id="us.anthropic.claude-haiku-4-5-20251001-v1:0",
-    model_id="us.anthropic.claude-sonnet-4-6",
+    # model_id="us.anthropic.claude-sonnet-4-6",
+    model_id="us.anthropic.claude-sonnet-5-5",
     region_name=os.environ.get("AWS_DEFAULT_REGION", "us-east-2"),
     beta_use_converse_api=True,
     max_tokens=8192,
-    model_kwargs={"temperature": 0.7}
+    # Sonnet 5.5 rejects `temperature` (deprecated for this model); restore it
+    # only when switching back to an older model above.
+    # model_kwargs={"temperature": 0.7}
 )
 
 # ---------------------------------------------------------------------------
@@ -56,12 +59,13 @@ _NO_THINK_RULE = (
 )
 
 
-def _run_chain(system_prompt: str, human_prompt: str, **kwargs) -> str:
+def _run_chain(system_prompt: str, human_prompt: str, status: str = "Writing the response…", **kwargs) -> str:
     # Surface the generation phase in the frontend loading indicators. Imported
     # lazily to keep this module importable standalone (e.g. eval harness).
+    # Helper calls that are not the final answer pass their own `status`.
     try:
         from services.status_bus import emit_status
-        emit_status("Writing the response…")
+        emit_status(status)
     except Exception:
         pass
     # Use message objects directly — avoids ChatPromptTemplate parsing

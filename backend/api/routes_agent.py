@@ -167,6 +167,33 @@ def unified_agent():
         return jsonify({"error": str(e)}), 500
 
 
+@agent_bp.route('/title', methods=['POST'])
+def conversation_title():
+    """Short sidebar title for a chat conversation, from its first few exchanges."""
+    from agents.text_agent import _run_chain
+    data = request.json or {}
+    messages = [m for m in (data.get('messages') or []) if (m.get('content') or '').strip()]
+    if not any(m.get('role') == 'user' for m in messages):
+        return jsonify({"title": ""})
+    system = (
+        "You name chat conversations about research ideas. Reply with ONLY a concise "
+        "title of 3 to 7 words that captures the research topic the conversation has "
+        "converged on. No quotes, no trailing punctuation, no prefix like 'Title:'."
+    )
+    # Cap each turn so long scaffold replies don't dominate the prompt.
+    transcript = "\n\n".join(
+        f"{'User' if m.get('role') == 'user' else 'Assistant'}: {m['content'].strip()[:1500]}"
+        for m in messages
+    )
+    try:
+        title = _get_content_text(_run_chain(system, f"Conversation:\n{transcript}")).strip().splitlines()[0]
+        title = re.sub(r'^(title:\s*)', '', title, flags=re.I).strip(' "\'*#.')
+        return jsonify({"title": title[:80]})
+    except Exception as e:
+        print(f"Error in /api/agent/title: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
 @agent_bp.route('/run-stream', methods=['POST'])
 def unified_agent_run_stream():
     """
