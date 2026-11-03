@@ -273,6 +273,21 @@ def agent_stream():
 
     cfg = OPERATION_CONFIG[operation]
     history = get_session_history(session_id)
+    # Session memory lives in-process, so a server restart (or the 48 h idle
+    # eviction) empties it while the client still shows the full transcript.
+    # Rebuild it from the recent turns the client sends — only when empty, so a
+    # live session is never duplicated.
+    if not history.messages:
+        for turn in (data.get('priorTurns') or [])[-20:]:
+            content = str((turn or {}).get('content') or '').strip()[:6000]
+            if not content:
+                continue
+            if turn.get('role') == 'user':
+                history.add_user_message(content)
+            elif turn.get('role') == 'assistant':
+                history.add_ai_message(content)
+        if history.messages:
+            print(f"[agent/stream] Rebuilt session {session_id} from {len(history.messages)} client turns")
     history.add_user_message(user_message)
 
     citation_rules = (

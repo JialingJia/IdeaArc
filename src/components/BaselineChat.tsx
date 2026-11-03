@@ -48,6 +48,9 @@ const RECENT_CONTEXT_MESSAGES = 6;
 // never overwritten).
 const NEW_CHAT_TITLE = 'New chat';
 const TITLE_AFTER_EXCHANGES = 3;
+// How many recent turns each plain-chat message carries so the backend can rebuild
+// its in-memory conversation after a server restart.
+const PRIOR_TURNS_FOR_BACKEND = 20;
 // Hide the editor entrances (header "Editor" button and per-message "Add to editor")
 // so chat participants stay in the chat interface.
 const SHOW_EDITOR_ENTRANCE = false;
@@ -712,6 +715,23 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             { role: 'assistant', content: `[${skillByKey[key].label} scaffold result]\n\n${resultText}` },
         ]);
 
+    // The backend keeps the conversation the model sees in memory only, so a server
+    // restart empties it while this transcript (localStorage) survives. Send the
+    // recent turns with each plain-chat message; the backend rebuilds its memory from
+    // them when it has none for this conversation. Same format as recordScaffoldTurn.
+    const priorTurnsForBackend = () =>
+        chatHistory
+            .map((m) => {
+                const text = (m.plainText?.trim() || m.content || '').trim();
+                if (!text) return null;
+                const content = m.role === 'assistant' && m.skill && m.html
+                    ? `[${skillByKey[m.skill].label} scaffold result]\n\n${text}`
+                    : text;
+                return { role: m.role, content };
+            })
+            .filter((t): t is { role: ChatMessage['role']; content: string } => t !== null)
+            .slice(-PRIOR_TURNS_FOR_BACKEND);
+
     // Entry point for the send button / Enter key. Prose skills (and plain chat)
     // stream; option-card / config-card skills run a structured backend call and
     // render a result card. See src/skills.ts for the per-skill interaction.
@@ -794,6 +814,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                     message: userText,
                     sessionId: activeTabId,
                     nodeContent: targetContent(),
+                    priorTurns: priorTurnsForBackend(),
                 })
             });
             if (!res.body) throw new Error("No readable stream");
