@@ -310,7 +310,17 @@ export function ScaffoldSlashComposer({
     //  • associate/thinkOutsideBox: as soon as the scaffold is armed
     // The ref guards against re-firing (and StrictMode double-mount).
     const autoGenRef = useRef('');
+    const autoGenArmedRef = useRef<FunctionType | null>(armedSkill);
     useEffect(() => {
+        // Re-arming decompose clears its focus and extracted concepts, so the same
+        // highlighted passage must be able to fire again (otherwise the guide spins
+        // on "Finding key concepts…" forever). Keyed on the arming change, not every
+        // run, so StrictMode's double-invoked effect still doesn't double-generate.
+        // Frame is left alone: it deliberately keeps its framings across re-arm.
+        if (autoGenArmedRef.current !== armedSkill) {
+            autoGenArmedRef.current = armedSkill;
+            if (armedSkill === 'decompose') autoGenRef.current = '';
+        }
         if (generating) return;
         let key = '';
         if (armedSkill === 'frame') {
