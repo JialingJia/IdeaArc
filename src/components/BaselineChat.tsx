@@ -567,6 +567,25 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         // latest message via the rAF in the activeTabId effect above.)
     }, [chatHistory, activeTabId, historyTabId]);
 
+    // Keep this transcript in step with other browser tabs of the app (e.g. the same
+    // conversation open on /chat/scaffold and /chat/plain). Each tab holds the
+    // transcript in memory, so without this a stale tab's next save overwrote the
+    // other tab's newer turns. The `storage` event fires only in OTHER tabs and only
+    // when the value changed, so re-saving the same transcript cannot loop. A tab
+    // that is streaming a reply ignores outside updates until it finishes.
+    const isLoadingRef = useRef(isLoading);
+    useEffect(() => { isLoadingRef.current = isLoading; }, [isLoading]);
+    useEffect(() => {
+        if (!activeTabId) return;
+        const key = historyKey(activeTabId);
+        const onStorage = (e: StorageEvent) => {
+            if (e.key !== key || isLoadingRef.current) return;
+            setChatHistory(loadHistory(activeTabId));
+        };
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+    }, [activeTabId]);
+
     // Auto-name a "New chat" once TITLE_AFTER_EXCHANGES replies have finished, so the
     // title reflects where the conversation went rather than just its first line.
     // Asks the backend for a short topic title from those exchanges; falls back to the
