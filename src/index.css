@@ -5308,10 +5308,22 @@ cite.inline-citation:focus {
     outline: 2px solid #f9a8d4;
     outline-offset: 1px;
 }
-/* Unboxed assistant output has no padding, so give the outline room to breathe. */
+/* Unboxed assistant output: an outline would redraw the box we removed, so mark
+   the selection with a pink left bar only. The bar is a pseudo-element outside
+   the text box, so selecting a reply does not shift its text. */
 .chat-bubble.assistant.synth-selected {
-    outline-offset: 6px;
-    border-radius: 6px;
+    outline: none;
+    position: relative;
+}
+.chat-bubble.assistant.synth-selected::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    bottom: -8px;
+    left: -11px;
+    width: 3px;
+    border-radius: 2px;
+    background: #ec4899;
 }
 /* Editor: the "Select sources" toggle in the synthesize config panel. */
 .synth-select-toggle {

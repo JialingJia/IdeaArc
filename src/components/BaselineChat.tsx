@@ -1432,7 +1432,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                             </div>
 
                                             {msg.role === 'assistant' && (msg.content || msg.plainText) && (
-                                                <div style={{ display: 'flex', gap: '8px', marginTop: '6px', paddingLeft: '4px' }}>
+                                                <div style={{ display: 'flex', gap: '8px', marginTop: '6px'}}>
                                                     <button
                                                         onClick={() => handleCopy(msg.id, msg.content || msg.plainText || '')}
                                                         style={{
