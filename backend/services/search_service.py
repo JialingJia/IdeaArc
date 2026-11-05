@@ -16,9 +16,9 @@ OPENALEX_KEY = os.environ.get("OpenAlex_Key")
 # full-text layer degrades gracefully to abstract-only.
 EXA_KEY = os.environ.get("EXA_API_KEY")
 
-# Semantic Scholar Graph API key. Optional: without it S2 still works on the
-# shared unauthenticated pool, which is heavily rate-limited.
-S2_KEY = os.environ.get("S2_API_KEY")
+# Semantic Scholar Graph API, used through the free public (keyless) pool.
+# That pool is shared by all keyless clients and often answers 429; callers
+# treat an S2 failure as a soft miss and keep the OpenAlex results.
 S2_API = "https://api.semanticscholar.org/graph/v1"
 S2_FIELDS = "title,abstract,authors,year,venue,citationCount,externalIds,url"
 
@@ -110,8 +110,8 @@ def search_arxiv(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list:
 # ---------------------------------------------------------------------------
 # Semantic Scholar Helpers
 # ---------------------------------------------------------------------------
-# A keyed S2 account is limited to ~1 request/second across all endpoints, and
-# several agent threads can search at once, so space requests out globally.
+# Several agent threads can search at once; space S2 requests out globally
+# (~1 request/second) so we don't add to the shared pool's throttling.
 _S2_MIN_INTERVAL = 1.05
 _s2_lock = threading.Lock()
 _s2_last_call = 0.0
@@ -120,20 +120,13 @@ _s2_last_call = 0.0
 def _s2_get(path: str, params: dict, timeout: float = 10) -> dict:
     """GET an S2 Graph API path, throttled, with one retry on HTTP 429."""
     global _s2_last_call
-    headers = {"x-api-key": S2_KEY} if S2_KEY else {}
     for attempt in range(2):
         with _s2_lock:
             wait = _S2_MIN_INTERVAL - (time.monotonic() - _s2_last_call)
             if wait > 0:
                 time.sleep(wait)
             _s2_last_call = time.monotonic()
-        response = requests.get(f"{S2_API}{path}", params=params, headers=headers, timeout=timeout)
-        if response.status_code == 403 and headers and attempt == 0:
-            # Invalid/revoked key: S2 rejects the request outright. Retry on the
-            # shared keyless pool rather than losing S2 entirely.
-            print("Semantic Scholar rejected S2_API_KEY (403); retrying without a key.")
-            headers = {}
-            continue
+        response = requests.get(f"{S2_API}{path}", params=params, timeout=timeout)
         if response.status_code == 429 and attempt == 0:
             time.sleep(1.5)
             continue
