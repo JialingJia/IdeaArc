@@ -36,6 +36,106 @@ function inlineToHtml(text: string): string {
     return out.replace(/\x00(\d+)\x00/g, (_, i) => stash[+i]);
 }
 
+const HEADING_RE = /^#{1,6}\s/;
+const LIST_ITEM_RE = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const TABLE_LINE_RE = /^\s*\|/;
+
+type Segment = { kind: 'heading' | 'list' | 'table' | 'para'; lines: string[] };
+
+/**
+ * Split one blank-line-delimited block into runs of a single kind. Models often
+ * omit the blank line after a heading or before a list; without this, the
+ * heading swallows the whole section and list markers render as literal "- ".
+ */
+function splitMixedBlock(block: string): Segment[] {
+    const segs: Segment[] = [];
+    for (const line of block.split('\n')) {
+        if (!line.trim()) continue;
+        const prev = segs[segs.length - 1];
+        let kind: Segment['kind'];
+        if (HEADING_RE.test(line)) kind = 'heading';
+        else if (LIST_ITEM_RE.test(line)) kind = 'list';
+        else if (TABLE_LINE_RE.test(line)) kind = 'table';
+        // An indented line right after a list item continues that item.
+        else if (prev?.kind === 'list' && /^\s+\S/.test(line)) kind = 'list';
+        else kind = 'para';
+        if (prev && prev.kind === kind && kind !== 'heading') prev.lines.push(line);
+        else segs.push({ kind, lines: [line] });
+    }
+    return segs;
+}
+
+/** Build (possibly nested, mixed ul/ol) lists from indented list lines. */
+function renderList(lines: string[]): string {
+    type Item = { indent: number; tag: 'ul' | 'ol'; text: string };
+    const items: Item[] = [];
+    for (const line of lines) {
+        const m = line.match(LIST_ITEM_RE);
+        if (m) {
+            items.push({ indent: m[1].replace(/\t/g, '    ').length, tag: /\d/.test(m[2]) ? 'ol' : 'ul', text: m[3] });
+        } else if (items.length) {
+            items[items.length - 1].text += ' ' + line.trim();  // continuation line
+        }
+    }
+    let html = '';
+    // Stack of open lists, each with the indent of its items.
+    const stack: { indent: number; tag: 'ul' | 'ol' }[] = [];
+    for (const it of items) {
+        while (stack.length && it.indent < stack[stack.length - 1].indent) {
+            html += `</li></${stack.pop()!.tag}>`;
+        }
+        const top = stack[stack.length - 1];
+        if (!top || it.indent > top.indent) {
+            html += `<${it.tag}>`;            // open a (nested) list inside the current <li>
+            stack.push({ indent: it.indent, tag: it.tag });
+        } else if (top.tag !== it.tag) {
+            html += `</li></${top.tag}><${it.tag}>`; // same level, list type changed
+            top.tag = it.tag;
+        } else {
+            html += '</li>';
+        }
+        html += `<li>${inlineToHtml(it.text)}`;
+    }
+    while (stack.length) html += `</li></${stack.pop()!.tag}>`;
+    return html;
+}
+
+function renderTable(tableLines: string[]): string {
+    const parseRow = (line: string) =>
+        line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+    const isSeparator = (line: string) => /^\|[\s|:-]+\|$/.test(line.trim());
+    const rows: string[][] = [];
+    let headerRow: string[] | null = null;
+    for (const line of tableLines) {
+        if (isSeparator(line)) continue;
+        const cells = parseRow(line);
+        if (headerRow === null) headerRow = cells;
+        else rows.push(cells);
+    }
+    if (!headerRow) return '';
+    const ths = headerRow.map(h => `<th>${inlineToHtml(h)}</th>`).join('');
+    const trs = rows.map(r => `<tr>${r.map(c => `<td>${inlineToHtml(c)}</td>`).join('')}</tr>`).join('');
+    return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+}
+
+function renderSegment(seg: Segment): string {
+    switch (seg.kind) {
+        case 'heading': {
+            const line = seg.lines[0];
+            const level = line.match(/^(#{1,6})/)![1].length;
+            return `<h${level}>${inlineToHtml(line.replace(/^#{1,6}\s+/, '').replace(/\s+#+\s*$/, ''))}</h${level}>`;
+        }
+        case 'list':
+            return renderList(seg.lines);
+        case 'table':
+            // A lone "|..." line is not a table; render it as text.
+            return seg.lines.length >= 2 ? renderTable(seg.lines) : `<p>${inlineToHtml(seg.lines[0])}</p>`;
+        default:
+            // Paragraph — inline formatting, preserve single newlines as <br>
+            return `<p>${inlineToHtml(seg.lines.join('\n')).replace(/\n/g, '<br>')}</p>`;
+    }
+}
+
 /**
  * Converts a small subset of markdown used by AI text operations into HTML
  * so Tiptap (which only accepts HTML) renders it correctly.
@@ -84,52 +184,10 @@ export function markdownToHtml(md: string): string {
                     return `<div data-type="mermaid" data-source="${encoded}"></div>`;
                 }
             }
-            // Headings
-            if (/^#{1,6}\s/.test(block)) {
-                const level = block.match(/^(#{1,6})/)![1].length;
-                const text = inlineToHtml(block.replace(/^#{1,6}\s+/, ''));
-                return `<h${level}>${text}</h${level}>`;
-            }
-            // GFM pipe table: every non-empty line starts and ends with |
-            const tableLines = block.split('\n').filter(l => l.trim());
-            if (tableLines.length >= 2 && tableLines.every(l => l.trim().startsWith('|'))) {
-                const parseRow = (line: string) =>
-                    line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-                const isSeparator = (line: string) =>
-                    /^\|[\s|:-]+\|$/.test(line.trim());
-                const rows: string[][] = [];
-                let headerRow: string[] | null = null;
-                for (const line of tableLines) {
-                    if (isSeparator(line)) continue;
-                    const cells = parseRow(line);
-                    if (headerRow === null) { headerRow = cells; }
-                    else { rows.push(cells); }
-                }
-                if (!headerRow) return `<p>${block}</p>`;
-                const ths = headerRow.map(h => `<th>${inlineToHtml(h)}</th>`).join('');
-                const trs = rows.map(r =>
-                    `<tr>${r.map(c => `<td>${inlineToHtml(c)}</td>`).join('')}</tr>`
-                ).join('');
-                return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
-            }
-            // Bullet list block — each line starting with "- " or "* "
-            const lines = block.split('\n');
-            if (lines.some(l => /^\s*[-*]\s/.test(l)) && lines.every(l => /^\s*[-*]\s/.test(l) || l.trim() === '')) {
-                const items = lines
-                    .filter(l => /^\s*[-*]\s/.test(l))
-                    .map(l => `<li>${inlineToHtml(l.replace(/^\s*[-*]\s+/, ''))}</li>`);
-                return `<ul>${items.join('')}</ul>`;
-            }
-            // Numbered list block — each line starting with "1. " "2. " etc.
-            if (lines.some(l => /^\s*\d+\.\s/.test(l)) && lines.every(l => /^\s*\d+\.\s/.test(l) || l.trim() === '')) {
-                const items = lines
-                    .filter(l => /^\s*\d+\.\s/.test(l))
-                    .map(l => `<li>${inlineToHtml(l.replace(/^\s*\d+\.\s+/, ''))}</li>`);
-                return `<ol>${items.join('')}</ol>`;
-            }
-            // Normal paragraph — inline formatting, preserve single newlines as <br>
-            const html = inlineToHtml(block).replace(/\n/g, '<br>');
-            return `<p>${html}</p>`;
+            // A block can mix kinds without a blank line between them (a heading
+            // directly followed by text, a lead-in sentence directly followed by a
+            // list). Split it into runs of one kind and render each run.
+            return splitMixedBlock(block).map(renderSegment).join('');
         })
         // Merge adjacent same-type list blocks. The LLM often emits "loose"
         // lists (a blank line between items), which split('\n\n') turns into
