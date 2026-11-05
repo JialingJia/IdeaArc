@@ -5145,7 +5145,12 @@ cite.inline-citation:focus {
 .slash-search-row { display: flex; gap: 6px; padding: 4px 4px 8px; }
 .slash-search-row .input-sm { flex: 1; }
 .slash-search .slash-menu-item.option a { color: var(--accent); }
-.slash-search-results { max-height: 260px; overflow-y: auto; }
+/* The paper search needs more room than the other slash menus: the popover
+   grows to fit up to 560px (less on short windows), and the results list fills
+   it below the search row, which stays put while results scroll. */
+.slash-menu.slash-search { max-height: min(560px, 65vh); display: flex; flex-direction: column; overflow: hidden; }
+.slash-search-results { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.slash-result-venue { color: #64748b; }
 
 /* Decompose grouped sub-concept picker (theory + domain). */
 .slash-decompose { max-height: 360px; }

@@ -7,6 +7,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import type { FunctionType, AnnotationConfig, PaperSearchRecord } from '../types';
 import { CRITIQUE_FRAMEWORKS } from '../types';
 import { SKILL_COLORS, skillByKey } from '../skills';
+import { usePaperSearch } from '../hooks/usePaperSearch';
 
 // ---------------------------------------------------------------------------
 // Shared, surface-agnostic scaffold configuration components.
@@ -510,64 +511,17 @@ export function DecomposeConfig({ config, options, theoreticalFrameworks, select
 // ---------------------------------------------------------------------------
 export function ElaborateConfig({ config, onConfigChange }: ScaffoldConfigProps) {
     const cfg = config as Extract<AnnotationConfig, { type: 'elaborate' }>;
-    const PAGE_SIZE = 10;
     const [searchQuery, setSearchQuery] = useState('');
-    const [searchResults, setSearchResults] = useState<any[]>([]);
-    const [isSearching, setIsSearching] = useState(false);
-    const [isLoadingMore, setIsLoadingMore] = useState(false);
-    const [hasMore, setHasMore] = useState(false);
     const [sortBy, setSortBy] = useState<'relevance' | 'citations'>('relevance');
-    const nextOffsetRef = useRef(0);
-    const activeQueryRef = useRef('');
-
-    const fetchPage = async (offset: number): Promise<any[]> => {
-        const res = await apiFetch('/api/academic-search', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query: activeQueryRef.current, offset, sort_by: sortBy }),
-        });
-        const data = await res.json();
-        return (data.results || []) as any[];
-    };
+    const paperSearch = usePaperSearch(cfg.paperIds);
+    const { results: searchResults, isSearching, isLoadingMore, hasMore } = paperSearch;
 
     const handleSearch = async () => {
         if (!searchQuery.trim()) return;
-        activeQueryRef.current = searchQuery.trim();
-        setIsSearching(true);
-        setHasMore(false);
-        try {
-            const results = await fetchPage(0);
-            const existingIds = new Set(cfg.paperIds);
-            setSearchResults(results.filter((r: any) => !existingIds.has(r.id)));
-            nextOffsetRef.current = PAGE_SIZE;
-            setHasMore(results.length > 0);
-            // Study log: the query is the participant's steer, kept whether or not
-            // anything from it is ultimately selected.
-            onConfigChange(recordSearchPatch(cfg, activeQueryRef.current, sortBy, results.length));
-        } catch (e) { console.error(e); }
-        finally { setIsSearching(false); }
-    };
-
-    const loadMore = async () => {
-        if (isLoadingMore || isSearching || !hasMore || !activeQueryRef.current) return;
-        setIsLoadingMore(true);
-        try {
-            const results = await fetchPage(nextOffsetRef.current);
-            nextOffsetRef.current += PAGE_SIZE;
-            setHasMore(results.length > 0);
-            const existingIds = new Set(cfg.paperIds);
-            setSearchResults(prev => {
-                const seen = new Set(prev.map(p => p.id));
-                const fresh = results.filter((r: any) => !existingIds.has(r.id) && !seen.has(r.id));
-                return [...prev, ...fresh];
-            });
-        } catch (e) { console.error(e); }
-        finally { setIsLoadingMore(false); }
-    };
-
-    const handleResultsScroll = (e: React.UIEvent<HTMLDivElement>) => {
-        const el = e.currentTarget;
-        if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) loadMore();
+        const count = await paperSearch.search(searchQuery, sortBy);
+        // Study log: the query is the participant's steer, kept whether or not
+        // anything from it is ultimately selected.
+        if (count !== null) onConfigChange(recordSearchPatch(cfg, searchQuery.trim(), sortBy, count));
     };
 
     const addPaper = (paper: any) => {
@@ -575,9 +529,9 @@ export function ElaborateConfig({ config, onConfigChange }: ScaffoldConfigProps)
         onConfigChange({
             paperIds: [...cfg.paperIds, paper.id],
             paperObjects: [...cfg.paperObjects, paper],
-            ...attributePaperPatch(cfg, paper.id, activeQueryRef.current),
+            ...attributePaperPatch(cfg, paper.id, paperSearch.activeQuery()),
         });
-        setSearchResults(prev => prev.filter(r => r.id !== paper.id));
+        paperSearch.removeResult(paper.id);
     };
 
     const removePaper = (paperId: string) => {
@@ -625,7 +579,7 @@ export function ElaborateConfig({ config, onConfigChange }: ScaffoldConfigProps)
                 </button>
             </div>
             {searchResults.length > 0 && (
-                <div className="search-results" onScroll={handleResultsScroll}>
+                <div className="search-results" ref={paperSearch.listRef} onScroll={paperSearch.onScroll}>
                     {searchResults.map((r: any) => (
                         <div key={r.id} className="search-result-item" onClick={() => addPaper(r)}>
                             <div className="result-title">{r.title}</div>

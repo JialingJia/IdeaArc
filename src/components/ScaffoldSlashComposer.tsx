@@ -11,7 +11,7 @@ import {
     recordSearchPatch, attributePaperPatch,
     type SteerKeys,
 } from './scaffoldConfig';
-import { apiFetch } from '../services/api';
+import { usePaperSearch } from '../hooks/usePaperSearch';
 
 // ---------------------------------------------------------------------------
 // ScaffoldSlashComposer — the "/"-triggered scaffold composer. Slash mode is
@@ -115,17 +115,12 @@ export function ScaffoldSlashComposer({
     const menuRef = useRef<HTMLDivElement>(null);
 
     // Elaborate inline paper search (with scroll pagination).
-    const PAGE_SIZE = 10;
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
-    const [searchResults, setSearchResults] = useState<any[]>([]);
-    const [isSearching, setIsSearching] = useState(false);
-    const [isLoadingMore, setIsLoadingMore] = useState(false);
-    const [hasMore, setHasMore] = useState(false);
-    const nextOffsetRef = useRef(0);
-    const activeQueryRef = useRef('');
 
     const cfg = armedSkill ? (configFor(armedSkill) as any) : null;
+    const paperSearch = usePaperSearch(cfg?.paperIds || []);
+    const { results: searchResults, isSearching, isLoadingMore, hasMore } = paperSearch;
     const inlineField = armedSkill ? INLINE_FIELD[armedSkill] : undefined;
     const accent = armedSkill ? SKILL_COLORS[armedSkill] : '#3b82f6';
 
@@ -311,8 +306,9 @@ export function ScaffoldSlashComposer({
 
     // Reset search UI whenever the armed scaffold changes.
     useEffect(() => {
-        setSearchOpen(false); setSearchResults([]); setSearchQuery('');
-        setHasMore(false); nextOffsetRef.current = 0; activeQueryRef.current = '';
+        setSearchOpen(false); setSearchQuery('');
+        paperSearch.reset();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [armedSkill]);
 
     // Auto-generate options the moment they're needed — no extra button:
@@ -383,60 +379,22 @@ export function ScaffoldSlashComposer({
     };
 
     // ----- Elaborate paper search (scroll pagination) ------------------------
-    const fetchPage = async (offset: number): Promise<any[]> => {
-        const res = await apiFetch('/api/academic-search', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query: activeQueryRef.current, offset, sort_by: 'relevance' }),
-        });
-        const data = await res.json();
-        return (data.results || []) as any[];
-    };
     const doSearch = async () => {
         if (!searchQuery.trim()) return;
-        activeQueryRef.current = searchQuery.trim();
-        setIsSearching(true);
-        setHasMore(false);
-        try {
-            const results = await fetchPage(0);
-            const existing = new Set(cfg?.paperIds || []);
-            setSearchResults(results.filter((r: any) => !existing.has(r.id)));
-            nextOffsetRef.current = PAGE_SIZE;
-            setHasMore(results.length > 0);
-            // Study log: the query is the participant's steer, kept whether or not
-            // anything from it is ultimately selected. (Inline search sorts by
-            // relevance — there's no sort control in the composer.)
-            patchConfig('elaborate', recordSearchPatch(cfg, activeQueryRef.current, 'relevance', results.length));
-        } catch (e) { console.error('Paper search failed:', e); }
-        finally { setIsSearching(false); }
-    };
-    const loadMore = async () => {
-        if (isLoadingMore || isSearching || !hasMore || !activeQueryRef.current) return;
-        setIsLoadingMore(true);
-        try {
-            const results = await fetchPage(nextOffsetRef.current);
-            nextOffsetRef.current += PAGE_SIZE;
-            setHasMore(results.length > 0);
-            const existing = new Set(cfg?.paperIds || []);
-            setSearchResults(prev => {
-                const seen = new Set(prev.map(p => p.id));
-                const fresh = results.filter((r: any) => !existing.has(r.id) && !seen.has(r.id));
-                return [...prev, ...fresh];
-            });
-        } catch (e) { console.error('Load more failed:', e); }
-        finally { setIsLoadingMore(false); }
-    };
-    const onResultsScroll = (e: React.UIEvent<HTMLDivElement>) => {
-        const el = e.currentTarget;
-        if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) loadMore();
+        const count = await paperSearch.search(searchQuery, 'relevance');
+        // Study log: the query is the participant's steer, kept whether or not
+        // anything from it is ultimately selected. (Inline search sorts by
+        // relevance — there's no sort control in the composer.)
+        if (count !== null) patchConfig('elaborate', recordSearchPatch(cfg, searchQuery.trim(), 'relevance', count));
     };
     const addPaper = (p: any) => {
         if ((cfg?.paperIds || []).includes(p.id)) return;
         patchConfig('elaborate', {
             paperIds: [...(cfg?.paperIds || []), p.id],
             paperObjects: [...(cfg?.paperObjects || []), p],
-            ...attributePaperPatch(cfg, p.id, activeQueryRef.current),
+            ...attributePaperPatch(cfg, p.id, paperSearch.activeQuery()),
         });
-        setSearchResults(prev => prev.filter(r => r.id !== p.id));
+        paperSearch.removeResult(p.id);
     };
     const removePaper = (id: string) => {
         patchConfig('elaborate', {
@@ -544,13 +502,14 @@ export function ScaffoldSlashComposer({
                             {isSearching ? <Loader2 size={12} className="spin" /> : <Search size={12} />}
                         </button>
                     </div>
-                    <div className="slash-search-results" onScroll={onResultsScroll}>
+                    <div className="slash-search-results" ref={paperSearch.listRef} onScroll={paperSearch.onScroll}>
                         {searchResults.map(r => (
                             <button key={r.id} className="slash-menu-item option" onClick={() => addPaper(r)}>
                                 <span className="slash-menu-desc">
                                     <strong>{r.title}</strong><br />
                                     {r.authors?.[0]} {r.year && `(${r.year})`} · {r.cited_by_count || 0} citations
-                                    {r.url && <> · <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}><ExternalLink size={10} /> link</a></>}
+                                    {r.venue && <><br /><em className="slash-result-venue">{r.venue}</em></>}
+                                    {r.url &&<> · <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}><ExternalLink size={10} /> link</a></>}
                                 </span>
                             </button>
                         ))}

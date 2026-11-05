@@ -20,7 +20,7 @@ EXA_KEY = os.environ.get("EXA_API_KEY")
 # That pool is shared by all keyless clients and often answers 429; callers
 # treat an S2 failure as a soft miss and keep the OpenAlex results.
 S2_API = "https://api.semanticscholar.org/graph/v1"
-S2_FIELDS = "title,abstract,authors,year,venue,citationCount,externalIds,url"
+S2_FIELDS = "title,abstract,authors,year,venue,journal,citationCount,externalIds,url"
 
 # Default number of candidates a search returns. This is a request ceiling —
 # the abstract filter and title dedup below often trim the actual count lower.
@@ -47,6 +47,7 @@ def reconstruct_abstract(inv_idx: dict) -> str:
 def search_openalex(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> list:
     """Helper to query OpenAlex API"""
     url = "https://api.openalex.org/works"
+    # Callers page in steps of `limit` (offset = k * limit), so this is exact.
     page = math.floor(offset / limit) + 1
     params = {
         "search": query,
@@ -151,7 +152,9 @@ def _format_s2_paper(r: dict) -> dict:
         "abstract": r.get("abstract") or "",
         "authors": [a.get("name", "") for a in (r.get("authors") or []) if a.get("name")],
         "year": r.get("year") or 0,
-        "venue": r.get("venue") or "Semantic Scholar",
+        # Leave venue empty when S2 has none, so the UI never shows the
+        # search source as if it were the publication venue.
+        "venue": r.get("venue") or (r.get("journal") or {}).get("name") or "",
         "cited_by_count": r.get("citationCount") or 0,
     }
 
@@ -334,22 +337,26 @@ def find_wikipedia_framework_article(name: str, surname: str, keywords: list):
     return None
 
 
-def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> list:
-    """Unified search over OpenAlex + Semantic Scholar (in parallel), with ArXiv as
-    the fallback when both come back empty. Returns standardized paper dicts.
+def hybrid_search_page(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> tuple:
+    """One page of the OpenAlex + Semantic Scholar search, for scroll pagination.
 
-    The two sources' relevance rankings are interleaved (OpenAlex first) so each
-    contributes its best hits, then deduplicated by DOI and normalized title and
-    capped at `limit`.
-    sort_by: 'relevance' (default, best semantic match) or 'citations' (ranked by citation count).
+    Both sources are asked for the same window [offset, offset + limit), and
+    everything they return is kept (interleaved, filtered, deduplicated), so no
+    result is silently dropped between pages. Returns (results, has_more), where
+    has_more is True while either source still filled its page.
+
+    ArXiv is used only as a first-page fallback when both sources are empty: it
+    does not page here, so later pages would just repeat it.
     """
-    results = []
+    results, has_more = [], False
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             oa_future = pool.submit(search_openalex, query, offset, limit, sort_by)
             s2_future = pool.submit(search_semantic_scholar, query, offset, limit)
-            oa_results = [_format_openalex_work(r) for r in oa_future.result()]
+            oa_raw = oa_future.result()
             s2_results = s2_future.result()
+        oa_results = [_format_openalex_work(r) for r in oa_raw]
+        has_more = len(oa_raw) >= limit or len(s2_results) >= limit
 
         for i in range(max(len(oa_results), len(s2_results))):
             if i < len(oa_results):
@@ -357,7 +364,7 @@ def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT
             if i < len(s2_results):
                 results.append(s2_results[i])
 
-        if not results:
+        if not results and offset == 0:
             print("OpenAlex and Semantic Scholar returned no results, falling back to ArXiv...")
             results = search_arxiv(query, limit=limit)
     except Exception as e:
@@ -388,7 +395,20 @@ def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT
 
     if sort_by == "citations":
         deduped.sort(key=lambda p: p.get("cited_by_count") or 0, reverse=True)
-    return deduped[:limit]
+    return deduped, has_more
+
+
+def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> list:
+    """Unified search over OpenAlex + Semantic Scholar (in parallel), with ArXiv as
+    the fallback when both come back empty. Returns standardized paper dicts.
+
+    The two sources' relevance rankings are interleaved (OpenAlex first) so each
+    contributes its best hits, then deduplicated by DOI and normalized title and
+    capped at `limit`.
+    sort_by: 'relevance' (default, best semantic match) or 'citations' (ranked by citation count).
+    """
+    results, _ = hybrid_search_page(query, offset=offset, limit=limit, sort_by=sort_by)
+    return results[:limit]
 
 # ---------------------------------------------------------------------------
 # Helper: fetch paper abstract
@@ -438,7 +458,7 @@ def fetch_article_abstract(identifier: str, graph=None) -> str:
     if identifier.lower().startswith("s2:"):
         try:
             p = _format_s2_paper(_s2_get(f"/paper/{identifier[3:]}", {"fields": S2_FIELDS}))
-            return (f"Source: {p['venue']}\nTitle: {p['title'] or identifier}\nAuthors: {', '.join(p['authors'])}\n"
+            return (f"Source: {p['venue'] or 'Semantic Scholar'}\nTitle: {p['title'] or identifier}\nAuthors: {', '.join(p['authors'])}\n"
                     f"Year: {p['year'] or ''}\nURL: {p['url'] or 'N/A'}\nAbstract: {p['abstract'] or '(No abstract available)'}")
         except Exception as e:
             print(f"Error fetching S2 abstract for {identifier}: {e}")

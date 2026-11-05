@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify
-from services.search_service import hybrid_search, DEFAULT_SEARCH_LIMIT
+from services.search_service import hybrid_search_page, DEFAULT_SEARCH_LIMIT
 
 search_bp = Blueprint('search_bp', __name__)
 
@@ -18,11 +18,17 @@ def academic_search():
     except (TypeError, ValueError):
         limit = DEFAULT_SEARCH_LIMIT
     limit = max(1, min(limit, MAX_SEARCH_LIMIT))
-    if not query:
-        return jsonify({"results": []})
-    results = []
     try:
-        results = hybrid_search(query, offset=offset, limit=limit, sort_by=sort_by)
+        offset = max(0, int(offset))
+    except (TypeError, ValueError):
+        offset = 0
+    if not query:
+        return jsonify({"results": [], "hasMore": False})
+    results, has_more = [], False
+    try:
+        results, has_more = hybrid_search_page(query, offset=offset, limit=limit, sort_by=sort_by)
     except Exception as e:
         print(f"Academic search error: {e}")
-    return jsonify({"results": results})
+    # hasMore tells the client whether to request offset + limit next; a page can
+    # be short (filtered, deduplicated) and still have more after it.
+    return jsonify({"results": results, "hasMore": has_more})
