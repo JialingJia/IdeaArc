@@ -13,7 +13,7 @@ def search_papers(
     config: RunnableConfig
 ) -> str:
     """
-    Search OpenAlex or ArXiv for academic papers related to a query. Returns up to 15 results.
+    Search OpenAlex and Semantic Scholar (ArXiv as fallback) for academic papers related to a query. Returns up to 8 results.
     Automatically links discovered papers to the current idea node.
     """
     uid = config.get("configurable", {}).get("uid")
@@ -106,7 +106,7 @@ def get_full_text(paper_id: str, config: RunnableConfig) -> str:
     Retrieve the full body text and key passages of ONE paper you already found
     via search_papers. Use this only when the abstract is not enough to answer a
     specific question and you need the paper's actual content. Pass the paper's
-    ID (the 'ID:' value from search_papers, e.g. 'openalex:W123' or 'arxiv:...').
+    ID (the 'ID:' value from search_papers, e.g. 'openalex:W123', 's2:...' or 'arxiv:...').
 
     Returns the paper's key passages plus a full-text excerpt, or a short notice
     if full text is unavailable (in which case rely on the abstract).

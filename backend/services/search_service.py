@@ -4,6 +4,9 @@ import unicodedata
 import requests
 import arxiv
 import math
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict
 
 # Load OpenAlex API key from environment
@@ -12,6 +15,12 @@ OPENALEX_KEY = os.environ.get("OpenAlex_Key")
 # Load Exa API key (Layer 2 full-text fetch). Optional: when unset, the
 # full-text layer degrades gracefully to abstract-only.
 EXA_KEY = os.environ.get("EXA_API_KEY")
+
+# Semantic Scholar Graph API key. Optional: without it S2 still works on the
+# shared unauthenticated pool, which is heavily rate-limited.
+S2_KEY = os.environ.get("S2_API_KEY")
+S2_API = "https://api.semanticscholar.org/graph/v1"
+S2_FIELDS = "title,abstract,authors,year,venue,citationCount,externalIds,url"
 
 # Default number of candidates a search returns. This is a request ceiling —
 # the abstract filter and title dedup below often trim the actual count lower.
@@ -97,6 +106,112 @@ def search_arxiv(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list:
     except Exception as e:
         print(f"ArXiv API error: {e}")
         return []
+
+# ---------------------------------------------------------------------------
+# Semantic Scholar Helpers
+# ---------------------------------------------------------------------------
+# A keyed S2 account is limited to ~1 request/second across all endpoints, and
+# several agent threads can search at once, so space requests out globally.
+_S2_MIN_INTERVAL = 1.05
+_s2_lock = threading.Lock()
+_s2_last_call = 0.0
+
+
+def _s2_get(path: str, params: dict, timeout: float = 10) -> dict:
+    """GET an S2 Graph API path, throttled, with one retry on HTTP 429."""
+    global _s2_last_call
+    headers = {"x-api-key": S2_KEY} if S2_KEY else {}
+    for attempt in range(2):
+        with _s2_lock:
+            wait = _S2_MIN_INTERVAL - (time.monotonic() - _s2_last_call)
+            if wait > 0:
+                time.sleep(wait)
+            _s2_last_call = time.monotonic()
+        response = requests.get(f"{S2_API}{path}", params=params, headers=headers, timeout=timeout)
+        if response.status_code == 403 and headers and attempt == 0:
+            # Invalid/revoked key: S2 rejects the request outright. Retry on the
+            # shared keyless pool rather than losing S2 entirely.
+            print("Semantic Scholar rejected S2_API_KEY (403); retrying without a key.")
+            headers = {}
+            continue
+        if response.status_code == 429 and attempt == 0:
+            time.sleep(1.5)
+            continue
+        response.raise_for_status()
+        return response.json()
+    return {}
+
+
+def _format_s2_paper(r: dict) -> dict:
+    """Map an S2 paper record onto the standard paper dict used everywhere else."""
+    ext = r.get("externalIds") or {}
+    if ext.get("DOI"):
+        paper_url = f"https://doi.org/{ext['DOI']}"
+    elif ext.get("ArXiv"):
+        paper_url = f"https://arxiv.org/abs/{ext['ArXiv']}"
+    else:
+        paper_url = r.get("url") or ""
+    return {
+        "id": f"s2:{r.get('paperId', '')}",
+        "title": r.get("title") or "",
+        "url": paper_url,
+        "abstract": r.get("abstract") or "",
+        "authors": [a.get("name", "") for a in (r.get("authors") or []) if a.get("name")],
+        "year": r.get("year") or 0,
+        "venue": r.get("venue") or "Semantic Scholar",
+        "cited_by_count": r.get("citationCount") or 0,
+    }
+
+
+def search_semantic_scholar(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT) -> list:
+    """Relevance search on Semantic Scholar; returns standard paper dicts ([] on any failure)."""
+    try:
+        data = _s2_get("/paper/search", {
+            "query": query[:300],
+            "offset": offset,
+            "limit": min(limit, 100),
+            "fields": S2_FIELDS,
+        })
+        return [_format_s2_paper(r) for r in (data.get("data") or []) if r.get("paperId")]
+    except Exception as e:
+        print(f"Semantic Scholar API error: {e}")
+        return []
+
+
+def _format_openalex_work(r: dict) -> dict:
+    """Map an OpenAlex work onto the standard paper dict."""
+    paper_url = r.get("doi")
+    if not paper_url and r.get("primary_location"):
+        paper_url = r.get("primary_location").get("landing_page_url", "")
+
+    authors = [auth.get('author', {}).get('display_name', '') for auth in r.get('authorships', [])]
+
+    venue = ""
+    if r.get("primary_location"):
+        source = r.get("primary_location").get("source")
+        if source:
+            venue = source.get("display_name", "")
+        if not venue:
+            venue = r.get("primary_location").get("raw_source_name", "")
+
+    # OpenAlex IDs look like 'https://openalex.org/W2122410182'
+    oa_id = r.get("id", "").split("/")[-1]
+    return {
+        "id": f"openalex:{oa_id}",
+        "title": r.get('title', ''),
+        "url": paper_url or "",
+        "abstract": reconstruct_abstract(r.get("abstract_inverted_index", {})),
+        "authors": authors,
+        "year": r.get('publication_year', 0),
+        "venue": venue,
+        "cited_by_count": r.get('cited_by_count', 0),
+    }
+
+
+def _doi_key(p: dict) -> str:
+    url = (p.get("url") or "").lower()
+    return url.split("doi.org/")[-1].strip() if "doi.org/" in url else ""
+
 
 def _normalize_title(title: str) -> str:
     """Lowercase and strip punctuation for deduplication comparison."""
@@ -227,53 +342,31 @@ def find_wikipedia_framework_article(name: str, surname: str, keywords: list):
 
 
 def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> list:
-    """Unified search: queries OpenAlex, falls back to ArXiv, returns standardized paper dicts.
+    """Unified search over OpenAlex + Semantic Scholar (in parallel), with ArXiv as
+    the fallback when both come back empty. Returns standardized paper dicts.
+
+    The two sources' relevance rankings are interleaved (OpenAlex first) so each
+    contributes its best hits, then deduplicated by DOI and normalized title and
+    capped at `limit`.
     sort_by: 'relevance' (default, best semantic match) or 'citations' (ranked by citation count).
     """
     results = []
     try:
-        results_data = search_openalex(query, offset=offset, limit=limit, sort_by=sort_by)
-        if not results_data:
-            print("OpenAlex search returned no results, falling back to ArXiv...")
-            results_data = search_arxiv(query, limit=limit)
-            
-        for r in results_data:
-            # Check if it's already an ArXiv formatted dict
-            if "id" in r and str(r.get("id")).startswith("arxiv:"):
-                paper_dict = r
-            else:
-                # Format OpenAlex result
-                paper_url = r.get("doi")
-                if not paper_url and r.get("primary_location"):
-                    paper_url = r.get("primary_location").get("landing_page_url", "")
-                
-                authors = [auth.get('author', {}).get('display_name', '') for auth in r.get('authorships', [])]
-                
-                venue = ""
-                if r.get("primary_location"):
-                    source = r.get("primary_location").get("source")
-                    if source:
-                        venue = source.get("display_name", "")
-                    if not venue:
-                        venue = r.get("primary_location").get("raw_source_name", "")
-                
-                abstract_inv = r.get("abstract_inverted_index", {})
-                abstract = reconstruct_abstract(abstract_inv)
-                
-                # OpenAlex IDs look like 'https://openalex.org/W2122410182'
-                oa_id = r.get("id", "").split("/")[-1]
-                
-                paper_dict = {
-                    "id": f"openalex:{oa_id}",
-                    "title": r.get('title', ''),
-                    "url": paper_url or "",
-                    "abstract": abstract,
-                    "authors": authors,
-                    "year": r.get('publication_year', 0),
-                    "venue": venue,
-                    "cited_by_count": r.get('cited_by_count', 0),  # Issue 2: expose citation count
-                }
-            results.append(paper_dict)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            oa_future = pool.submit(search_openalex, query, offset, limit, sort_by)
+            s2_future = pool.submit(search_semantic_scholar, query, offset, limit)
+            oa_results = [_format_openalex_work(r) for r in oa_future.result()]
+            s2_results = s2_future.result()
+
+        for i in range(max(len(oa_results), len(s2_results))):
+            if i < len(oa_results):
+                results.append(oa_results[i])
+            if i < len(s2_results):
+                results.append(s2_results[i])
+
+        if not results:
+            print("OpenAlex and Semantic Scholar returned no results, falling back to ArXiv...")
+            results = search_arxiv(query, limit=limit)
     except Exception as e:
         print(f"Hybrid search error: {e}")
 
@@ -287,15 +380,22 @@ def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT
 
     results = [p for p in results if _has_usable_abstract(p)]
 
-    # Issue 7: Deduplicate by normalized title to catch same paper from different sources
-    seen_titles = set()
+    # Deduplicate the same paper across sources: by DOI first, then normalized title.
+    seen_dois, seen_titles = set(), set()
     deduped = []
     for p in results:
+        doi = _doi_key(p)
         norm = _normalize_title(p.get('title', ''))
-        if norm and norm not in seen_titles:
-            seen_titles.add(norm)
-            deduped.append(p)
-    return deduped
+        if not norm or norm in seen_titles or (doi and doi in seen_dois):
+            continue
+        seen_titles.add(norm)
+        if doi:
+            seen_dois.add(doi)
+        deduped.append(p)
+
+    if sort_by == "citations":
+        deduped.sort(key=lambda p: p.get("cited_by_count") or 0, reverse=True)
+    return deduped[:limit]
 
 # ---------------------------------------------------------------------------
 # Helper: fetch paper abstract
@@ -341,8 +441,18 @@ def fetch_article_abstract(identifier: str, graph=None) -> str:
         except Exception as e:
             return f"Source: ArXiv\nTitle: {identifier}\nAuthors: \nYear: \nURL: N/A\nAbstract: (Error fetching ArXiv content: {e})"
 
-    # 2. Default to OpenAlex
-    oa_id = identifier.replace("openalex:", "").replace("s2:", "") # Cleanup old s2 references if any
+    # 2. Semantic Scholar IDs
+    if identifier.lower().startswith("s2:"):
+        try:
+            p = _format_s2_paper(_s2_get(f"/paper/{identifier[3:]}", {"fields": S2_FIELDS}))
+            return (f"Source: {p['venue']}\nTitle: {p['title'] or identifier}\nAuthors: {', '.join(p['authors'])}\n"
+                    f"Year: {p['year'] or ''}\nURL: {p['url'] or 'N/A'}\nAbstract: {p['abstract'] or '(No abstract available)'}")
+        except Exception as e:
+            print(f"Error fetching S2 abstract for {identifier}: {e}")
+            return f"Source: Semantic Scholar\nTitle: {identifier}\nAuthors: \nYear: \nURL: N/A\nAbstract: (Content unavailable)"
+
+    # 3. Default to OpenAlex (also resolves 'doi:10.x/...' ids, which OpenAlex accepts directly)
+    oa_id = identifier.replace("openalex:", "")
     url = f"https://api.openalex.org/works/{oa_id}"
     params = {}
     if OPENALEX_KEY:
