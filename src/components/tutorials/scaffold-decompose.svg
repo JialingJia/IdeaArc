@@ -9,9 +9,9 @@
 <text x="464" y="31" text-anchor="end" fill="#94a3b8" font-size="12">1 → N</text>
 <circle cx="150" cy="82" r="16" fill="#8b5cf6" fill-opacity="0.18" stroke="#8b5cf6" stroke-width="1.5"/>
 <line x1="200" y1="82" x2="290" y2="82" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#ah-dec)"/>
-<circle cx="360" cy="60" r="9" fill="#8b5cf6" fill-opacity="0.18" stroke="#8b5cf6" stroke-width="1.5"/>
-<circle cx="360" cy="82" r="9" fill="#8b5cf6" fill-opacity="0.18" stroke="#8b5cf6" stroke-width="1.5"/>
-<circle cx="360" cy="104" r="9" fill="#8b5cf6" fill-opacity="0.18" stroke="#8b5cf6" stroke-width="1.5"/>
+<circle cx="360" cy="58" r="8" fill="#8b5cf6" fill-opacity="0.18" stroke="#8b5cf6" stroke-width="1.5"/>
+<circle cx="360" cy="78" r="8" fill="#8b5cf6" fill-opacity="0.18" stroke="#8b5cf6" stroke-width="1.5"/>
+<circle cx="360" cy="98" r="8" fill="#8b5cf6" fill-opacity="0.18" stroke="#8b5cf6" stroke-width="1.5"/>
 <text x="150" y="122" text-anchor="middle" fill="#64748b" font-size="12">broad concept</text>
-<text x="392" y="118" text-anchor="middle" fill="#64748b" font-size="12">sub-concepts</text>
+<text x="360" y="122" text-anchor="middle" fill="#64748b" font-size="12">sub-concepts</text>
 </svg>

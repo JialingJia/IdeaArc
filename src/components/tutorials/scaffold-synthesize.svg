@@ -7,9 +7,9 @@
 <rect x="16" y="14" width="126" height="26" rx="6" fill="#ec4899"/>
 <text x="79" y="31" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="500">synthesize</text>
 <text x="464" y="31" text-anchor="end" fill="#94a3b8" font-size="12">N → 1</text>
-<circle cx="145" cy="60" r="9" fill="#ec4899" fill-opacity="0.18" stroke="#ec4899" stroke-width="1.5"/>
-<circle cx="145" cy="82" r="9" fill="#ec4899" fill-opacity="0.18" stroke="#ec4899" stroke-width="1.5"/>
-<circle cx="145" cy="104" r="9" fill="#ec4899" fill-opacity="0.18" stroke="#ec4899" stroke-width="1.5"/>
+<circle cx="150" cy="58" r="8" fill="#ec4899" fill-opacity="0.18" stroke="#ec4899" stroke-width="1.5"/>
+<circle cx="150" cy="78" r="8" fill="#ec4899" fill-opacity="0.18" stroke="#ec4899" stroke-width="1.5"/>
+<circle cx="150" cy="98" r="8" fill="#ec4899" fill-opacity="0.18" stroke="#ec4899" stroke-width="1.5"/>
 <line x1="200" y1="82" x2="286" y2="82" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#ah-synth)"/>
 <circle cx="360" cy="82" r="17" fill="#ec4899" fill-opacity="0.18" stroke="#ec4899" stroke-width="1.5"/>
 <text x="150" y="122" text-anchor="middle" fill="#64748b" font-size="12">several parts</text>
