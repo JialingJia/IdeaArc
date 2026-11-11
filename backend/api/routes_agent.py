@@ -541,13 +541,27 @@ def agent_stream():
                 if cited_pids:
                     extract_concepts_for(stream_graph, list(cited_pids))
 
+                # Save only the assistant's visible reply text to the session memory.
+                # Tool calls and raw tool results (search hits, full text, graph
+                # queries) are left out so the prompt doesn't grow with every round
+                # of search output. Earlier answers keep their [PAPER:id] tags, and
+                # the model can still reach cited papers via query_graph /
+                # get_full_text. This does not affect the knowledge graph: ingestion
+                # above reads this turn's messages, not the session memory.
+                reply_parts = []
                 for n_m in new_messages:
+                    if getattr(n_m, "type", None) != "ai":
+                        continue
                     content_str = _get_content_text(n_m.content)
+                    if not content_str:
+                        continue
+                    # Strip think blocks and references appendix from saved history
+                    content_str = re.sub(r'<think>.*?</think>', '', content_str, flags=re.DOTALL).strip()
+                    content_str = re.sub(r'\n\n\*\*References:\*\*.*', '', content_str, flags=re.DOTALL).strip()
                     if content_str:
-                        # Strip think blocks and references appendix from saved history
-                        n_m.content = re.sub(r'<think>.*?</think>', '', content_str, flags=re.DOTALL).strip()
-                        n_m.content = re.sub(r'\n\n\*\*References:\*\*.*', '', n_m.content, flags=re.DOTALL).strip()
-                    history.add_message(n_m)
+                        reply_parts.append(content_str)
+                if reply_parts:
+                    history.add_ai_message("\n\n".join(reply_parts))
 
                 stream_graph.flush()
 

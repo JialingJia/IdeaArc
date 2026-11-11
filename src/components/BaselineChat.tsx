@@ -1,17 +1,14 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Send, Copy, Check, MessageSquare, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, FilePlus, Download } from 'lucide-react';
+import { Send, MessageSquare, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
 import { ExampleMenu } from './ExampleMenu';
 import { exampleToPlainText, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 import { v4 as uuidv4 } from 'uuid';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { ChatHtml } from './ChatHtml';
-import { MermaidDiagram } from '../tiptap/MermaidDiagram';
+import { ChatMessageItem, type ChatMessage, type ChatMessageActions } from './ChatMessageItem';
 import { useEditorStore } from '../store/useEditorStore';
-import { transformCitationsToMarkdownLinks, citeLinksFromHtml, mergeReferences, transformCitations, markdownToHtml, stripLegacyRefsBlocks, filterCitedReferences, visibleText } from '../utils';
+import { citeLinksFromHtml, mergeReferences, transformCitations, markdownToHtml, stripLegacyRefsBlocks, filterCitedReferences, visibleText } from '../utils';
 import type { RefEntry, FunctionType, AnnotationConfig, SynthSource } from '../types';
 import { metricsForSets, CRITIQUE_FRAMEWORKS } from '../types';
 import { SKILLS, skillByKey } from '../skills';
@@ -22,22 +19,6 @@ import { useUiStore } from '../store/useUiStore';
 import { apiFetch, runAgentOperation } from '../services/api';
 import { purgeSession, recordSessionTurns } from '../services/session';
 import { logUserInput, logOutputRender, logFinalContent, downloadLogs } from '../services/logger';
-
-interface ChatMessage {
-    id: string;
-    role: 'user' | 'assistant';
-    content: string;
-    /** Structured references returned from the backend for this message */
-    refsStructured?: RefEntry[];
-    /** Which skill produced this message (for a labeled badge on the bubble). */
-    skill?: FunctionType;
-    /** Pre-rendered HTML body (scaffold result); rendered instead of markdown,
-        with `content` used as the optional "what I did" preamble. */
-    html?: string;
-    /** Plain-text form of an html scaffold body, used for the Copy button and
-        study logging (the visible `content` rationale may be empty). */
-    plainText?: string;
-}
 
 // When no message is explicitly targeted, a scaffold grounds on the last few
 // conversation turns (both sides) instead of the static editor document, so it
@@ -529,6 +510,12 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // refsStructured is empty — but the paperIds still resolve from earlier
     // messages. Merging keeps inline citations clickable in chat and intact on
     // Apply to Editor. Derived from chatHistory so it survives reloads.
+    // Keyed on the messages' reference ids rather than chatHistory itself, so
+    // the array keeps its identity while a reply streams (refs only arrive on
+    // `done`) and memoized messages aren't all re-rendered on every tick.
+    const refsKey = chatHistory
+        .map((m) => (m.refsStructured || []).map((r) => r?.paperId).join(','))
+        .join('|');
     const sessionRefs = useMemo<RefEntry[]>(() => {
         let acc: RefEntry[] = [];
         for (const m of chatHistory) {
@@ -537,7 +524,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             }
         }
         return acc;
-    }, [chatHistory]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refsKey]);
 
     // The transcript itself is swapped during render (see historyTabId).
     useEffect(() => {
@@ -553,19 +541,28 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         // Only persist once chatHistory belongs to the current tab, so a tab switch
         // doesn't overwrite the new tab's stored history with the previous one.
         if (!activeTabId || historyTabId !== activeTabId) return;
-        try {
-            localStorage.setItem(historyKey(activeTabId), JSON.stringify(chatHistory));
-        } catch (err) {
-            // A full localStorage must not take down the chat: the transcript stays
-            // in memory for this session, and the research record lives in the
-            // IndexedDB event log, not here.
-            console.error('Could not persist chat history for this tab:', err);
-        }
+        const write = () => {
+            try {
+                localStorage.setItem(historyKey(activeTabId), JSON.stringify(chatHistory));
+            } catch (err) {
+                // A full localStorage must not take down the chat: the transcript stays
+                // in memory for this session, and the research record lives in the
+                // IndexedDB event log, not here.
+                console.error('Could not persist chat history for this tab:', err);
+            }
+        };
+        // While a reply streams, chatHistory changes every ~30 ms; serializing the
+        // whole transcript on each tick grows with conversation length. Debounce
+        // instead: the write lands once updates pause (e.g. the user's message
+        // before the first token), and immediately once the reply finishes.
+        if (!isLoading) { write(); return; }
+        const t = setTimeout(write, 1000);
+        return () => clearTimeout(t);
         // NOTE: auto-scroll-to-follow while a reply streams in has been removed by
         // request. The view no longer moves on every streaming update; the reader
         // stays wherever they scrolled. (Conversation switches still jump to the
         // latest message via the rAF in the activeTabId effect above.)
-    }, [chatHistory, activeTabId, historyTabId]);
+    }, [chatHistory, activeTabId, historyTabId, isLoading]);
 
     // Keep this transcript in step with other browser tabs of the app (e.g. the same
     // conversation open on /chat/scaffold and /chat/plain). Each tab holds the
@@ -1244,6 +1241,22 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // has sent at least one message.
     const noConversation = chatHistory.length === 0;
 
+    // Per-message handlers, kept identity-stable so memoized ChatMessageItems don't
+    // re-render on every keystroke. The ref always points at this render's closures.
+    const messageActionsRef = useRef<ChatMessageActions | null>(null);
+    messageActionsRef.current = {
+        copy: handleCopy,
+        addToEditor: handleAddToEditor,
+        toggleTarget: (id) => setTargetMessageId((cur) => (cur === id ? null : id)),
+        toggleSynthSource,
+    };
+    const messageActions = useMemo<ChatMessageActions>(() => ({
+        copy: (id, text) => messageActionsRef.current!.copy(id, text),
+        addToEditor: (msg) => messageActionsRef.current!.addToEditor(msg),
+        toggleTarget: (id) => messageActionsRef.current!.toggleTarget(id),
+        toggleSynthSource: (msg) => messageActionsRef.current!.toggleSynthSource(msg),
+    }), []);
+
     return (
         <div className="chat-shell">
             {/* Conversation sidebar — conversations reuse editor tabs */}
@@ -1352,160 +1365,26 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                         <p>Start a conversation with the AI assistant.</p>
                                     </div>
                                 ) : (
-                                    chatHistory.map((msg) => (
-                                        <div
-                                            key={msg.id}
-                                            style={{
-                                                // User turns stay right-aligned bubbles; assistant output
-                                                // spans the full message column with no box around it.
-                                                alignSelf: msg.role === 'user' ? 'flex-end' : 'stretch',
-                                                maxWidth: msg.role === 'user' ? '85%' : '100%',
-                                                display: 'flex',
-                                                flexDirection: 'column',
-                                            }}
-                                        >
-                                            <div className={`chat-bubble ${msg.role} ${isLoading && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText ? 'typing-indicator' : ''} ${synthesizeSelecting && msg.role === 'assistant' && isSynthSelected(msg.id) ? 'synth-selected' : ''}`}>
-                                                {isLoading && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText ? (
-                                                    loadingIndicator
-                                                ) : msg.role === 'assistant' && msg.html ? (
-                                                    // Scaffold sequence result: rationale preamble + pre-rendered
-                                                    // HTML body (citations already linked backend-side).
-                                                    <>
-                                                        {msg.skill && (
-                                                            <span className="chat-step-badge" style={{ background: skillByKey[msg.skill].color }}>
-                                                                {skillByKey[msg.skill].label}
-                                                            </span>
-                                                        )}
-                                                        {msg.content && <p className="chat-step-rationale">{msg.content}</p>}
-                                                        <ChatHtml className="chat-step-body" html={citeLinksFromHtml(msg.html, sessionRefs)} />
-                                                    </>
-                                                ) : msg.role === 'assistant' ? (
-                                                    // Streaming reply. Prose scaffolds (Associate / Think Outside
-                                                    // the Box) set msg.skill — give them the same skill badge +
-                                                    // .chat-step-body card styling as structured result cards;
-                                                    // plain chat leaves skill undefined and renders bare.
-                                                    <>
-                                                        {msg.skill && (
-                                                            <span className="chat-step-badge" style={{ background: skillByKey[msg.skill].color }}>
-                                                                {skillByKey[msg.skill].label}
-                                                            </span>
-                                                        )}
-                                                        <div className={msg.skill ? 'chat-step-body' : undefined}>
-                                                            <ReactMarkdown
-                                                                remarkPlugins={[remarkGfm]}
-                                                                components={{
-                                                                    a: ({ node, ...props }) => (
-                                                                        <a {...props} target="_blank" rel="noopener noreferrer" />
-                                                                    ),
-                                                                    // Render fenced ```mermaid blocks as interactive diagrams;
-                                                                    // all other code passes through untouched.
-                                                                    code: ({ node, className, children, ...props }) => {
-                                                                        if (/\blanguage-mermaid\b/.test(className || '')) {
-                                                                            return (
-                                                                                <div className="mermaid-node">
-                                                                                    <MermaidDiagram source={String(children).replace(/\n$/, '')} />
-                                                                                </div>
-                                                                            );
-                                                                        }
-                                                                        return <code className={className} {...props}>{children}</code>;
-                                                                    },
-                                                                    // Unwrap the <pre> around a mermaid block so the diagram is
-                                                                    // not nested in a code frame; ordinary code keeps its <pre>.
-                                                                    pre: ({ node, children, ...props }) => {
-                                                                        const child: any = Array.isArray(children) ? children[0] : children;
-                                                                        const cls = child?.props?.className || '';
-                                                                        if (/\blanguage-mermaid\b/.test(cls)) return <>{children}</>;
-                                                                        return <pre {...props}>{children}</pre>;
-                                                                    }
-                                                                }}
-                                                            >
-                                                                {transformCitationsToMarkdownLinks(msg.content, sessionRefs)}
-                                                            </ReactMarkdown>
-                                                        </div>
-                                                    </>
-                                                ) : (
-                                                    // User turn — plain text. A scaffolded turn leads with the
-                                                    // scaffold name folded into the text ("Frame: <selection>"),
-                                                    // so no separate badge is needed.
-                                                    msg.content
-                                                )}
-                                            </div>
-
-                                            {msg.role === 'assistant' && (msg.content || msg.plainText) && (
-                                                <div style={{ display: 'flex', gap: '8px', marginTop: '6px'}}>
-                                                    <button
-                                                        onClick={() => handleCopy(msg.id, msg.content || msg.plainText || '')}
-                                                        style={{
-                                                            display: 'flex', alignItems: 'center', gap: '4px',
-                                                            background: 'none', border: '1px solid #e2e8f0',
-                                                            borderRadius: '4px', padding: '4px 8px',
-                                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
-                                                            transition: 'all 0.2s', backgroundColor: copiedId === msg.id ? '#f0fdf4' : 'transparent',
-                                                            borderColor: copiedId === msg.id ? '#bbf7d0' : '#e2e8f0'
-                                                        }}
-                                                        title="Copy to clipboard"
-                                                    >
-                                                        {copiedId === msg.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
-                                                        {copiedId === msg.id ? 'Copied' : 'Copy'}
-                                                    </button>
-                                                    {SHOW_EDITOR_ENTRANCE && (
-                                                        <button
-                                                            onClick={() => handleAddToEditor(msg)}
-                                                            style={{
-                                                                display: 'flex', alignItems: 'center', gap: '4px',
-                                                                background: 'none', border: '1px solid #e2e8f0',
-                                                                borderRadius: '4px', padding: '4px 8px',
-                                                                fontSize: '11px', color: '#64748b', cursor: 'pointer',
-                                                                transition: 'all 0.2s', backgroundColor: addedId === msg.id ? '#f0fdf4' : 'transparent',
-                                                                borderColor: addedId === msg.id ? '#bbf7d0' : '#e2e8f0'
-                                                            }}
-                                                            title="Append this message to the editor document"
-                                                        >
-                                                            {addedId === msg.id ? <Check size={12} color="#16a34a" /> : <FilePlus size={12} />}
-                                                            {addedId === msg.id ? 'Added' : 'Add to editor'}
-                                                        </button>
-                                                    )}
-                                                    {!isBaseline && (
-                                                    <button
-                                                        onClick={() => setTargetMessageId(targetMessageId === msg.id ? null : msg.id)}
-                                                        style={{
-                                                            display: 'flex', alignItems: 'center', gap: '4px',
-                                                            background: 'none', border: '1px solid #e2e8f0',
-                                                            borderRadius: '4px', padding: '4px 8px',
-                                                            fontSize: '11px', color: '#64748b', cursor: 'pointer',
-                                                            transition: 'all 0.2s', backgroundColor: targetMessageId === msg.id ? '#eff6ff' : 'transparent',
-                                                            borderColor: targetMessageId === msg.id ? '#bfdbfe' : '#e2e8f0'
-                                                        }}
-                                                        title="Use this message as the target for the next scaffold"
-                                                    >
-                                                        <Crosshair size={12} color={targetMessageId === msg.id ? '#2563eb' : undefined} />
-                                                        {targetMessageId === msg.id ? 'Target' : 'Use as target'}
-                                                    </button>
-                                                    )}
-                                                    {!isBaseline && synthesizeSelecting && (() => {
-                                                        const sel = isSynthSelected(msg.id);
-                                                        return (
-                                                            <button
-                                                                onClick={() => toggleSynthSource(msg)}
-                                                                style={{
-                                                                    display: 'flex', alignItems: 'center', gap: '4px',
-                                                                    background: 'none', borderRadius: '4px', padding: '4px 8px',
-                                                                    fontSize: '11px', cursor: 'pointer', transition: 'all 0.2s',
-                                                                    border: `1px solid ${sel ? '#f9a8d4' : '#e2e8f0'}`,
-                                                                    backgroundColor: sel ? '#fdf2f8' : 'transparent',
-                                                                    color: sel ? '#db2777' : '#64748b',
-                                                                }}
-                                                                title="Select this message as a synthesize source"
-                                                            >
-                                                                <Check size={12} color={sel ? '#db2777' : undefined} />
-                                                                {sel ? 'Selected' : 'Select to synthesize'}
-                                                            </button>
-                                                        );
-                                                    })()}
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))
+                                    chatHistory.map((msg) => {
+                                        const showTyping = isLoading && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText;
+                                        return (
+                                            <ChatMessageItem
+                                                key={msg.id}
+                                                msg={msg}
+                                                sessionRefs={sessionRefs}
+                                                showTyping={showTyping}
+                                                statusText={showTyping ? statusText : ''}
+                                                copied={copiedId === msg.id}
+                                                added={addedId === msg.id}
+                                                isTarget={targetMessageId === msg.id}
+                                                synthesizeSelecting={synthesizeSelecting}
+                                                synthSelected={synthesizeSelecting && isSynthSelected(msg.id)}
+                                                isBaseline={isBaseline}
+                                                showEditorEntrance={SHOW_EDITOR_ENTRANCE}
+                                                actions={messageActions}
+                                            />
+                                        );
+                                    })
                                 )}
 
                                 {/* Inter-block waiting indicator — hidden while the empty
