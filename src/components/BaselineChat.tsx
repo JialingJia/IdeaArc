@@ -7,7 +7,7 @@ import { streamIntro, parseIntro, INTRO_SEEN_KEY, TOUR_TAB_KEY, type IntroTurn }
 import { ExampleMenu } from './ExampleMenu';
 import { exampleToPlainText, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 import { v4 as uuidv4 } from 'uuid';
-import { ChatMessageItem, type ChatMessage, type ChatMessageActions } from './ChatMessageItem';
+import { ChatMessageItem, liveRevealIds, type ChatMessage, type ChatMessageActions } from './ChatMessageItem';
 import { useEditorStore } from '../store/useEditorStore';
 import { citeLinksFromHtml, mergeReferences, transformCitations, markdownToHtml, stripLegacyRefsBlocks, filterCitedReferences, visibleText } from '../utils';
 import type { RefEntry, FunctionType, AnnotationConfig, SynthSource } from '../types';
@@ -1116,6 +1116,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const logQuery = typed || `${skill.label}`;
         const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
         const aiId = (Date.now() + 1).toString();
+        liveRevealIds.add(aiId); // its result fades in paragraph by paragraph
         setChatHistory(prev => [...prev, userMessage, { id: aiId, role: 'assistant', content: '', skill: key }]);
         logUserInput(activeTabId, activeTab?.title || '', {
             query: logQuery,
@@ -1154,11 +1155,14 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 resultType: 'scaffolded',
                 scaffold: key,
             });
+            // Safety net: if the bubble unmounts mid-reveal, don't leave the guide waiting.
+            setTimeout(() => { liveRevealIds.delete(aiId); setRevealTick(t => t + 1); }, 8000);
             await recordScaffoldTurn(key, displayText, plain);
             // Only react to a real, non-empty result (an empty one has nothing to comment on).
             if (tourActive && plain.trim()) tourReactRef.current = true;
         } catch (err) {
             console.error('Structured skill failed:', err);
+            liveRevealIds.delete(aiId);
             setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: '*(Error: failed to run scaffold)*' } : m));
         } finally {
             setIsBackendWaiting(false);
@@ -1268,6 +1272,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     const tourActive = !isBaseline && !!activeTabId && tourTab === activeTabId;
     const tourStartedRef = useRef(false);
     const tourReactRef = useRef(false);
+    // Bumped whenever a live scaffold result finishes fading in (the guide waits for it).
+    const [revealTick, setRevealTick] = useState(0);
 
     const endTour = () => {
         try { localStorage.setItem(INTRO_SEEN_KEY, '1'); localStorage.removeItem(TOUR_TAB_KEY); } catch { /* ignore */ }
@@ -1362,11 +1368,12 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
     // A real scaffold run finished: the guide reacts to it and suggests the next move.
     useEffect(() => {
-        if (!tourReactRef.current || isLoading || guideBusy) return;
+        // Wait until the result has finished fading in, so the guide speaks after it.
+        if (!tourReactRef.current || isLoading || guideBusy || liveRevealIds.size > 0) return;
         tourReactRef.current = false;
         if (tourActive) void runGuide(chatHistory);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isLoading, guideBusy, tourActive, chatHistory]);
+    }, [isLoading, guideBusy, tourActive, chatHistory, revealTick]);
 
     // Plain message while the tour is on → the guide answers. The first typed message
     // is the user's idea and stays real content; later replies are guide chatter.
@@ -1432,12 +1439,14 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         addToEditor: handleAddToEditor,
         toggleTarget: (id) => setTargetMessageId((cur) => (cur === id ? null : id)),
         toggleSynthSource,
+        revealDone: (id) => { liveRevealIds.delete(id); setRevealTick(t => t + 1); },
     };
     const messageActions = useMemo<ChatMessageActions>(() => ({
         copy: (id, text) => messageActionsRef.current!.copy(id, text),
         addToEditor: (msg) => messageActionsRef.current!.addToEditor(msg),
         toggleTarget: (id) => messageActionsRef.current!.toggleTarget(id),
         toggleSynthSource: (msg) => messageActionsRef.current!.toggleSynthSource(msg),
+        revealDone: (id) => messageActionsRef.current!.revealDone(id),
     }), []);
 
     return (

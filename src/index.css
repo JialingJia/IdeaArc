@@ -934,8 +934,8 @@ body {
     max-width: 100%;
     padding: 8px 16px;
     border-radius: 12px;
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: 16px;
+    line-height: 1.65;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
@@ -973,7 +973,7 @@ body {
 .chat-bubble table {
     border-collapse: collapse;
     width: 100%;
-    font-size: 13px;
+    font-size: 14px;
     margin: 8px 0;
     overflow-x: auto;
     display: block;
@@ -1005,7 +1005,7 @@ body {
 .chat-input-area {
     padding: 16px 24px;
     background: white;
-    border-top: 1px solid #e2e8f0;
+    border-top: none;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -4881,7 +4881,7 @@ cite.inline-citation:focus {
     bottom: calc(100% + 8px);
     left: 0;
     right: 0;
-    max-height: 320px;
+    max-height: 380px;
     overflow-y: auto;
     background: #fff;
     border: 1px solid #e2e8f0;
@@ -4891,13 +4891,13 @@ cite.inline-citation:focus {
     z-index: 70;
 }
 .slash-menu-hint {
-    font-size: 10.5px;
+    font-size: 12px;
     color: #94a3b8;
     padding: 4px 8px 6px;
 }
 .slash-menu-group { margin-bottom: 4px; }
 .slash-menu-group-label {
-    font-size: 10px;
+    font-size: 11.5px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: #b0bac9;
@@ -4925,16 +4925,16 @@ cite.inline-citation:focus {
     background: var(--fn-color, #3b82f6);
     align-self: center;
 }
-.slash-menu-label { font-size: 13px; font-weight: 600; color: #1e293b; white-space: nowrap; }
-.slash-menu-desc { font-size: 11.5px; color: #94a3b8; line-height: 1.35; }
+.slash-menu-label { font-size: 15px; font-weight: 600; color: #1e293b; white-space: nowrap; }
+.slash-menu-desc { font-size: 13px; color: #94a3b8; line-height: 1.35; }
 /* Option rows stack top-down: tag on top, text below. */
 .slash-menu-item.option { display: block; }
 .slash-menu-item.option.selected { background: color-mix(in srgb, var(--fn-color, #3b82f6) 16%, #fff); }
 .slash-menu-item.option .slash-menu-tag { margin-bottom: 4px; }
-.slash-menu-item.option .slash-menu-desc { display: block; font-size: 12.5px; color: #334155; }
+.slash-menu-item.option .slash-menu-desc { display: block; font-size: 14.5px; color: #334155; }
 .slash-menu-tag {
     display: inline-block;
-    font-size: 10px;
+    font-size: 11.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -4945,7 +4945,7 @@ cite.inline-citation:focus {
     white-space: nowrap;
     align-self: center;
 }
-.slash-menu-empty { font-size: 12px; color: #94a3b8; padding: 8px; font-style: italic; }
+.slash-menu-empty { font-size: 13.5px; color: #94a3b8; padding: 8px; font-style: italic; }
 .slash-menu-regen {
     display: flex;
     align-items: center;
@@ -4958,7 +4958,7 @@ cite.inline-citation:focus {
     border-top: 1px solid #e2e8f0;
     background: transparent;
     color: var(--accent, #3b82f6);
-    font-size: 11.5px;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
     border-radius: 0 0 8px 8px;
@@ -4978,7 +4978,7 @@ cite.inline-citation:focus {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 12px;
+    font-size: 13.5px;
     font-weight: 600;
     border-radius: 6px;
     padding: 3px 8px;
@@ -5031,9 +5031,9 @@ cite.inline-citation:focus {
     flex: 1;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
-    padding: 11px 12px;
-    font-size: 14px;
-    line-height: 20px;
+    padding: 10px 12px;
+    font-size: 16px;
+    line-height: 22px;
     font-family: inherit;
     resize: none;
     min-height: 44px;
@@ -5064,7 +5064,7 @@ cite.inline-citation:focus {
     gap: 8px;
     flex-wrap: wrap;
     margin-bottom: 8px;
-    font-size: 12px;
+    font-size: 13.5px;
     color: #64748b;
 }
 .slash-guide-snippet {
@@ -5087,7 +5087,7 @@ cite.inline-citation:focus {
     background: var(--accent);
     border-radius: 6px;
     padding: 4px 10px;
-    font-size: 12px;
+    font-size: 13.5px;
     font-weight: 600;
     cursor: pointer;
 }
@@ -5111,7 +5111,7 @@ cite.inline-citation:focus {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11px;
+    font-size: 12.5px;
     background: color-mix(in srgb, var(--accent) 12%, #fff);
     color: #334155;
     border: 1px solid color-mix(in srgb, var(--accent) 40%, #fff);
@@ -5131,7 +5131,7 @@ cite.inline-citation:focus {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--accent);
     background: #fff;
@@ -5153,7 +5153,7 @@ cite.inline-citation:focus {
 .slash-result-venue { color: #64748b; }
 
 /* Decompose grouped sub-concept picker (theory + domain). */
-.slash-decompose { max-height: 360px; }
+.slash-decompose { max-height: 420px; }
 .slash-group-head {
     display: flex;
     align-items: center;
@@ -5167,7 +5167,7 @@ cite.inline-citation:focus {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -5177,7 +5177,7 @@ cite.inline-citation:focus {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--accent);
     background: #fff;
@@ -5186,7 +5186,7 @@ cite.inline-citation:focus {
     padding: 2px 8px;
     cursor: pointer;
 }
-.slash-more-btn.small { font-size: 10px; padding: 1px 6px; }
+.slash-more-btn.small { font-size: 11.5px; padding: 1px 6px; }
 .slash-group-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .slash-more-btn:disabled { opacity: 0.6; cursor: default; }
 .slash-group { padding: 2px 8px 6px; }
@@ -5194,14 +5194,14 @@ cite.inline-citation:focus {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 12px;
+    font-size: 13.5px;
     font-weight: 600;
     color: #475569;
     margin: 4px 0 4px;
 }
 .slash-chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
 .slash-concept-chip {
-    font-size: 11.5px;
+    font-size: 13px;
     color: #475569;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
@@ -5217,7 +5217,7 @@ cite.inline-citation:focus {
     color: #1e293b;
     font-weight: 600;
 }
-.slash-empty-note { font-size: 11.5px; color: #94a3b8; font-style: italic; padding: 2px 0; }
+.slash-empty-note { font-size: 13px; color: #94a3b8; font-style: italic; padding: 2px 0; }
 
 .skill-target-chip {
     display: inline-flex;
@@ -5395,12 +5395,12 @@ cite.inline-citation:focus {
 }
 
 .chat-step-body {
-    font-size: 14px;
-    line-height: 1.55;
+    font-size: 16px;
+    line-height: 1.65;
 }
 
 .chat-step-body h4 {
-    font-size: 13px;
+    font-size: 15px;
     margin: 10px 0 4px;
     color: #334155;
 }
@@ -5727,7 +5727,7 @@ cite.inline-citation:focus {
     flex-direction: column;
     gap: 16px;
     width: 100%;
-    max-width: 820px;
+    max-width: 768px;
     margin: 0 auto;
 }
 
@@ -5737,15 +5737,15 @@ cite.inline-citation:focus {
 
 .chat-input-area {
     flex-shrink: 0;
-    border-top: 1px solid #e2e8f0;
-    background: #f8fafc;
+    border-top: none;
+    background: #fff;
     padding: 14px 20px 18px;
 }
 
 .chat-composer {
     position: relative;
     width: 100%;
-    max-width: 820px;
+    max-width: 768px;
     margin: 0 auto;
 }
 
@@ -5820,3 +5820,11 @@ cite.inline-citation:focus {
 
 .tour-pulse { animation: tour-pulse 1.4s ease-in-out infinite; }
 @keyframes tour-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.35); } }
+
+/* ---- Scaffold result: paragraph-by-paragraph reveal ---- */
+.chat-reveal-block { animation: chat-reveal 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+@keyframes chat-reveal {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .chat-reveal-block { animation: none; } }

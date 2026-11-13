@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useCallback, useMemo, useRef } from 'react';
 import { Copy, Check, Crosshair, FilePlus } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
@@ -34,12 +34,19 @@ export interface ChatMessage {
     introElab?: { query: string; motivation: string };
 }
 
+/** Message ids whose scaffold result was generated live this session and should fade in
+    paragraph by paragraph. Reloaded or remounted-after-finish messages are not in it, so
+    history never replays the animation. */
+export const liveRevealIds = new Set<string>();
+
 /** Stable handlers shared by every message (the parent keeps them identity-stable). */
 export interface ChatMessageActions {
     copy: (id: string, text: string) => void;
     addToEditor: (msg: ChatMessage) => void;
     toggleTarget: (id: string) => void;
     toggleSynthSource: (msg: ChatMessage) => void;
+    /** A live paragraph reveal finished (or was skipped). */
+    revealDone: (id: string) => void;
 }
 
 // Defined once at module level. Inline objects/functions here would give
@@ -109,6 +116,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     msg, sessionRefs, showTyping, statusText, copied, added, isTarget,
     synthesizeSelecting, synthSelected, tourHighlight = false, isBaseline, showEditorEntrance, actions,
 }: Props) {
+    // Decided once, at mount (the placeholder bubble): was this result generated live?
+    const revealRef = useRef(liveRevealIds.has(msg.id));
+    const onRevealed = useCallback(() => actions.revealDone(msg.id), [actions, msg.id]);
     const markdown = useMemo(
         () => (msg.role === 'assistant' && !msg.html ? transformCitationsToMarkdownLinks(msg.content, sessionRefs) : ''),
         [msg.role, msg.html, msg.content, sessionRefs],
@@ -155,7 +165,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                             </span>
                         )}
                         {msg.content && <p className="chat-step-rationale">{msg.content}</p>}
-                        <ChatHtml className="chat-step-body" html={linkedHtml} />
+                        <ChatHtml className="chat-step-body" html={linkedHtml} reveal={revealRef.current} onRevealed={onRevealed} />
                     </>
                 ) : msg.role === 'assistant' ? (
                     // Streaming reply. Prose scaffolds (Associate / Think Outside
