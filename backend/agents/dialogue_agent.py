@@ -140,3 +140,24 @@ def get_full_text(paper_id: str, config: RunnableConfig) -> str:
 
 # ReAct agent (used for dialogue operations)
 react_agent = create_react_agent(llm, [search_papers, query_graph, get_full_text])
+
+
+@tool
+def light_search(query: str) -> str:
+    """Quick literature lookup for the intro tour. Returns at most 3 papers. Writes nothing to the knowledge graph."""
+    try:
+        results = hybrid_search(query, limit=3) or []
+    except Exception as e:
+        return f"Search unavailable: {e}"
+    if not results:
+        return "No results found."
+    lines = []
+    for r in results[:3]:
+        authors = r.get('authors') or []
+        first = (authors[0].split(',')[0].strip() if authors else 'Unknown')
+        who = f"{first} et al." if len(authors) > 2 else (" & ".join(a.split(',')[0].strip() for a in authors) or 'Unknown')
+        lines.append(f"- {r.get('title','')} ({who}, {r.get('year','n.d.')})")
+    return "\n".join(lines)
+
+# Lightweight agent for the first-run intro: one tiny search tool, no graph access.
+intro_agent = create_react_agent(llm, [light_search])

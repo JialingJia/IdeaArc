@@ -5805,3 +5805,18 @@ cite.inline-citation:focus {
     font-style: italic;
     margin: 6px 0 0;
 }
+/* ---- First-run tour guide (in the real chat) ---- */
+.tour-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.tour-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 5px 12px; border-radius: 999px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e40af; cursor: pointer; }
+.tour-chip:hover { background: #dbeafe; }
+.tour-try { background: #fff; color: #0f172a; border-width: 1.5px; font-weight: 500; }
+.tour-try:hover { background: #f8fafc; }
+.tour-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.tour-bar { position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: calc(100% - 24px); margin: 8px auto 0; padding: 6px 12px; border-radius: 999px; background: rgba(239, 246, 255, 0.95); border: 1px solid #bfdbfe; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); font-size: 12px; color: #1e40af; backdrop-filter: blur(4px); }
+.tour-bar button { border: none; background: transparent; color: #1e40af; font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0; white-space: nowrap; }
+.tour-bar button:hover { color: #1e3a8a; }
+.tour-idea { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.tour-idea:hover { background: #fef3c7; }
+
+.tour-pulse { animation: tour-pulse 1.4s ease-in-out infinite; }
+@keyframes tour-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.35); } }

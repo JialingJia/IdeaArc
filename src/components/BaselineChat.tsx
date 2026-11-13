@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Send, MessageSquare, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, Download } from 'lucide-react';
+import { Send, MessageSquare, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, Download, RotateCcw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
+import { streamIntro, parseIntro, INTRO_SEEN_KEY, TOUR_TAB_KEY, type IntroTurn } from '../services/introStream';
 import { ExampleMenu } from './ExampleMenu';
 import { exampleToPlainText, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 import { v4 as uuidv4 } from 'uuid';
@@ -219,7 +220,10 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
     // Loading state for the guided frame/decompose option generation (step 2).
     const [guideLoading, setGuideLoading] = useState(false);
-    const busy = isLoading;
+    // The tour guide streams its own replies (not through isLoading), so the composer
+    // also treats a guide reply in flight as busy.
+    const [guideBusy, setGuideBusy] = useState(false);
+    const busy = isLoading || guideBusy;
 
     // Scaffolds are invoked only via the "/" slash composer (the chip UI is retired).
     const slashMode = !isBaseline;
@@ -555,14 +559,14 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         // whole transcript on each tick grows with conversation length. Debounce
         // instead: the write lands once updates pause (e.g. the user's message
         // before the first token), and immediately once the reply finishes.
-        if (!isLoading) { write(); return; }
+        if (!isLoading && !guideBusy) { write(); return; }
         const t = setTimeout(write, 1000);
         return () => clearTimeout(t);
         // NOTE: auto-scroll-to-follow while a reply streams in has been removed by
         // request. The view no longer moves on every streaming update; the reader
         // stays wherever they scrolled. (Conversation switches still jump to the
         // latest message via the rAF in the activeTabId effect above.)
-    }, [chatHistory, activeTabId, historyTabId, isLoading]);
+    }, [chatHistory, activeTabId, historyTabId, isLoading, guideBusy]);
 
     // Keep this transcript in step with other browser tabs of the app (e.g. the same
     // conversation open on /chat/scaffold and /chat/plain). Each tab holds the
@@ -593,13 +597,13 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         if (!activeTabId || historyTabId !== activeTabId || isLoading) return;
         if (activeTab?.title !== NEW_CHAT_TITLE || titledTabsRef.current.has(activeTabId)) return;
         const text = (m: ChatMessage) => (m.plainText || m.content || '').trim();
-        const replies = chatHistory.filter((m) => m.role === 'assistant' && text(m));
+        const replies = chatHistory.filter((m) => !m.intro && m.role === 'assistant' && text(m));
         if (replies.length < TITLE_AFTER_EXCHANGES) return;
         titledTabsRef.current.add(activeTabId);
         const tabId = activeTabId;
         const lastIncluded = chatHistory.indexOf(replies[TITLE_AFTER_EXCHANGES - 1]);
         const messages = chatHistory.slice(0, lastIncluded + 1)
-            .filter((m) => text(m))
+            .filter((m) => !m.intro && text(m))
             .map((m) => ({ role: m.role, content: text(m) }));
         const firstLine = (messages.find((m) => m.role === 'user')?.content || '').split('\n')[0];
         const fallback = firstLine.length > 50 ? `${firstLine.slice(0, 50).trimEnd()}…` : firstLine;
@@ -618,6 +622,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         if (window.confirm('Clear this chat? This will erase the message history and the knowledge graph for this idea.')) {
             setChatHistory([]);
             localStorage.removeItem(historyKey(activeTabId));
+            if (tourActive) endTour();
             // A scaffold armed against a message that no longer exists would
             // otherwise run on a dangling target.
             setArmedSkills([]);
@@ -711,6 +716,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // No target → ground on the recent conversation: the last few turns
             // (both sides), instead of the static editor document.
             const recent = chatHistory
+                .filter(m => !m.intro)
                 .map(m => ({ role: m.role, text: messageText(m) }))
                 .filter(m => m.text)
                 .slice(-RECENT_CONTEXT_MESSAGES)
@@ -737,6 +743,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // them when it has none for this conversation. Same format as recordScaffoldTurn.
     const priorTurnsForBackend = () =>
         chatHistory
+            .filter((m) => !m.intro)
             .map((m) => {
                 const text = (m.plainText?.trim() || m.content || '').trim();
                 if (!text) return null;
@@ -756,6 +763,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const skill = armedSkill ? skillByKey[armedSkill] : null;
         if (skill) {
             runStructuredSkill(armedSkill!);
+        } else if (tourActive) {
+            sendTourMessage();
         } else {
             sendChatMessage();
         }
@@ -1146,6 +1155,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 scaffold: key,
             });
             await recordScaffoldTurn(key, displayText, plain);
+            // Only react to a real, non-empty result (an empty one has nothing to comment on).
+            if (tourActive && plain.trim()) tourReactRef.current = true;
         } catch (err) {
             console.error('Structured skill failed:', err);
             setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: '*(Error: failed to run scaffold)*' } : m));
@@ -1235,11 +1246,183 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // wait for the first token; suppress the standalone waiting bubble in that case
     // so only one indicator shows. The standalone bubble still covers mid-stream gaps.
     const lastMsg = chatHistory[chatHistory.length - 1];
-    const showingPlaceholderTyping = isLoading && lastMsg?.role === 'assistant' && !lastMsg.content.trim();
+    const showingPlaceholderTyping = (isLoading || guideBusy) && lastMsg?.role === 'assistant' && !lastMsg.content.trim();
     // Cold start (Type A): with no conversation yet, scaffolds have nothing to
     // ground pre-generation on, so the skill chips are disabled until the user
     // has sent at least one message.
     const noConversation = chatHistory.length === 0;
+
+    // ---- First-run tour guide (lives in the REAL chat) -------------------------
+    // A model-driven guide posts into the transcript and answers plain messages while
+    // the tour is on; "/" runs real scaffolds as usual. Guide messages (and chip taps)
+    // are flagged `intro` so they never reach grounding (priorTurns, recent context,
+    // titles) or the study logs; the user's first typed reply is their idea, which IS
+    // real content. The tour state lives per tab and survives reload via localStorage.
+    const [tourTab, setTourTab] = useState<string | null>(() => {
+        try { return localStorage.getItem(TOUR_TAB_KEY); } catch { return null; }
+    });
+    const [tourPending, setTourPending] = useState(() => {
+        if (isBaseline) return false;
+        try { return !localStorage.getItem(INTRO_SEEN_KEY) && !localStorage.getItem(TOUR_TAB_KEY); } catch { return false; }
+    });
+    const tourActive = !isBaseline && !!activeTabId && tourTab === activeTabId;
+    const tourStartedRef = useRef(false);
+    const tourReactRef = useRef(false);
+
+    const endTour = () => {
+        try { localStorage.setItem(INTRO_SEEN_KEY, '1'); localStorage.removeItem(TOUR_TAB_KEY); } catch { /* ignore */ }
+        setTourTab(null);
+    };
+
+    // What the guide sees: the transcript, with each real scaffold run summarized as a note.
+    const guideTurns = (hist: ChatMessage[]): IntroTurn[] => hist.flatMap((m): IntroTurn[] => {
+        const text = (m.plainText?.trim() || m.content || '').trim();
+        if (!text) return [];
+        if (m.role === 'assistant' && m.skill && m.html) {
+            return [{ role: 'user', content: `<ran>The user ran the real ${skillByKey[m.skill].label} scaffold. Abridged result: ${text.slice(0, 600)}</ran>` }];
+        }
+        return [{ role: m.role, content: text }];
+    });
+
+    const runGuide = async (hist: ChatMessage[]) => {
+        const aiId = `intro-${Date.now()}`;
+        setGuideBusy(true);
+        setStatusText('');
+        setChatHistory(prev => [...prev, { id: aiId, role: 'assistant', content: '', intro: true }]);
+        // Same smooth reveal as the normal chat: tokens arrive in bursts, so the visible
+        // text drips out 3 word-pieces every 30 ms. Markers (chips, ideas, query...) are
+        // stripped from the target and only revealed once the text has caught up.
+        let raw = '';
+        let target = '';
+        let shownLen = 0;
+        let streamDone = false;
+        let final = parseIntro('');
+        let resolveDrain: () => void = () => {};
+        const drained = new Promise<void>(r => { resolveDrain = r; });
+        const iv = setInterval(() => {
+            if (shownLen < target.length) {
+                shownLen += target.slice(shownLen).split(/(?<=\s)|(?=\s)/).slice(0, 3).join('').length;
+                const shown = target.slice(0, shownLen);
+                setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: shown } : m));
+            } else if (streamDone) {
+                clearInterval(iv);
+                const p = final;
+                setChatHistory(prev => prev.map(m => m.id === aiId
+                    ? { ...m, content: p.text, introChips: p.chips, introTry: p.tries, introIdeas: p.ideas, ...(p.elab ? { introElab: p.elab } : {}) }
+                    : m));
+                resolveDrain();
+            }
+        }, 30);
+        try {
+            await streamIntro(guideTurns(hist), {
+                onToken: (tok) => { raw += tok; target = parseIntro(raw).text; },
+                onStatus: setStatusText,
+            });
+            final = parseIntro(raw);
+            target = final.text;
+            streamDone = true;
+            await drained;
+            if (final.end) endTour();
+        } catch {
+            clearInterval(iv);
+            // Drop an empty placeholder; the user can just keep chatting.
+            setChatHistory(prev => prev.filter(m => m.id !== aiId || m.content));
+        } finally {
+            clearInterval(iv);
+            setGuideBusy(false);
+            setStatusText('');
+        }
+    };
+
+    const startTour = (tabId: string) => {
+        try { localStorage.setItem(TOUR_TAB_KEY, tabId); localStorage.removeItem(INTRO_SEEN_KEY); } catch { /* ignore */ }
+        setTourTab(tabId);
+        void runGuide([]);
+    };
+
+    // First run: begin in the first empty chat once the store has hydrated.
+    useEffect(() => {
+        if (!tourPending || tourStartedRef.current) return;
+        if (!activeTabId || historyTabId !== activeTabId || chatHistory.length > 0 || isLoading || guideBusy) return;
+        if (!useEditorStore.persist.hasHydrated()) return;
+        tourStartedRef.current = true;
+        setTourPending(false);
+        startTour(activeTabId);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tourPending, activeTabId, historyTabId, chatHistory.length, isLoading, guideBusy]);
+
+    const replayIntro = () => {
+        setShowTutorial(false);
+        try { localStorage.removeItem(INTRO_SEEN_KEY); localStorage.removeItem(TOUR_TAB_KEY); } catch { /* ignore */ }
+        tourStartedRef.current = false;
+        setTourTab(null);
+        if (chatHistory.length > 0) createConversation();
+        setTourPending(true);
+    };
+
+    // A real scaffold run finished: the guide reacts to it and suggests the next move.
+    useEffect(() => {
+        if (!tourReactRef.current || isLoading || guideBusy) return;
+        tourReactRef.current = false;
+        if (tourActive) void runGuide(chatHistory);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isLoading, guideBusy, tourActive, chatHistory]);
+
+    // Plain message while the tour is on → the guide answers. The first typed message
+    // is the user's idea and stays real content; later replies are guide chatter.
+    const sendTourMessage = () => {
+        const typed = chatInput.trim();
+        if (!typed || guideBusy || isLoading) return;
+        const isIdea = !chatHistory.some(m => m.role === 'user');
+        const userMsg: ChatMessage = { id: Date.now().toString(), role: 'user', content: typed, ...(isIdea ? {} : { intro: true }) };
+        const next = [...chatHistory, userMsg];
+        setChatHistory(next);
+        setChatInput('');
+        if (textareaRef.current) textareaRef.current.style.height = 'auto';
+        void runGuide(next);
+    };
+    const tourChip = (label: string) => {
+        if (guideBusy || isLoading) return;
+        if (/skip (the )?tour/i.test(label)) { endTour(); return; }
+        const next = [...chatHistory, { id: Date.now().toString(), role: 'user' as const, content: label, intro: true }];
+        setChatHistory(next);
+        void runGuide(next);
+    };
+    // Elaborate walkthrough: the guide's latest query + motivation (or a fallback derived
+    // from the user's idea). The composer opens its paper search with the query filled
+    // in; the motivation is pre-filled below when Elaborate is armed during the tour.
+    const elabGuide = (() => {
+        if (!tourActive) return null;
+        const fromGuide = [...chatHistory].reverse().find(m => m.intro && m.introElab)?.introElab;
+        if (fromGuide) return fromGuide;
+        const idea = chatHistory.find(m => m.role === 'user' && !m.intro)?.content || '';
+        const query = idea.replace(/[^\w\s-]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 8).join(' ');
+        return query ? { query, motivation: 'I want to expand the most important point of this idea with concrete evidence and references.' } : null;
+    })();
+    const elabFilledRef = useRef(false);
+    useEffect(() => {
+        if (armedSkill !== 'elaborate') { elabFilledRef.current = false; return; }
+        if (!tourActive || !elabGuide?.motivation || elabFilledRef.current) return;
+        elabFilledRef.current = true;
+        if (!((configFor('elaborate') as any).motivation || '').trim()) patchConfig('elaborate', { motivation: elabGuide.motivation });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [armedSkill, tourActive, elabGuide?.motivation]);
+
+    // Example-idea chip: send the fuller description as the user's own idea, so the
+    // scaffolds have real context to work on (the first user message is real content).
+    const tourIdea = (idea: { title: string; body: string }) => {
+        if (guideBusy || isLoading) return;
+        const isIdea = !chatHistory.some(m => m.role === 'user');
+        const next = [...chatHistory, { id: Date.now().toString(), role: 'user' as const, content: idea.body, ...(isIdea ? {} : { intro: true }) }];
+        setChatHistory(next);
+        void runGuide(next);
+    };
+    const tourTry = (k: string) => {
+        const key = (k === 'think-outside-the-box' ? 'thinkOutsideBox' : k) as FunctionType;
+        if (!skillByKey[key] || busy) return;
+        selectSlashSkill(key);
+        textareaRef.current?.focus();
+    };
 
     // Per-message handlers, kept identity-stable so memoized ChatMessageItems don't
     // re-render on every keystroke. The ref always points at this render's closures.
@@ -1323,8 +1506,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                 <FileText size={14} /> Editor
                             </button>
                         )}
-                        {/* Scaffold chat: tutorial for the scaffolding moves. Plain chat: a
-                            cheatsheet of the same seven moves, done by prompting the assistant. */}
+                        {/* Scaffold chat: tutorial for the scaffolding moves, plus a replay of the
+                            conversational intro. Plain chat: a cheatsheet of the same seven moves. */}
                         <button
                             className="session-btn"
                             onClick={() => setShowTutorial(v => !v)}
@@ -1334,6 +1517,15 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                 ? <><X size={14} /> {isBaseline ? 'Close Cheatsheet' : 'Close Tutorial'}</>
                                 : <><HelpCircle size={14} /> {isBaseline ? 'Cheatsheet' : 'Tutorial'}</>}
                         </button>
+                        {!isBaseline && (
+                            <button
+                                className="session-btn"
+                                onClick={replayIntro}
+                                title="Replay the intro conversation"
+                            >
+                                <RotateCcw size={14} /> Replay intro
+                            </button>
+                        )}
                         <ExampleMenu onSelect={loadExample} />
                         <button
                             className="session-btn"
@@ -1359,6 +1551,12 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
                 {showTutorial ? <TutorialView variant={isBaseline ? 'cheatsheet' : 'chat'} /> : (<>
                             <div className="chat-history" ref={chatHistoryRef} onMouseUp={captureGuideSelection}>
+                              {tourActive && (
+                                  <div className="tour-bar">
+                                      <span>Tour guide is on. Reply to it, or type “/” to run any move for real.</span>
+                                      <button onClick={endTour}>Skip tour</button>
+                                  </div>
+                              )}
                               <div className="chat-history-inner">
                                 {chatHistory.length === 0 ? (
                                     <div className="empty-chat-state">
@@ -1366,7 +1564,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                     </div>
                                 ) : (
                                     chatHistory.map((msg) => {
-                                        const showTyping = isLoading && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText;
+                                        const showTyping = (isLoading || guideBusy) && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText;
                                         return (
                                             <ChatMessageItem
                                                 key={msg.id}
@@ -1379,6 +1577,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                                 isTarget={targetMessageId === msg.id}
                                                 synthesizeSelecting={synthesizeSelecting}
                                                 synthSelected={synthesizeSelecting && isSynthSelected(msg.id)}
+                                                tourHighlight={tourActive && synthesizeSelecting}
                                                 isBaseline={isBaseline}
                                                 showEditorEntrance={SHOW_EDITOR_ENTRANCE}
                                                 actions={messageActions}
@@ -1387,6 +1586,30 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                     })
                                 )}
 
+                                {tourActive && !busy && (() => {
+                                    const last = chatHistory[chatHistory.length - 1];
+                                    if (!last || !last.intro || last.role !== 'assistant') return null;
+                                    const chips = last.introChips || [];
+                                    const tries = last.introTry || [];
+                                    const ideas = last.introIdeas || [];
+                                    if (!chips.length && !tries.length && !ideas.length) return null;
+                                    return (
+                                        <div className="tour-chips">
+                                            {tries.map(k => {
+                                                const key = (k === 'think-outside-the-box' ? 'thinkOutsideBox' : k) as FunctionType;
+                                                const sk = skillByKey[key];
+                                                if (!sk) return null;
+                                                return (
+                                                    <button key={k} className="tour-chip tour-try" style={{ borderColor: sk.color }} onClick={() => tourTry(k)}>
+                                                        <span className="tour-dot" style={{ background: sk.color }} /> Try /{sk.label}
+                                                    </button>
+                                                );
+                                            })}
+                                            {ideas.map(i => <button key={i.title} className="tour-chip tour-idea" title={i.body} onClick={() => tourIdea(i)}>💡 {i.title}</button>)}
+                                            {chips.map(c => <button key={c} className="tour-chip" onClick={() => tourChip(c)}>{c}</button>)}
+                                        </div>
+                                    );
+                                })()}
                                 {/* Inter-block waiting indicator — hidden while the empty
                                     placeholder bubble is already showing its typing dots */}
                                 {isBackendWaiting && !showingPlaceholderTyping && (
@@ -1425,6 +1648,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                         onClearTarget={() => setTargetMessageId(null)}
                                         onSend={handleSend}
                                         textareaRef={textareaRef}
+                                        elaborateGuide={elabGuide}
+                                        tourActive={tourActive}
                                     />
                                 ) : (<>
                                 {/* Scaffolds are invoked by typing "/" in the composer: the picker

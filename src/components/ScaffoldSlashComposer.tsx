@@ -96,6 +96,11 @@ export interface ScaffoldSlashComposerProps {
     /** Run the armed scaffold (or send a plain message when nothing is armed). */
     onSend: () => void;
     textareaRef: RefObject<HTMLTextAreaElement>;
+    /** First-run tour: a lined-up search query for Elaborate. When Elaborate is armed the
+        paper search opens with it filled in and the user is guided to Search + pick. */
+    elaborateGuide?: { query: string; motivation?: string } | null;
+    /** First-run tour: show one-line pointers (Critique framework, highlighted Select-to-synthesize). */
+    tourActive?: boolean;
 }
 
 type CascadeRow = { tag: string; text: string; selected: boolean; pick: () => void; multi: boolean; keepOpen?: boolean };
@@ -104,7 +109,7 @@ export function ScaffoldSlashComposer({
     armedSkill, chatInput, onChatInput, busy, noConversation,
     configFor, skillOptions, skillTheories,
     onSelectSkill, onClearSkill, patchConfig, onGenerateOptions, onRegenerate, onPickConcept, onDecomposeMore,
-    targetSnippet, onClearTarget, onSend, textareaRef,
+    targetSnippet, onClearTarget, onSend, textareaRef, elaborateGuide = null, tourActive = false,
 }: ScaffoldSlashComposerProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [menuLevel, setMenuLevel] = useState<'skills' | 'options'>('skills');
@@ -311,6 +316,16 @@ export function ScaffoldSlashComposer({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [armedSkill]);
 
+    // Tour: open the paper search with the guide's query filled in (the user clicks
+    // Search themselves). Declared after the reset effect so it wins on arm.
+    useEffect(() => {
+        if (armedSkill === 'elaborate' && elaborateGuide?.query) {
+            setSearchOpen(true);
+            setSearchQuery(elaborateGuide.query);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [armedSkill, elaborateGuide?.query]);
+
     // Auto-generate options the moment they're needed — no extra button:
     //  • frame: as soon as it's armed (grounds on the target/recent context)
     //  • decompose: once a passage is highlighted (focus captured)
@@ -498,7 +513,7 @@ export function ScaffoldSlashComposer({
                             onChange={e => setSearchQuery(e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } }}
                         />
-                        <button className="btn-sm" onClick={doSearch} disabled={isSearching}>
+                        <button className={`btn-sm${elaborateGuide && searchResults.length === 0 && !isSearching ? ' tour-pulse' : ''}`} onClick={doSearch} disabled={isSearching}>
                             {isSearching ? <Loader2 size={12} className="spin" /> : <Search size={12} />}
                         </button>
                     </div>
@@ -648,7 +663,29 @@ export function ScaffoldSlashComposer({
                     </span>
                 </div>
             )}
-            {armedSkill === 'synthesize' && !cfg?.sourceItems?.length && (
+            {armedSkill === 'critique' && tourActive && (
+                <div className="slash-guide" style={{ '--accent': accent, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', overflow: 'hidden' } as CSSProperties}>
+                    <Check size={12} style={{ flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {(cfg?.selectedSets?.length || cfg?.freeformPrompt?.trim())
+                            ? 'Nice. Press send to run Critique.'
+                            : 'Pick a framework above, or type a focus, then press send.'}
+                    </span>
+                </div>
+            )}
+            {armedSkill === 'synthesize' && tourActive && (
+                <div className="slash-guide" style={{ '--accent': accent, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', overflow: 'hidden' } as CSSProperties}>
+                    <Check size={12} style={{ flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {(cfg?.sourceItems?.length ?? 0) >= 2
+                            ? 'Nice. Press send to merge them into one idea.'
+                            : (cfg?.sourceItems?.length ?? 0) === 1
+                                ? 'Select one more result to synthesize with it.'
+                                : 'Click the pulsing Select to synthesize on two or more results.'}
+                    </span>
+                </div>
+            )}
+            {armedSkill === 'synthesize' && !tourActive && !cfg?.sourceItems?.length && (
                 <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
                     <Check size={12} /> Use “Select to synthesize” on messages to add sources.
                 </div>
@@ -656,6 +693,19 @@ export function ScaffoldSlashComposer({
             {seedLoading && (
                 <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
                     <span className="slash-guide-status"><Loader2 size={12} className="spin" /> Generating directions…</span>
+                </div>
+            )}
+
+            {armedSkill === 'elaborate' && elaborateGuide && (
+                <div className="slash-guide" style={{ '--accent': accent, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', overflow: 'hidden' } as CSSProperties}>
+                    <Check size={12} style={{ flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {selectedPapers.length > 0
+                            ? 'Nice pick. Press send to run Elaborate.'
+                            : searchResults.length > 0
+                                ? 'Pick the most relevant article from the results.'
+                                : 'Click Search, then pick a relevant article. A motivation is added below.'}
+                    </span>
                 </div>
             )}
 

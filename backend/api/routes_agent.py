@@ -11,7 +11,8 @@ from services.operation_service import dispatch_operation
 from services.graph_service import extract_concepts_for, ingest_selected_candidates
 from services.status_bus import set_status_callback, clear_status_callback
 from agents.text_agent import _filter_and_renumber_refs, _filter_cited_refs
-from agents.dialogue_agent import react_agent
+from agents.dialogue_agent import react_agent, intro_agent
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
 agent_bp = Blueprint('agent_bp', __name__)
 
@@ -578,4 +579,90 @@ def agent_stream():
         "Cache-Control": "no-cache",
         "X-Accel-Buffering": "no",  # Disable nginx buffering for SSE
     }
+    return Response(stream_with_context(generate()), content_type='text/event-stream', headers=headers)
+
+
+# ===========================================================================
+# FIRST-RUN INTRO (stateless, side-effect free)
+# ===========================================================================
+
+@agent_bp.route('/intro-stream', methods=['POST'])
+def intro_stream():
+    """Conversational first-run intro. The client resends the whole intro transcript each
+    turn; nothing is written to session_store, the knowledge graph, or ingestion."""
+    data = request.get_json(silent=True) or {}
+    turns = data.get('turns') or []
+    # Build alternating user/assistant turns (Converse requires alternation and a user
+    # first): merge consecutive same-role turns, and open with a user note if needed.
+    cleaned = []
+    for t in turns[-40:]:
+        text = str((t or {}).get('content', ''))[:2500]
+        if not text.strip():
+            continue
+        role = 'assistant' if (t or {}).get('role') == 'assistant' else 'user'
+        if cleaned and cleaned[-1][0] == role:
+            cleaned[-1] = (role, cleaned[-1][1] + "\n\n" + text)
+        else:
+            cleaned.append((role, text))
+    if not cleaned or cleaned[0][0] == 'assistant':
+        cleaned.insert(0, ('user', "(The user just opened the chat for the first time. Begin the introduction.)" if not cleaned
+                           else "(The user opened the chat.)"))
+    if cleaned[-1][0] == 'assistant':
+        cleaned.append(('user', "(Continue.)"))
+    messages = [SystemMessage(content=OPERATION_CONFIG["intro_chat"]["persona"])]
+    for role, text in cleaned:
+        messages.append(AIMessage(content=text) if role == 'assistant' else HumanMessage(content=text))
+
+    def _status(text):
+        return f"data: {json.dumps({'status': text})}\n\n"
+
+    def generate():
+        is_thinking = False
+        announced = set()
+        yielded = False
+        final_state = None
+        try:
+            for event in intro_agent.stream(
+                {"messages": messages},
+                config={"recursion_limit": 6},
+                stream_mode=["messages", "values"],
+            ):
+                mode, payload = event
+                if mode == "messages":
+                    msg, metadata = payload
+                    node = metadata.get("langgraph_node") or metadata.get("node", "")
+                    if (node == "agent") or (not node and type(msg).__name__ in ("AIMessage", "AIMessageChunk")):
+                        content = _get_content_text(msg.content)
+                        if not content:
+                            continue
+                        if "<think>" in content:
+                            is_thinking = True
+                            content = content.split("<think>")[-1]
+                        if "</think>" in content:
+                            is_thinking = False
+                            content = content.split("</think>")[-1]
+                        if not is_thinking and content.strip():
+                            yield f"data: {json.dumps({'token': content})}\n\n"
+                            yielded = True
+                elif mode == "values":
+                    final_state = payload
+                    for m in (payload.get("messages", []) if isinstance(payload, dict) else [])[len(messages):]:
+                        for tc in (getattr(m, "tool_calls", None) or []):
+                            tc_id = tc.get("id") if isinstance(tc, dict) else getattr(tc, "id", None)
+                            if tc_id and tc_id not in announced:
+                                announced.add(tc_id)
+                                yield _status("Taking a quick look at the literature…")
+            if not yielded and final_state and "messages" in final_state:
+                for n_m in reversed(final_state["messages"][len(messages):]):
+                    if getattr(n_m, "type", None) == "ai" and not getattr(n_m, "tool_calls", []):
+                        fb = re.sub(r'<think>.*?</think>', '', _get_content_text(n_m.content), flags=re.DOTALL).strip()
+                        if fb:
+                            yield f"data: {json.dumps({'token': fb})}\n\n"
+                            break
+            yield f"data: {json.dumps({'done': True})}\n\n"
+        except Exception as e:
+            print(f"Intro streaming error: {e}")
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
     return Response(stream_with_context(generate()), content_type='text/event-stream', headers=headers)

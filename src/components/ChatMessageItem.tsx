@@ -23,6 +23,15 @@ export interface ChatMessage {
     /** Plain-text form of an html scaffold body, used for the Copy button and
         study logging (the visible `content` rationale may be empty). */
     plainText?: string;
+    /** Tour-guide message (or a tap on one of its chips). Kept out of grounding and logs. */
+    intro?: boolean;
+    /** Quick-reply chips and one-tap "Try <move>" suggestions from the guide. */
+    introChips?: string[];
+    introTry?: string[];
+    /** Example-idea chips (short title + fuller description sent as the user's idea). */
+    introIdeas?: { title: string; body: string }[];
+    /** Elaborate walkthrough: search query + motivation the guide lined up. */
+    introElab?: { query: string; motivation: string };
 }
 
 /** Stable handlers shared by every message (the parent keeps them identity-stable). */
@@ -84,6 +93,8 @@ interface Props {
     isTarget: boolean;
     synthesizeSelecting: boolean;
     synthSelected: boolean;
+    /** First-run tour: pulse the Select-to-synthesize button so the user finds it. */
+    tourHighlight?: boolean;
     isBaseline: boolean;
     showEditorEntrance: boolean;
     actions: ChatMessageActions;
@@ -96,7 +107,7 @@ interface Props {
  */
 export const ChatMessageItem = memo(function ChatMessageItem({
     msg, sessionRefs, showTyping, statusText, copied, added, isTarget,
-    synthesizeSelecting, synthSelected, isBaseline, showEditorEntrance, actions,
+    synthesizeSelecting, synthSelected, tourHighlight = false, isBaseline, showEditorEntrance, actions,
 }: Props) {
     const markdown = useMemo(
         () => (msg.role === 'assistant' && !msg.html ? transformCitationsToMarkdownLinks(msg.content, sessionRefs) : ''),
@@ -171,7 +182,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 )}
             </div>
 
-            {msg.role === 'assistant' && (msg.content || msg.plainText) && (
+            {msg.role === 'assistant' && !msg.intro && (msg.content || msg.plainText) && (
                 <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
                     <button
                         onClick={() => actions.copy(msg.id, msg.content || msg.plainText || '')}
@@ -203,14 +214,15 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     )}
                     {!isBaseline && synthesizeSelecting && (
                         <button
+                            className={tourHighlight && !synthSelected ? 'tour-pulse' : undefined}
                             onClick={() => actions.toggleSynthSource(msg)}
                             style={{
                                 display: 'flex', alignItems: 'center', gap: '4px',
                                 background: 'none', borderRadius: '4px', padding: '4px 8px',
                                 fontSize: '11px', cursor: 'pointer', transition: 'all 0.2s',
-                                border: `1px solid ${synthSelected ? '#f9a8d4' : '#e2e8f0'}`,
-                                backgroundColor: synthSelected ? '#fdf2f8' : 'transparent',
-                                color: synthSelected ? '#db2777' : '#64748b',
+                                border: `1px solid ${synthSelected || tourHighlight ? '#f9a8d4' : '#e2e8f0'}`,
+                                backgroundColor: synthSelected || tourHighlight ? '#fdf2f8' : 'transparent',
+                                color: synthSelected || tourHighlight ? '#db2777' : '#64748b',
                             }}
                             title="Select this message as a synthesize source"
                         >
