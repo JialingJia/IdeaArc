@@ -197,6 +197,204 @@ def _normalize_title(title: str) -> str:
     return re.sub(r'[^a-z0-9 ]', '', (title or '').lower()).strip()
 
 
+# ---------------------------------------------------------------------------
+# Identifier lookup, abstract backfill and title fallback
+# ---------------------------------------------------------------------------
+# Why these exist: OpenAlex omits abstracts for some publishers (notably
+# Elsevier since late 2022). When an arXiv preprint is merged with such a
+# journal version, the OpenAlex record has no abstract and the abstract filter
+# in hybrid_search_page used to drop it, even when it ranked first. Very recent
+# arXiv papers may also not be in OpenAlex yet, and arXiv/DOI identifiers or
+# URLs pasted as a query were sent to OpenAlex as free text.
+
+ARXIV_API = "https://export.arxiv.org/api/query"
+_ATOM = "{http://www.w3.org/2005/Atom}"
+_ARXIV_NS = "{http://arxiv.org/schemas/atom}"
+
+_ARXIV_NEW_ID = r"\d{4}\.\d{4,5}"
+_ARXIV_OLD_ID = r"[a-z][a-z\-]+(?:\.[A-Za-z]{2})?/\d{7}"
+_ARXIV_ID_RE = re.compile(rf"^(?:arxiv:\s*)?({_ARXIV_NEW_ID}|{_ARXIV_OLD_ID})(?:v\d+)?$", re.I)
+_ARXIV_URL_RE = re.compile(rf"arxiv\.org/(?:abs|pdf|html)/({_ARXIV_NEW_ID}|{_ARXIV_OLD_ID})(?:v\d+)?", re.I)
+_ARXIV_DOI_RE = re.compile(rf"10\.48550/arxiv\.({_ARXIV_NEW_ID}|{_ARXIV_OLD_ID})(?:v\d+)?", re.I)
+_DOI_RE = re.compile(r"^(?:doi:\s*|https?://(?:dx\.)?doi\.org/)?(10\.\d{4,9}/\S+)$", re.I)
+
+
+def parse_paper_identifier(query: str):
+    """('arxiv', id) or ('doi', doi) when the whole query is an identifier or
+    its URL, else None. arXiv DOIs (10.48550/arXiv.X) count as arXiv ids."""
+    q = (query or "").strip().rstrip("/.")
+    if not q or " " in q:
+        return None
+    m = _ARXIV_ID_RE.match(q) or _ARXIV_URL_RE.search(q) or _ARXIV_DOI_RE.search(q)
+    if m:
+        return ("arxiv", m.group(1))
+    m = _DOI_RE.match(q)
+    if m:
+        return ("doi", m.group(1))
+    return None
+
+
+def _openalex_arxiv_id(work: dict):
+    """The arXiv id among an OpenAlex work's locations / ids, if any."""
+    urls = [work.get("doi") or ""]
+    urls += [(loc or {}).get("landing_page_url") or "" for loc in work.get("locations") or []]
+    for u in urls:
+        m = _ARXIV_URL_RE.search(u) or _ARXIV_DOI_RE.search(u)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _arxiv_query(params: dict, timeout: float = 8) -> list:
+    """Call the arXiv Atom API directly (bounded timeout, no retries) and return
+    standard paper dicts. Soft-fails to []."""
+    import xml.etree.ElementTree as ET
+    try:
+        response = requests.get(ARXIV_API, params=params, timeout=timeout,
+                                headers={"User-Agent": "IdeaTracker/1.0"})
+        response.raise_for_status()
+        root = ET.fromstring(response.content)
+    except Exception as e:
+        print(f"ArXiv API error: {e}")
+        return []
+    out = []
+    for entry in root.findall(f"{_ATOM}entry"):
+        entry_id = (entry.findtext(f"{_ATOM}id") or "").strip()
+        m = _ARXIV_URL_RE.search(entry_id)
+        if not m:  # arXiv reports bad ids as an "Error" entry
+            continue
+        published = entry.findtext(f"{_ATOM}published") or ""
+        out.append({
+            "id": f"arxiv:{m.group(1)}",
+            "title": " ".join((entry.findtext(f"{_ATOM}title") or "").split()),
+            "url": f"https://arxiv.org/abs/{m.group(1)}",
+            "abstract": " ".join((entry.findtext(f"{_ATOM}summary") or "").split()),
+            "authors": [(a.findtext(f"{_ATOM}name") or "").strip() for a in entry.findall(f"{_ATOM}author")],
+            "year": int(published[:4]) if published[:4].isdigit() else 0,
+            "venue": (entry.findtext(f"{_ARXIV_NS}journal_ref") or "").strip() or "ArXiv",
+            "cited_by_count": 0,
+        })
+    return out
+
+
+def fetch_arxiv_by_ids(ids: list) -> dict:
+    """{arxiv_id: paper dict} for the given ids, in one arXiv request."""
+    ids = [i for i in dict.fromkeys(ids) if i]
+    if not ids:
+        return {}
+    papers = _arxiv_query({"id_list": ",".join(ids), "max_results": len(ids)})
+    return {p["id"][len("arxiv:"):]: p for p in papers}
+
+
+def search_arxiv_title(title: str, limit: int = 3) -> list:
+    """arXiv papers whose title contains `title` as a phrase."""
+    phrase = " ".join(re.sub(r"[^\w\s]", " ", title).split())
+    if not phrase:
+        return []
+    return _arxiv_query({"search_query": f'ti:"{phrase}"', "max_results": limit,
+                         "sortBy": "relevance"})
+
+
+def _s2_abstracts_by_doi(dois: list) -> dict:
+    """{doi(lowercase): abstract} via one Semantic Scholar batch request.
+    The keyless pool often answers 429; that just yields {}."""
+    global _s2_last_call
+    dois = [d for d in dict.fromkeys(dois) if d]
+    if not dois:
+        return {}
+    try:
+        with _s2_lock:
+            wait = _S2_MIN_INTERVAL - (time.monotonic() - _s2_last_call)
+            if wait > 0:
+                time.sleep(wait)
+            _s2_last_call = time.monotonic()
+        response = requests.post(f"{S2_API}/paper/batch", params={"fields": "abstract,externalIds"},
+                                 json={"ids": [f"DOI:{d}" for d in dois]}, timeout=6)
+        if response.status_code == 400:  # "No valid paper ids": S2 knows none of them
+            return {}
+        response.raise_for_status()
+        out = {}
+        for r in response.json() or []:
+            doi = ((r or {}).get("externalIds") or {}).get("DOI")
+            if doi and r.get("abstract"):
+                out[doi.lower()] = r["abstract"]
+        return out
+    except Exception as e:
+        print(f"S2 abstract backfill skipped: {e}")
+        return {}
+
+
+def format_openalex_works(raw: list) -> list:
+    """Format OpenAlex works, filling abstracts OpenAlex lacks: from arXiv for
+    works with an arXiv version, then from Semantic Scholar by DOI."""
+    papers = [_format_openalex_work(r) for r in raw]
+    missing = [(p, r) for p, r in zip(papers, raw) if len((p.get("abstract") or "").strip()) < 30]
+    if not missing:
+        return papers
+
+    arxiv_ids = {id(p): _openalex_arxiv_id(r) for p, r in missing}
+    found = fetch_arxiv_by_ids([a for a in arxiv_ids.values() if a])
+    still_missing = []
+    for p, r in missing:
+        ax = found.get(arxiv_ids[id(p)] or "")
+        if ax and ax.get("abstract"):
+            p["abstract"] = ax["abstract"]
+            if not p.get("url"):
+                p["url"] = ax["url"]
+        else:
+            still_missing.append(p)
+
+    dois = {id(p): _doi_key(p) for p in still_missing}
+    if any(dois.values()):
+        s2 = _s2_abstracts_by_doi(list(dois.values()))
+        for p in still_missing:
+            if s2.get(dois[id(p)]):
+                p["abstract"] = s2[dois[id(p)]]
+    return papers
+
+
+def lookup_paper_identifier(kind: str, value: str) -> list:
+    """Resolve an arXiv id or DOI to [paper] (or []). OpenAlex first, so the
+    id matches what a text search would return; then arXiv / Semantic Scholar
+    for works OpenAlex has not indexed yet."""
+    doi = f"10.48550/arxiv.{value}" if kind == "arxiv" else value
+    params = {"api_key": OPENALEX_KEY} if OPENALEX_KEY else {}
+    try:
+        response = requests.get(f"https://api.openalex.org/works/doi:{doi}", params=params,
+                                headers={"mailto": "ideatracker@example.com"}, timeout=10)
+        if response.status_code == 200:
+            return format_openalex_works([response.json()])
+    except Exception as e:
+        print(f"OpenAlex identifier lookup error: {e}")
+
+    if kind == "arxiv":
+        return list(fetch_arxiv_by_ids([value]).values())
+    try:
+        return [_format_s2_paper(_s2_get(f"/paper/DOI:{value}", {"fields": S2_FIELDS}))]
+    except Exception as e:
+        print(f"S2 DOI lookup error: {e}")
+        return []
+
+
+def _title_tokens(s: str) -> list:
+    return re.findall(r"[a-z0-9]+", (s or "").lower())
+
+
+def _matches_title(query: str, title: str, min_coverage: float = 0.9) -> bool:
+    """True when (nearly) every query word appears in the title and the query
+    is a substantial part of it — i.e. the user typed this paper's title."""
+    q, t = _title_tokens(query), set(_title_tokens(title))
+    if not q or not t:
+        return False
+    coverage = sum(1 for w in q if w in t) / len(q)
+    return coverage >= min_coverage and len(set(q)) / len(t) >= 0.5
+
+
+def _looks_like_title(query: str) -> bool:
+    """Queries worth a title-phrase lookup: several words, not a paragraph."""
+    return 4 <= len(_title_tokens(query)) <= 30
+
+
 def find_framework_source_candidates(surname: str, year: int, keywords: list, limit: int = 5) -> list:
     """Candidate source works for a named theoretical framework: works whose author
     list contains `surname`, published within +/-2 years of `year`, with at least
@@ -320,7 +518,8 @@ def find_wikipedia_framework_article(name: str, surname: str, keywords: list):
     return None
 
 
-def hybrid_search_page(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance") -> tuple:
+def hybrid_search_page(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT, sort_by: str = "relevance",
+                       title_fallback: bool = True) -> tuple:
     """One page of the OpenAlex search, for scroll pagination.
 
     Returns (results, has_more), where has_more is True while OpenAlex still
@@ -329,16 +528,39 @@ def hybrid_search_page(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_
 
     ArXiv is used only as a first-page fallback when OpenAlex is empty: it
     does not page here, so later pages would just repeat it.
+
+    Also on the first page:
+    - a query that is an arXiv id / DOI (or their URLs) resolves directly;
+    - a query that looks like a paper title, with no OpenAlex result matching
+      it, is tried as an arXiv title phrase (for papers OpenAlex lacks), and a
+      result matching the typed title is moved to the top.
+    Works OpenAlex has without an abstract get one from arXiv / S2 when possible.
     """
+    if offset == 0:
+        ident = parse_paper_identifier(query)
+        if ident:
+            found = [p for p in lookup_paper_identifier(*ident)
+                     if len((p.get("abstract") or "").strip()) >= 30]
+            if found:
+                return found, False
+
     results, has_more = [], False
     try:
         oa_raw = search_openalex(query, offset, limit, sort_by)
-        results = [_format_openalex_work(r) for r in oa_raw]
+        results = format_openalex_works(oa_raw)
         has_more = len(oa_raw) >= limit
 
         if not results and offset == 0:
             print("OpenAlex returned no results, falling back to ArXiv...")
             results = search_arxiv(query, limit=limit)
+
+        if offset == 0 and title_fallback and sort_by == "relevance" and _looks_like_title(query):
+            exact = [p for p in results if _matches_title(query, p.get("title", ""))]
+            if not exact:
+                exact = [p for p in search_arxiv_title(query) if _matches_title(query, p.get("title", ""))][:1]
+            if exact:
+                rest = [p for p in results if p not in exact]
+                results = exact + rest
     except Exception as e:
         print(f"Hybrid search error: {e}")
 
@@ -375,7 +597,9 @@ def hybrid_search(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIMIT
     Returns standardized paper dicts, deduplicated and capped at `limit`.
     sort_by: 'relevance' (default, best semantic match) or 'citations' (ranked by citation count).
     """
-    results, _ = hybrid_search_page(query, offset=offset, limit=limit, sort_by=sort_by)
+    # Agent queries are free-form descriptions, not typed titles: skip the
+    # arXiv title-phrase lookup to save a round trip.
+    results, _ = hybrid_search_page(query, offset=offset, limit=limit, sort_by=sort_by, title_fallback=False)
     return results[:limit]
 
 # ---------------------------------------------------------------------------
@@ -447,8 +671,8 @@ def fetch_article_abstract(identifier: str, graph=None) -> str:
         data = response.json()
 
         title = data.get("title", identifier)
-        abstract_inv = data.get("abstract_inverted_index", {})
-        abstract = reconstruct_abstract(abstract_inv) or "(No abstract available)"
+        # format_openalex_works fills abstracts OpenAlex withholds (arXiv / S2).
+        abstract = format_openalex_works([data])[0].get("abstract") or "(No abstract available)"
 
         paper_url = data.get("doi")
         if not paper_url and data.get("primary_location"):
