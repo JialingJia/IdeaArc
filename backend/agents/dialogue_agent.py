@@ -26,7 +26,9 @@ def search_papers(
     graph = get_user_graph(uid) if uid else get_user_graph()
 
     try:
-        results = hybrid_search(query, limit=DEFAULT_SEARCH_LIMIT)  # raised for better coverage
+        # A caller can ask for a lighter lookup (e.g. the first-run tour passes search_limit=3).
+        limit = int(config.get("configurable", {}).get("search_limit") or DEFAULT_SEARCH_LIMIT)
+        results = hybrid_search(query, limit=limit)  # default raised for better coverage
 
         if not results:
             return "No results found."

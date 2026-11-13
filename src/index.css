@@ -5827,4 +5827,10 @@ cite.inline-citation:focus {
     from { opacity: 0; transform: translateY(10px); }
     to { opacity: 1; transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .chat-reveal-block { animation: none; } }
+/* Streamed replies: each newly added top-level block (paragraph, list, heading) fades in
+   as it is revealed. Earlier blocks keep their DOM nodes, so they never re-animate. */
+.chat-reveal-md > * { animation: chat-reveal 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .chat-reveal-block, .chat-reveal-md > * { animation: none; } }
+
+.tour-ask { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+.tour-ask:hover { background: #dcfce7; }

@@ -30,6 +30,8 @@ export interface ChatMessage {
     introTry?: string[];
     /** Example-idea chips (short title + fuller description sent as the user's idea). */
     introIdeas?: { title: string; body: string }[];
+    /** Plain-chat tour: ready-to-send prompt chips (click fills the input box). */
+    introAsks?: { label: string; prompt: string }[];
     /** Elaborate walkthrough: search query + motivation the guide lined up. */
     introElab?: { query: string; motivation: string };
 }
@@ -178,7 +180,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                                 {skillByKey[msg.skill].label}
                             </span>
                         )}
-                        <div className={msg.skill ? 'chat-step-body' : undefined}>
+                        <div className={[msg.skill ? 'chat-step-body' : '', revealRef.current ? 'chat-reveal-md' : ''].filter(Boolean).join(' ') || undefined}>
                             <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MD_COMPONENTS}>
                                 {markdown}
                             </ReactMarkdown>

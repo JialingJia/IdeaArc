@@ -258,6 +258,8 @@ def agent_stream():
     session_id = data.get('sessionId', '')
     user_message = data.get('message', '')
     node_content = data.get('nodeContent', {})
+    # First-run tour mode: keep the demo light (one small search at most, a short answer).
+    tour = bool(data.get('tour'))
 
     if operation not in OPERATION_CONFIG:
         return jsonify({"error": f"Unknown streaming operation: {operation}"}), 400
@@ -322,6 +324,14 @@ def agent_stream():
             f"3. If this is the start of the conversation (only 1 user message so far), treat it as an initial research direction/instruction. "
             f"Your goal is to ground your response in the 'Context Idea' above and the user's specific instruction to provide a brief, professional, and thought-provoking probing question that opens up the inquiry."
         )
+    if tour:
+        context_text += (
+            "\nTOUR MODE (this is a quick first-run demo, so keep it light):\n"
+            "- HARD LIMIT: 90 words total, in at most 2 short paragraphs. No headings, no tables, no diagrams, no lists. Stop as soon as the point is made.\n"
+            "- Do NOT search unless the user explicitly asks for papers, evidence or references. If you do search, make AT MOST ONE "
+            "search_papers call and cite at most 2 of the results.\n"
+            "- Never call get_full_text or query_graph.\n"
+        )
     messages = [("system", f"{cfg['persona']}\n\n{context_text}")]
     messages.extend(history.messages)
 
@@ -359,6 +369,9 @@ def agent_stream():
             # defer_ingest: the search tool only STASHES candidates instead of
             # linking every hit; we ingest only the papers the answer cites below.
             config = {"configurable": {"node_id": session_id, "uid": uid, "defer_ingest": True}, "recursion_limit": 20}
+            if tour:
+                # Light tour: small lookups (3 papers) and a short tool loop.
+                config = {"configurable": {"node_id": session_id, "uid": uid, "defer_ingest": True, "search_limit": 3}, "recursion_limit": 6}
             for event in react_agent.stream(
                 {"messages": current_messages},
                 config=config,
@@ -609,7 +622,9 @@ def intro_stream():
                            else "(The user opened the chat.)"))
     if cleaned[-1][0] == 'assistant':
         cleaned.append(('user', "(Continue.)"))
-    messages = [SystemMessage(content=OPERATION_CONFIG["intro_chat"]["persona"])]
+    # variant "plain" = the plain-chat tour (prompting coach); default = scaffold-chat tour.
+    persona_key = "intro_chat_plain" if data.get("variant") == "plain" else "intro_chat"
+    messages = [SystemMessage(content=OPERATION_CONFIG[persona_key]["persona"])]
     for role, text in cleaned:
         messages.append(AIMessage(content=text) if role == 'assistant' else HumanMessage(content=text))
 

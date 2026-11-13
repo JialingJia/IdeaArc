@@ -3,7 +3,8 @@ import type { CSSProperties } from 'react';
 import { Send, MessageSquare, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, Download, RotateCcw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
-import { streamIntro, parseIntro, INTRO_SEEN_KEY, TOUR_TAB_KEY, type IntroTurn } from '../services/introStream';
+import { paragraphEnds, paragraphDelay, longRunEnd } from '../services/paragraphReveal';
+import { streamIntro, parseIntro, INTRO_SEEN_KEY, TOUR_TAB_KEY, PLAIN_INTRO_SEEN_KEY, PLAIN_TOUR_TAB_KEY, type IntroTurn } from '../services/introStream';
 import { ExampleMenu } from './ExampleMenu';
 import { exampleToPlainText, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 import { v4 as uuidv4 } from 'uuid';
@@ -504,7 +505,6 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     const chatEndRef = useRef<HTMLDivElement>(null);
     const chatHistoryRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
-    const tokenQueueRef = useRef<string[]>([]);
     const streamIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const isStreamActiveRef = useRef(false);
 
@@ -540,6 +540,86 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         );
         return () => cancelAnimationFrame(raf);
     }, [activeTabId]);
+
+    // ---- Follow new content as it is written -----------------------------------
+    // While a reply is being generated or revealed (paragraph by paragraph), keep the view
+    // glued to the bottom so the reader doesn't chase it. Following stops the moment the
+    // user scrolls up (wheel, touch, or dragging the scrollbar) and resumes once they come
+    // back to the bottom. Sending a message always re-engages it.
+    const followRef = useRef(true);
+    const followBusyRef = useRef(false);
+    followBusyRef.current = isLoading || guideBusy;
+    const followLoopRef = useRef<number | null>(null);
+    // One steady rAF loop that eases the view toward the bottom and ONLY ever moves down.
+    // (Repeated browser smooth-scroll calls restart toward a moving target and make the
+    // view bounce as blocks appear and the waiting dots disappear.) It runs only while a
+    // reply is being generated or revealed, and the user is following.
+    const startFollowLoop = () => {
+        if (followLoopRef.current !== null) return;
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const tick = () => {
+            const el = chatHistoryRef.current;
+            const active = followRef.current && (followBusyRef.current || liveRevealIds.size > 0);
+            if (!el || !active) { followLoopRef.current = null; return; }
+            const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
+            if (gap > 0.5) el.scrollTop += reduced ? gap : Math.max(1, gap * 0.2);
+            followLoopRef.current = requestAnimationFrame(tick);
+        };
+        followLoopRef.current = requestAnimationFrame(tick);
+    };
+    useEffect(() => {
+        const el = chatHistoryRef.current;
+        const inner = el?.querySelector('.chat-history-inner');
+        if (!el || !inner) return;
+        const nearBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+        // Only EXPLICIT user actions stop the follow; inferring it from scroll positions
+        // misfires while our own smooth scroll is still catching up with new content.
+        const stop = () => { followRef.current = false; };
+        const onScroll = () => { if (nearBottom()) followRef.current = true; };
+        const onWheel = (e: WheelEvent) => { if (e.deltaY < 0) stop(); };
+        const onKey = (e: KeyboardEvent) => { if (['PageUp', 'ArrowUp', 'Home'].includes(e.key)) stop(); };
+        // Grabbing the scrollbar itself (a press to the right of the content area).
+        const onMouseDown = (e: MouseEvent) => { if (e.target === el && e.offsetX > el.clientWidth) stop(); };
+        const ro = new ResizeObserver(() => {
+            if (followRef.current && (followBusyRef.current || liveRevealIds.size > 0)) startFollowLoop();
+        });
+        ro.observe(inner);
+        el.addEventListener('scroll', onScroll, { passive: true });
+        el.addEventListener('wheel', onWheel, { passive: true });
+        el.addEventListener('touchmove', stop, { passive: true });
+        el.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            ro.disconnect();
+            el.removeEventListener('scroll', onScroll);
+            el.removeEventListener('wheel', onWheel);
+            el.removeEventListener('touchmove', stop);
+            el.removeEventListener('mousedown', onMouseDown);
+            window.removeEventListener('keydown', onKey);
+            if (followLoopRef.current !== null) { cancelAnimationFrame(followLoopRef.current); followLoopRef.current = null; }
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [showTutorial, activeTabId]);
+    // A new generation started (the user just sent something): follow it from the start.
+    useEffect(() => {
+        if (!isLoading) return;
+        followRef.current = true;
+        startFollowLoop();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isLoading]);
+    // The tour guide started writing a reply: follow it too (unless the user scrolled away).
+    useEffect(() => {
+        if (guideBusy && followRef.current) startFollowLoop();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [guideBusy]);
+    // A typed message to the tour guide: bring the user's message and the reply into view.
+    const lastMsg0 = chatHistory[chatHistory.length - 1];
+    useEffect(() => {
+        if (lastMsg0?.role !== 'user') return;
+        followRef.current = true;
+        startFollowLoop();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [lastMsg0?.id]);
 
     useEffect(() => {
         // Only persist once chatHistory belongs to the current tab, so a tab switch
@@ -763,15 +843,17 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const skill = armedSkill ? skillByKey[armedSkill] : null;
         if (skill) {
             runStructuredSkill(armedSkill!);
-        } else if (tourActive) {
+        } else if (tourActive && (!isBaseline || !chatHistory.some(m => m.role === 'user'))) {
+            // Scaffold tour: every typed message goes to the guide. Plain tour: only the FIRST
+            // one (the user's idea) does; after that the real assistant answers.
             sendTourMessage();
         } else {
             sendChatMessage();
         }
     };
 
-    const sendChatMessage = async () => {
-        const typed = chatInput.trim();
+    const sendChatMessage = async (override?: string, guidedOverride?: 'tour_prompt') => {
+        const typed = (override ?? chatInput).trim();
         const skill = armedSkill ? skillByKey[armedSkill] : null;
         // Fold the armed prose skill's optional seed into the message as a steer.
         const cfg = armedSkill ? (configFor(armedSkill) as any) : null;
@@ -785,10 +867,18 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
         const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
         setChatHistory((prev) => [...prev, userMessage]);
+        // Tag sends that came from a tour-guide suggestion, so guided prompts are never
+        // mistaken for spontaneous scaffold use in the study logs.
+        const guided = guidedOverride
+            ?? (tourActive && guidedPromptRef.current
+                ? (typed === guidedPromptRef.current ? 'tour_prompt' as const : 'tour_prompt_edited' as const)
+                : undefined);
+        guidedPromptRef.current = null;
         logUserInput(activeTabId, activeTab?.title || '', {
             query: displayText,
             scaffold: armedSkill ?? undefined,
             scaffoldAction: armedSkill ? configFor(armedSkill) : undefined,
+            guided,
         });
         setChatInput('');
         if (textareaRef.current) {
@@ -801,34 +891,57 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
         const aiId = (Date.now() + 1).toString();
         // Add empty AI message placeholder to stream into
+        liveRevealIds.add(aiId); // this reply fades in paragraph by paragraph
         setChatHistory((prev) => [...prev, { id: aiId, role: 'assistant', content: '', skill: armedSkill ?? undefined }]);
 
         let currentAssistantContent = '';
 
-        // Reset and start word-by-word animation interval
-        tokenQueueRef.current = [];
+        // Reveal the streamed reply paragraph by paragraph. Text keeps arriving in the
+        // background, but only COMPLETED paragraphs are shown, one at a time with a pause
+        // scaled to their length (a short heading is quick, a long paragraph lingers), and
+        // each new block fades in via CSS. While the next paragraph is still being written
+        // the waiting dots show, as before.
         isStreamActiveRef.current = true;
         setIsBackendWaiting(false);
         setStatusText('');
-        let displayedText = '';
+        let displayedLen = 0;
+        let nextAt = 0;
+        let streamDone = false;
+        let finalRefs: RefEntry[] = [];
+        let resolveDrain: () => void = () => {};
+        const drained = new Promise<void>(r => { resolveDrain = r; });
         if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
         streamIntervalRef.current = setInterval(() => {
-            const queue = tokenQueueRef.current;
-            if (queue.length === 0) {
-                // Queue is empty — show waiting dots if stream is still open
-                if (isStreamActiveRef.current) setIsBackendWaiting(true);
+            const text = currentAssistantContent;
+            const ends = paragraphEnds(text);
+            // Once the stream is over the trailing partial paragraph is the last block; while
+            // it is still open, a very long unbroken run is released at a sentence end.
+            if (streamDone) {
+                if (text.length > (ends[ends.length - 1] ?? 0)) ends.push(text.length);
+            } else {
+                const run = longRunEnd(text, ends[ends.length - 1] ?? 0);
+                if (run > 0) ends.push(run);
+            }
+            const next = ends.find(e => e > displayedLen);
+            if (next === undefined) {
+                if (streamDone) { clearInterval(streamIntervalRef.current!); setIsBackendWaiting(false); resolveDrain(); }
+                else if (isStreamActiveRef.current) setIsBackendWaiting(true);
                 return;
             }
+            const now = performance.now();
+            if (now < nextAt) return;
             setIsBackendWaiting(false);
-            // Drain words for smooth appearance
-            const batch = queue.splice(0, 3).join('');
-            displayedText += batch;
-            setChatHistory((prev) =>
-                prev.map((msg) =>
-                    msg.id === aiId ? { ...msg, content: displayedText } : msg
-                )
+            const shown = text.slice(0, next);
+            // Compress the pauses if a big backlog built up (e.g. the stream ended early).
+            let backlog = 0; let prev = next;
+            for (const e of ends.filter(x => x > next)) { backlog += paragraphDelay(e - prev); prev = e; }
+            const k = backlog > 4000 ? 4000 / backlog : 1;
+            nextAt = now + paragraphDelay(next - displayedLen) * k;
+            displayedLen = next;
+            setChatHistory((prevH) =>
+                prevH.map((msg) => (msg.id === aiId ? { ...msg, content: shown } : msg))
             );
-        }, 30);
+        }, 40);
 
         try {
             const res = await apiFetch(`/api/agent/stream`, {
@@ -840,6 +953,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                     sessionId: activeTabId,
                     nodeContent: targetContent(),
                     priorTurns: priorTurnsForBackend(),
+                    // Plain-chat first-run tour: ask the backend for a light, short answer.
+                    ...(isBaseline && tourActive ? { tour: true } : {}),
                 })
             });
             if (!res.body) throw new Error("No readable stream");
@@ -865,30 +980,26 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                     setIsBackendWaiting(true);
                 }
                 if (parsed.token) {
-                    setIsBackendWaiting(false);
+                    // Don't touch the waiting dots here: the paragraph reveal owns them. Hiding
+                    // them on every token made the dots row blink (the page height bounced
+                    // by ~60px and the view jumped up and down while following).
                     setStatusText('');
                     currentAssistantContent += parsed.token;
-                    // Split incoming block into words and enqueue
-                    const words = parsed.token.split(/(?<=\s)|(?=\s)/);
-                    tokenQueueRef.current.push(...words);
                 }
                 if (parsed.done) {
                     isStreamActiveRef.current = false;
-                    setIsBackendWaiting(false);
+                    streamDone = true;
+                    // (The waiting dots stay until the reveal shows the next paragraph or
+                    // finishes, so the page doesn't shrink and bounce just before it grows.)
                     setStatusText('');
-                    if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
 
                     // Capture structured refs from the done event. Stored on the
-                    // message and merged into sessionRefs (see useMemo above) so
-                    // later messages can resolve the same citations.
-                    const refsStructured: RefEntry[] = parsed.refsStructured || [];
-
+                    // message right away (so citations resolve while the last paragraphs
+                    // are still being revealed) and merged into sessionRefs (see useMemo
+                    // above) so later messages can resolve the same citations.
+                    finalRefs = parsed.refsStructured || [];
                     setChatHistory((prev) =>
-                        prev.map((msg) =>
-                            msg.id === aiId
-                                ? { ...msg, content: currentAssistantContent, refsStructured }
-                                : msg
-                        )
+                        prev.map((msg) => (msg.id === aiId ? { ...msg, refsStructured: finalRefs } : msg))
                     );
                     // Study log: the completed assistant response. Streamed replies
                     // carry no rendered html, so they log as a plain LLM response
@@ -918,6 +1029,13 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                     processEvent(event);
                 }
             }
+            // The stream is over: let the remaining paragraphs finish revealing, then settle
+            // on the full text (a stream that closed without a done event still lands).
+            streamDone = true;
+            await drained;
+            setChatHistory((prev) =>
+                prev.map((msg) => (msg.id === aiId ? { ...msg, content: currentAssistantContent } : msg))
+            );
         } catch (error) {
             console.error('Chat failed:', error);
             isStreamActiveRef.current = false;
@@ -939,6 +1057,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
                 streamIntervalRef.current = null;
             }, 600);
+            // Plain-chat tour: the guide reacts to what the real assistant just said.
+            if (isBaseline && tourActive && currentAssistantContent.trim()) tourReactRef.current = true;
+            liveRevealIds.delete(aiId);
             setIsLoading(false);
         }
     };
@@ -1262,21 +1383,27 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // are flagged `intro` so they never reach grounding (priorTurns, recent context,
     // titles) or the study logs; the user's first typed reply is their idea, which IS
     // real content. The tour state lives per tab and survives reload via localStorage.
+    // The scaffold chat and the plain chat each have their own tour and flags. In the
+    // plain chat the guide is a "prompting coach": typed messages go to the REAL assistant
+    // and the guide only suggests prompts (which fill the input box) and reacts to replies.
+    const seenKey = isBaseline ? PLAIN_INTRO_SEEN_KEY : INTRO_SEEN_KEY;
+    const tabKey = isBaseline ? PLAIN_TOUR_TAB_KEY : TOUR_TAB_KEY;
     const [tourTab, setTourTab] = useState<string | null>(() => {
-        try { return localStorage.getItem(TOUR_TAB_KEY); } catch { return null; }
+        try { return localStorage.getItem(tabKey); } catch { return null; }
     });
     const [tourPending, setTourPending] = useState(() => {
-        if (isBaseline) return false;
-        try { return !localStorage.getItem(INTRO_SEEN_KEY) && !localStorage.getItem(TOUR_TAB_KEY); } catch { return false; }
+        try { return !localStorage.getItem(seenKey) && !localStorage.getItem(tabKey); } catch { return false; }
     });
-    const tourActive = !isBaseline && !!activeTabId && tourTab === activeTabId;
+    const tourActive = !!activeTabId && tourTab === activeTabId;
+    // Text of the guide's last suggested prompt, to tag the user's send as guided in the logs.
+    const guidedPromptRef = useRef<string | null>(null);
     const tourStartedRef = useRef(false);
     const tourReactRef = useRef(false);
     // Bumped whenever a live scaffold result finishes fading in (the guide waits for it).
     const [revealTick, setRevealTick] = useState(0);
 
     const endTour = () => {
-        try { localStorage.setItem(INTRO_SEEN_KEY, '1'); localStorage.removeItem(TOUR_TAB_KEY); } catch { /* ignore */ }
+        try { localStorage.setItem(seenKey, '1'); localStorage.removeItem(tabKey); } catch { /* ignore */ }
         setTourTab(null);
     };
 
@@ -1287,6 +1414,9 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         if (m.role === 'assistant' && m.skill && m.html) {
             return [{ role: 'user', content: `<ran>The user ran the real ${skillByKey[m.skill].label} scaffold. Abridged result: ${text.slice(0, 600)}</ran>` }];
         }
+        if (isBaseline && m.role === 'assistant' && !m.intro) {
+            return [{ role: 'user', content: `<ran>The assistant replied. Abridged reply: ${text.slice(0, 600)}</ran>` }];
+        }
         return [{ role: m.role, content: text }];
     });
 
@@ -1295,35 +1425,56 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         setGuideBusy(true);
         setStatusText('');
         setChatHistory(prev => [...prev, { id: aiId, role: 'assistant', content: '', intro: true }]);
-        // Same smooth reveal as the normal chat: tokens arrive in bursts, so the visible
-        // text drips out 3 word-pieces every 30 ms. Markers (chips, ideas, query...) are
-        // stripped from the target and only revealed once the text has caught up.
+        // Same paragraph-by-paragraph reveal as the normal chat. Markers (chips, ideas,
+        // query...) are stripped from the target and only revealed once the text is done.
         let raw = '';
         let target = '';
         let shownLen = 0;
+        let nextAt = 0;
         let streamDone = false;
+        // The visible text is complete once a control marker starts (or the stream ends), so
+        // its last paragraph need not wait for the markers that follow it to finish streaming.
+        let textDone = false;
         let final = parseIntro('');
         let resolveDrain: () => void = () => {};
         const drained = new Promise<void>(r => { resolveDrain = r; });
+        liveRevealIds.add(aiId);
         const iv = setInterval(() => {
-            if (shownLen < target.length) {
-                shownLen += target.slice(shownLen).split(/(?<=\s)|(?=\s)/).slice(0, 3).join('').length;
-                const shown = target.slice(0, shownLen);
-                setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: shown } : m));
-            } else if (streamDone) {
-                clearInterval(iv);
-                const p = final;
-                setChatHistory(prev => prev.map(m => m.id === aiId
-                    ? { ...m, content: p.text, introChips: p.chips, introTry: p.tries, introIdeas: p.ideas, ...(p.elab ? { introElab: p.elab } : {}) }
-                    : m));
-                resolveDrain();
+            const ends = paragraphEnds(target);
+            if (streamDone || textDone) {
+                if (target.length > (ends[ends.length - 1] ?? 0)) ends.push(target.length);
+            } else {
+                const run = longRunEnd(target, ends[ends.length - 1] ?? 0);
+                if (run > 0) ends.push(run);
             }
-        }, 30);
+            const next = ends.find(e => e > shownLen);
+            if (next === undefined) {
+                if (streamDone) {
+                    clearInterval(iv);
+                    const p = final;
+                    setChatHistory(prev => prev.map(m => m.id === aiId
+                        ? { ...m, content: p.text, introChips: p.chips, introTry: p.tries, introIdeas: p.ideas, introAsks: p.asks, ...(p.elab ? { introElab: p.elab } : {}) }
+                        : m));
+                    resolveDrain();
+                }
+                return;
+            }
+            const now = performance.now();
+            if (now < nextAt) return;
+            nextAt = now + paragraphDelay(next - shownLen);
+            const shown = target.slice(0, next);
+            shownLen = next;
+            setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: shown } : m));
+        }, 40);
         try {
             await streamIntro(guideTurns(hist), {
-                onToken: (tok) => { raw += tok; target = parseIntro(raw).text; },
+                onToken: (tok) => {
+                    raw += tok;
+                    target = parseIntro(raw).text;
+                    if (/<(?:chips|idea|ask|try|query|motivation|end)/.test(raw)) textDone = true;
+                },
                 onStatus: setStatusText,
-            });
+            }, undefined, isBaseline ? 'plain' : undefined);
             final = parseIntro(raw);
             target = final.text;
             streamDone = true;
@@ -1335,13 +1486,14 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             setChatHistory(prev => prev.filter(m => m.id !== aiId || m.content));
         } finally {
             clearInterval(iv);
+            liveRevealIds.delete(aiId);
             setGuideBusy(false);
             setStatusText('');
         }
     };
 
     const startTour = (tabId: string) => {
-        try { localStorage.setItem(TOUR_TAB_KEY, tabId); localStorage.removeItem(INTRO_SEEN_KEY); } catch { /* ignore */ }
+        try { localStorage.setItem(tabKey, tabId); localStorage.removeItem(seenKey); } catch { /* ignore */ }
         setTourTab(tabId);
         void runGuide([]);
     };
@@ -1359,7 +1511,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
 
     const replayIntro = () => {
         setShowTutorial(false);
-        try { localStorage.removeItem(INTRO_SEEN_KEY); localStorage.removeItem(TOUR_TAB_KEY); } catch { /* ignore */ }
+        try { localStorage.removeItem(seenKey); localStorage.removeItem(tabKey); } catch { /* ignore */ }
         tourStartedRef.current = false;
         setTourTab(null);
         if (chatHistory.length > 0) createConversation();
@@ -1384,6 +1536,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const userMsg: ChatMessage = { id: Date.now().toString(), role: 'user', content: typed, ...(isIdea ? {} : { intro: true }) };
         const next = [...chatHistory, userMsg];
         setChatHistory(next);
+        // The plain chat's first message is real study input even though the guide answers it.
+        if (isBaseline && isIdea) logUserInput(activeTabId, activeTab?.title || '', { query: typed });
         setChatInput('');
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
         void runGuide(next);
@@ -1419,10 +1573,19 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // scaffolds have real context to work on (the first user message is real content).
     const tourIdea = (idea: { title: string; body: string }) => {
         if (guideBusy || isLoading) return;
+        // The idea is real study input in the plain chat even though the guide answers it.
+        if (isBaseline) logUserInput(activeTabId, activeTab?.title || '', { query: idea.body, guided: 'tour_prompt' });
         const isIdea = !chatHistory.some(m => m.role === 'user');
         const next = [...chatHistory, { id: Date.now().toString(), role: 'user' as const, content: idea.body, ...(isIdea ? {} : { intro: true }) }];
         setChatHistory(next);
         void runGuide(next);
+    };
+    // Plain chat: a suggested prompt fills the input box (editable) instead of sending.
+    const tourAsk = (a: { label: string; prompt: string }) => {
+        if (busy) return;
+        guidedPromptRef.current = a.prompt;
+        setChatInput(a.prompt);
+        textareaRef.current?.focus();
     };
     const tourTry = (k: string) => {
         const key = (k === 'think-outside-the-box' ? 'thinkOutsideBox' : k) as FunctionType;
@@ -1526,15 +1689,13 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                 ? <><X size={14} /> {isBaseline ? 'Close Cheatsheet' : 'Close Tutorial'}</>
                                 : <><HelpCircle size={14} /> {isBaseline ? 'Cheatsheet' : 'Tutorial'}</>}
                         </button>
-                        {!isBaseline && (
-                            <button
-                                className="session-btn"
-                                onClick={replayIntro}
-                                title="Replay the intro conversation"
-                            >
-                                <RotateCcw size={14} /> Replay intro
-                            </button>
-                        )}
+                        <button
+                            className="session-btn"
+                            onClick={replayIntro}
+                            title="Replay the intro conversation"
+                        >
+                            <RotateCcw size={14} /> Replay intro
+                        </button>
                         <ExampleMenu onSelect={loadExample} />
                         <button
                             className="session-btn"
@@ -1562,7 +1723,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                             <div className="chat-history" ref={chatHistoryRef} onMouseUp={captureGuideSelection}>
                               {tourActive && (
                                   <div className="tour-bar">
-                                      <span>Tour guide is on. Reply to it, or type “/” to run any move for real.</span>
+                                      <span>{isBaseline ? 'Tour guide is on. Chat as usual, or tap a suggestion to fill the box.' : 'Tour guide is on. Reply to it, or type “/” to run any move for real.'}</span>
                                       <button onClick={endTour}>Skip tour</button>
                                   </div>
                               )}
@@ -1601,7 +1762,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                     const chips = last.introChips || [];
                                     const tries = last.introTry || [];
                                     const ideas = last.introIdeas || [];
-                                    if (!chips.length && !tries.length && !ideas.length) return null;
+                                    const asks = last.introAsks || [];
+                                    if (!chips.length && !tries.length && !ideas.length && !asks.length) return null;
                                     return (
                                         <div className="tour-chips">
                                             {tries.map(k => {
@@ -1614,6 +1776,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                                     </button>
                                                 );
                                             })}
+                                            {asks.map(a => <button key={a.label} className="tour-chip tour-ask" title={a.prompt} onClick={() => tourAsk(a)}>✍️ {a.label}</button>)}
                                             {ideas.map(i => <button key={i.title} className="tour-chip tour-idea" title={i.body} onClick={() => tourIdea(i)}>💡 {i.title}</button>)}
                                             {chips.map(c => <button key={c} className="tour-chip" onClick={() => tourChip(c)}>{c}</button>)}
                                         </div>

@@ -195,6 +195,8 @@ export function logUserInput(
         annotation?: string;
         scaffold?: string;
         scaffoldAction?: unknown;
+        /** Set when the text came from a tour-guide suggestion chip ('edited' if the user changed it). */
+        guided?: 'tour_prompt' | 'tour_prompt_edited';
     },
 ): void {
     const payload: Record<string, any> = {};
@@ -202,6 +204,7 @@ export function logUserInput(
     if (input.annotation !== undefined) payload.annotation = input.annotation;
     if (input.scaffold) payload.scaffold = input.scaffold;
     if (input.scaffoldAction !== undefined) payload.scaffoldAction = input.scaffoldAction;
+    if (input.guided) payload.guided = input.guided;
     logEvent('user_input', tabId, tabTitle, payload);
 }
 
