@@ -99,7 +99,10 @@ export interface ScaffoldSlashComposerProps {
     /** First-run tour: a lined-up search query for Elaborate. When Elaborate is armed the
         paper search opens with it filled in and the user is guided to Search + pick. */
     elaborateGuide?: { query: string; motivation?: string } | null;
-    /** First-run tour: show one-line pointers (Critique framework, highlighted Select-to-synthesize). */
+    /** First-run tour: a broad term the guide suggested for Decompose. While no passage is
+        highlighted, a pulsing "Use" button sets it as the focus (same as highlighting it). */
+    decomposeGuide?: string | null;
+    /** First-run tour: show one-line pointers (Critique framework, Decompose steps, highlighted Select-to-synthesize). */
     tourActive?: boolean;
 }
 
@@ -109,7 +112,7 @@ export function ScaffoldSlashComposer({
     armedSkill, chatInput, onChatInput, busy, noConversation,
     configFor, skillOptions, skillTheories,
     onSelectSkill, onClearSkill, patchConfig, onGenerateOptions, onRegenerate, onPickConcept, onDecomposeMore,
-    targetSnippet, onClearTarget, onSend, textareaRef, elaborateGuide = null, tourActive = false,
+    targetSnippet, onClearTarget, onSend, textareaRef, elaborateGuide = null, decomposeGuide = null, tourActive = false,
 }: ScaffoldSlashComposerProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [menuLevel, setMenuLevel] = useState<'skills' | 'options'>('skills');
@@ -648,9 +651,37 @@ export function ScaffoldSlashComposer({
             )}
 
             {/* Guidance / target actions (panel-free) */}
-            {armed && needsFocus && (
+            {armed && needsFocus && !(tourActive && armedSkill === 'decompose') && (
                 <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
                     <Highlighter size={12} /> Highlight a passage in a message to {armed.label.toLowerCase()}.
+                </div>
+            )}
+            {/* Tour: step-by-step pointers through Decompose (highlight → concept → sub-concepts → send). */}
+            {armedSkill === 'decompose' && tourActive && !(!needsFocus && (needsGenerate || generating)) && (
+                <div className="slash-guide" style={{ '--accent': accent, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', overflow: 'hidden' } as CSSProperties}>
+                    {needsFocus ? <Highlighter size={12} style={{ flexShrink: 0 }} /> : <Check size={12} style={{ flexShrink: 0 }} />}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {needsFocus
+                            ? (decomposeGuide
+                                ? `Highlight a broad term in your idea above, or use “${decomposeGuide}”.`
+                                : 'Highlight a broad term in your idea above, like a big umbrella word.')
+                            : !decomposeActive
+                                ? 'Pick the concept you want to break down.'
+                                : !hasDecomposeGroups
+                                    ? 'Breaking it down into sharper parts…'
+                                    : (cfg?.selectedConcepts?.length ?? 0) > 0
+                                        ? 'Nice. Press send to run Decompose.'
+                                        : 'Select one or more sub-concepts (or Select all), then press send.'}
+                    </span>
+                    {needsFocus && decomposeGuide && (
+                        <button
+                            className="btn-sm tour-pulse"
+                            style={{ flexShrink: 0, marginLeft: 'auto' }}
+                            onClick={() => patchConfig('decompose', { focus: decomposeGuide })}
+                        >
+                            Use “{decomposeGuide.length > 24 ? decomposeGuide.slice(0, 24) + '…' : decomposeGuide}”
+                        </button>
+                    )}
                 </div>
             )}
             {armed && (armedSkill === 'frame' || armedSkill === 'decompose') && !needsFocus && (needsGenerate || generating) && (

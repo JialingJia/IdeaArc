@@ -1453,7 +1453,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                     clearInterval(iv);
                     const p = final;
                     setChatHistory(prev => prev.map(m => m.id === aiId
-                        ? { ...m, content: p.text, introChips: p.chips, introTry: p.tries, introIdeas: p.ideas, introAsks: p.asks, ...(p.elab ? { introElab: p.elab } : {}) }
+                        ? { ...m, content: p.text, introChips: p.chips, introTry: p.tries, introIdeas: p.ideas, introAsks: p.asks, ...(p.elab ? { introElab: p.elab } : {}), ...(p.decomp ? { introDecomp: p.decomp } : {}) }
                         : m));
                     resolveDrain();
                 }
@@ -1568,6 +1568,12 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         if (!((configFor('elaborate') as any).motivation || '').trim()) patchConfig('elaborate', { motivation: elabGuide.motivation });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [armedSkill, tourActive, elabGuide?.motivation]);
+
+    // Decompose walkthrough: the broad term the guide suggested. The composer offers a
+    // one-tap "Use" button that sets it as the focus (same as highlighting it).
+    const decompGuide = tourActive
+        ? ([...chatHistory].reverse().find(m => m.intro && m.introDecomp)?.introDecomp || null)
+        : null;
 
     // Example-idea chip: send the fuller description as the user's own idea, so the
     // scaffolds have real context to work on (the first user message is real content).
@@ -1829,6 +1835,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                         onSend={handleSend}
                                         textareaRef={textareaRef}
                                         elaborateGuide={elabGuide}
+                                        decomposeGuide={decompGuide}
                                         tourActive={tourActive}
                                     />
                                 ) : (<>

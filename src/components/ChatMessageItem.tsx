@@ -34,6 +34,8 @@ export interface ChatMessage {
     introAsks?: { label: string; prompt: string }[];
     /** Elaborate walkthrough: search query + motivation the guide lined up. */
     introElab?: { query: string; motivation: string };
+    /** Decompose walkthrough: the broad term the guide suggested breaking down. */
+    introDecomp?: string;
 }
 
 /** Message ids whose scaffold result was generated live this session and should fade in

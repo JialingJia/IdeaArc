@@ -72,10 +72,12 @@ export interface ParsedIntro {
     ideas: IntroIdea[];
     asks: IntroAsk[];
     elab: IntroElab | null;
+    /** Decompose walkthrough: a broad term from the user's idea to break down. */
+    decomp: string | null;
     end: boolean;
 }
 
-/** Strips the control markers (<idea>, <ask>, <chips>, <try>, <end/>) from a possibly partial stream. */
+/** Strips the control markers (<idea>, <ask>, <chips>, <try>, <term>, <end/>) from a possibly partial stream. */
 export function parseIntro(raw: string): ParsedIntro {
     const chips: string[] = [];
     const tries: string[] = [];
@@ -84,6 +86,7 @@ export function parseIntro(raw: string): ParsedIntro {
     let end = false;
     let query = '';
     let motivation = '';
+    let term = '';
     let t = raw.replace(/<chips>([\s\S]*?)<\/chips>/g, (_, c: string) => {
         c.split('|').map(x => x.trim()).filter(Boolean).forEach(x => chips.push(x));
         return '';
@@ -96,6 +99,7 @@ export function parseIntro(raw: string): ParsedIntro {
     });
     t = t.replace(/<query>([\s\S]*?)<\/query>/g, (_, c: string) => { query = c.trim(); return ''; });
     t = t.replace(/<motivation>([\s\S]*?)<\/motivation>/g, (_, c: string) => { motivation = c.trim(); return ''; });
+    t = t.replace(/<term>([\s\S]*?)<\/term>/g, (_, c: string) => { term = c.trim().replace(/^["'“”]+|["'“”]+$/g, ''); return ''; });
     t = t.replace(/<ask>([\s\S]*?)<\/ask>/g, (_, c: string) => {
         const i = c.indexOf('|');
         if (i > 0) asks.push({ label: c.slice(0, i).trim(), prompt: c.slice(i + 1).trim() });
@@ -104,7 +108,7 @@ export function parseIntro(raw: string): ParsedIntro {
     t = t.replace(/<ran>[\s\S]*?<\/ran>/g, '');
     t = t.replace(/<end\s*\/>/g, () => { end = true; return ''; });
     // Unfinished chips block while streaming, then any dangling partial tag.
-    t = t.replace(/<(?:chips|idea|query|motivation|ran|ask)>[\s\S]*$/, '');
+    t = t.replace(/<(?:chips|idea|query|motivation|term|ran|ask)>[\s\S]*$/, '');
     const i = t.lastIndexOf('<');
     if (i >= 0 && t.indexOf('>', i) === -1) t = t.slice(0, i);
     // The model sometimes drops the space after a list dash ("-🔭 Frame"), which breaks
@@ -112,5 +116,5 @@ export function parseIntro(raw: string): ParsedIntro {
     t = t.replace(/^-(?=[^\s-])/gm, '- ');
     const titles = new Set(ideas.map(i => i.title.toLowerCase()));
     const uniqueChips = chips.filter(c => !titles.has(c.toLowerCase()));
-    return { text: t.trim(), chips: uniqueChips, tries, ideas, asks, elab: query ? { query, motivation } : null, end };
+    return { text: t.trim(), chips: uniqueChips, tries, ideas, asks, elab: query ? { query, motivation } : null, decomp: term || null, end };
 }
