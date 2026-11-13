@@ -617,6 +617,16 @@ def intro_stream():
             cleaned[-1] = (role, cleaned[-1][1] + "\n\n" + text)
         else:
             cleaned.append((role, text))
+    # Example start: the transcript opens with the user's idea (they loaded a ready-made
+    # example), so no welcome was ever shown. Say so in the turn itself — a rule buried in
+    # the persona loses to its "first message = welcome list" instruction.
+    if cleaned and cleaned[0][0] == 'user' and not any(r == 'assistant' for r, _ in cleaned):
+        cleaned[0] = ('user', (
+            "(The user loaded a ready-made example idea, shown below, instead of typing one. This IS their idea, so the "
+            "welcome step is already over: do NOT list the seven moves, do NOT ask for an idea, and do NOT emit <idea> markers. "
+            "In one friendly line, say there are seven kinds of thinking help to try on it, then respond to THIS idea "
+            "exactly as in step 2 of the flow, tailored to its content.)\n\n" + cleaned[0][1]
+        ))
     if not cleaned or cleaned[0][0] == 'assistant':
         cleaned.insert(0, ('user', "(The user just opened the chat for the first time. Begin the introduction.)" if not cleaned
                            else "(The user opened the chat.)"))

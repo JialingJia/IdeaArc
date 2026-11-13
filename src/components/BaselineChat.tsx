@@ -143,8 +143,13 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // seeded as a single user message — reads as the participant's own idea, enables the
     // scaffold chips, and fires no AI call. Written to the tab's history key BEFORE the
     // switch so the tab-change load effect reads it back instead of overwriting it.
+    // Loading an example also starts the tour guide in that conversation, so the idea gets
+    // a reply (the guide reacts to it and suggests a first move). Picked up by an effect
+    // further down once the new tab's history has loaded.
+    const exampleTourRef = useRef<string | null>(null);
     const loadExample = (e: ExampleIdea) => {
         const id = uuidv4();
+        exampleTourRef.current = id;
         const msg: ChatMessage = {
             id: Date.now().toString(),
             role: 'user',
@@ -1508,6 +1513,22 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         startTour(activeTabId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tourPending, activeTabId, historyTabId, chatHistory.length, isLoading, guideBusy]);
+
+    // Example idea loaded: run the tour in that conversation, starting from the idea. Waits
+    // for the tab switch so the guide's reply lands in the new transcript, not the old one.
+    useEffect(() => {
+        const id = exampleTourRef.current;
+        if (!id || activeTabId !== id || historyTabId !== id || isLoading || guideBusy) return;
+        if (!chatHistory.some(m => m.role === 'user' && !m.intro)) return;
+        exampleTourRef.current = null;
+        // This replaces any first-run tour that has not started yet.
+        tourStartedRef.current = true;
+        setTourPending(false);
+        try { localStorage.setItem(tabKey, id); localStorage.removeItem(seenKey); } catch { /* ignore */ }
+        setTourTab(id);
+        void runGuide(chatHistory);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeTabId, historyTabId, chatHistory, isLoading, guideBusy]);
 
     const replayIntro = () => {
         setShowTutorial(false);
