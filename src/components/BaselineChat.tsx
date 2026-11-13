@@ -1729,9 +1729,17 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                               )}
                               <div className="chat-history-inner">
                                 {chatHistory.length === 0 ? (
-                                    <div className="empty-chat-state">
-                                        <p>Start a conversation with the AI assistant.</p>
-                                    </div>
+                                    // A small welcome every time an empty chat loads. While the first-run
+                                    // tour is about to start (or the guide is writing), stay blank so the
+                                    // guide's own welcome doesn't compete with it.
+                                    (tourPending || guideBusy) ? null : (
+                                        <div className="empty-chat-state chat-welcome">
+                                            <h3>👋 What are you working on today?</h3>
+                                            <p>{isBaseline
+                                                ? 'Share your research idea, or ask anything about it.'
+                                                : 'Share your research idea, or type “/” to use a thinking move.'}</p>
+                                        </div>
+                                    )
                                 ) : (
                                     chatHistory.map((msg) => {
                                         const showTyping = (isLoading || guideBusy) && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText;
