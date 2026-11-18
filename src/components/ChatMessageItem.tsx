@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Copy, Check, Crosshair, FilePlus } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
@@ -20,6 +20,10 @@ export interface ChatMessage {
     /** Pre-rendered HTML body (scaffold result); rendered instead of markdown,
         with `content` used as the optional "what I did" preamble. */
     html?: string;
+    /** Markdown source of a scaffold result. When present the chat renders it with
+        ReactMarkdown (full GFM, like plain chat); `html` stays for Add to editor.
+        Results saved before this field existed fall back to `html`. */
+    markdown?: string;
     /** Plain-text form of an html scaffold body, used for the Copy button and
         study logging (the visible `content` rationale may be empty). */
     plainText?: string;
@@ -57,6 +61,18 @@ export interface ChatMessageActions {
 // ReactMarkdown new component types on every render, which remounts the
 // rendered subtree — and re-runs every mermaid diagram — on each keystroke.
 const REMARK_PLUGINS = [remarkGfm];
+
+/** Repair a common model formatting slip before rendering: "##💡 Title" (no space
+    after the hashes) is not a heading in CommonMark, so it would show literally.
+    Only ##–###### is repaired (a lone "#1 priority" stays text), and fenced code
+    blocks are left untouched. */
+export function normalizeChatMarkdown(md: string): string {
+    if (!md) return md;
+    return md
+        .split(/(^(?:```|~~~)[\s\S]*?^(?:```|~~~)[^\n]*$)/m)
+        .map((part, i) => (i % 2 === 1 ? part : part.replace(/^([ \t]{0,3}#{2,6})(?=[^\s#])/gm, '$1 ')))
+        .join('');
+}
 const MD_COMPONENTS: Components = {
     a: ({ node, ...props }) => (
         <a {...props} target="_blank" rel="noopener noreferrer" />
@@ -124,9 +140,19 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     const revealRef = useRef(liveRevealIds.has(msg.id));
     const onRevealed = useCallback(() => actions.revealDone(msg.id), [actions, msg.id]);
     const markdown = useMemo(
-        () => (msg.role === 'assistant' && !msg.html ? transformCitationsToMarkdownLinks(msg.content, sessionRefs) : ''),
-        [msg.role, msg.html, msg.content, sessionRefs],
+        () => (msg.role !== 'assistant' ? ''
+            : msg.markdown ? normalizeChatMarkdown(transformCitationsToMarkdownLinks(msg.markdown, sessionRefs))
+            : !msg.html ? normalizeChatMarkdown(transformCitationsToMarkdownLinks(msg.content, sessionRefs)) : ''),
+        [msg.role, msg.html, msg.markdown, msg.content, sessionRefs],
     );
+    // A live markdown scaffold result fades in via CSS (staggered blocks). Report
+    // the reveal as done once it has played, so the tour guide speaks after it.
+    const revealMd = revealRef.current && !!msg.markdown;
+    useEffect(() => {
+        if (!revealMd) return;
+        const t = setTimeout(onRevealed, 2000);
+        return () => clearTimeout(t);
+    }, [revealMd, onRevealed]);
     const linkedHtml = useMemo(
         () => (msg.html ? citeLinksFromHtml(msg.html, sessionRefs) : ''),
         [msg.html, sessionRefs],
@@ -159,6 +185,21 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             <div className={`chat-bubble ${msg.role} ${showTyping ? 'typing-indicator' : ''} ${synthesizeSelecting && msg.role === 'assistant' && synthSelected ? 'synth-selected' : ''}`}>
                 {showTyping ? (
                     loadingIndicator
+                ) : msg.role === 'assistant' && msg.markdown ? (
+                    // Scaffold result with markdown source: same renderer as plain chat.
+                    <>
+                        {msg.skill && (
+                            <span className="chat-step-badge" style={{ background: skillByKey[msg.skill].color }}>
+                                {skillByKey[msg.skill].label}
+                            </span>
+                        )}
+                        {msg.content && <p className="chat-step-rationale">{msg.content}</p>}
+                        <div className={`chat-step-body${revealMd ? ' chat-reveal-md chat-reveal-stagger' : ''}`}>
+                            <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MD_COMPONENTS}>
+                                {markdown}
+                            </ReactMarkdown>
+                        </div>
+                    </>
                 ) : msg.role === 'assistant' && msg.html ? (
                     // Scaffold sequence result: rationale preamble + pre-rendered
                     // HTML body (citations already linked backend-side).

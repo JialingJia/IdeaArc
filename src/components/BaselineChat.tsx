@@ -1173,14 +1173,18 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         output: any,
         baseRefs: RefEntry[],
         payloadRefs: RefEntry[],
-    ): { html: string; citedRefs: RefEntry[] } => {
+    ): { html: string; markdown: string; citedRefs: RefEntry[] } => {
         const allRefs = mergeReferences(baseRefs, payloadRefs);
-        const finish = (built: string) => {
-            const html = stripLegacyRefsBlocks(transformCitations(built, allRefs));
-            return { html, citedRefs: filterCitedReferences(html, allRefs) };
+        // Every branch builds ONE markdown string. The chat renders it with
+        // ReactMarkdown (full GFM, same as plain chat); the HTML derived from it
+        // feeds "Add to editor", Copy and logging exactly as before.
+        const finish = (md: string) => {
+            const html = stripLegacyRefsBlocks(transformCitations(markdownToHtml(md), allRefs));
+            const markdown = md.replace(/(?:\n|^)\*\*(References|Sources)[:：]\*\*[\s\S]*$/i, '').trim();
+            return { html, markdown, citedRefs: filterCitedReferences(html, allRefs) };
         };
-        if (output == null) return { html: '<p><em>(no output)</em></p>', citedRefs: [] };
-        if (typeof output === 'string') return finish(markdownToHtml(output));
+        if (output == null) return { html: '<p><em>(no output)</em></p>', markdown: '*(no output)*', citedRefs: [] };
+        if (typeof output === 'string') return finish(output);
 
         if (skill === 'decompose') {
             const expl = output.explanations || {};
@@ -1190,19 +1194,19 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 .join('\n\n');
             // Definitions carry no citations; one grounding sentence names the sources.
             const grounding = (output.grounding || '').trim();
-            return finish(markdownToHtml(grounding ? `${resultText}\n\n*${grounding}*` : resultText));
+            return finish(grounding ? `${resultText}\n\n*${grounding}*` : resultText);
         }
         if (skill === 'critique') {
             if (Array.isArray(output)) {
                 const criteria = metricsForSets(cfg.selectedSets || []);
                 const built = output.map((c: any, i: number) => {
                     const critDef = criteria[i];
-                    const descHtml = critDef?.description ? `<p><em>${critDef.description}</em></p>` : '';
-                    return `<h4>${c.criterion || 'Criterion'}</h4>${descHtml}${markdownToHtml(c.critique || '')}`;
-                }).join('');
+                    const desc = critDef?.description ? `*${critDef.description}*\n\n` : '';
+                    return `#### ${c.criterion || 'Criterion'}\n\n${desc}${(c.critique || '').trim()}`;
+                }).join('\n\n');
                 return finish(built);
             }
-            return finish(markdownToHtml(output?.description || ''));
+            return finish(output?.description || '');
         }
         if (skill === 'elaborate') {
             const structuredSections = [
@@ -1211,15 +1215,15 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 { key: 'proposed_solution', heading: 'Proposed Solution' },
                 { key: 'evaluation_plan', heading: 'Evaluation Plan' },
             ];
-            let built = markdownToHtml(output.description || '');
+            const parts = [(output.description || '').trim()];
             structuredSections.forEach(s => {
-                if (output[s.key]) built += `<h4>${s.heading}</h4>${markdownToHtml(output[s.key])}`;
+                if (output[s.key]) parts.push(`#### ${s.heading}\n\n${String(output[s.key]).trim()}`);
             });
-            return finish(built);
+            return finish(parts.filter(Boolean).join('\n\n'));
         }
         // frame / synthesize / fallback: optional name heading + description body.
-        const nameHeading = output.name ? `<p><strong>${output.name}</strong></p>` : '';
-        return finish(`${nameHeading}${markdownToHtml(output.description || '')}`);
+        const nameHeading = output.name ? `**${output.name}**\n\n` : '';
+        return finish(`${nameHeading}${output.description || ''}`);
     };
 
     // Run an option-card / config-card skill as a single backend call and append
@@ -1374,7 +1378,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // Render to section HTML (same path as the sequence flow) so the result
             // bubble gets the skill badge + .chat-step-body styling and author-year
             // citations. The rationale line is omitted for single scaffolds (no plan).
-            const { html, citedRefs } = outputToSectionHtml(key, cfg, data.payload?.output, sessionRefs, payloadRefs);
+            const { html, markdown, citedRefs } = outputToSectionHtml(key, cfg, data.payload?.output, sessionRefs, payloadRefs);
             const plain = visibleText(html);
             // Prefer the frontend-derived cited subset, but fall back to the
             // backend's already-cited payloadRefs — the backend filters refs to
@@ -1382,7 +1386,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // whenever the html-based re-filter comes up empty (e.g. a cite mark
             // was stripped) instead of silently dropping them from the panel.
             const msgRefs = citedRefs.length ? citedRefs : payloadRefs;
-            setHist(prev => prev.map(m => m.id === aiId ? { ...m, content: '', html, plainText: plain, refsStructured: msgRefs } : m));
+            setHist(prev => prev.map(m => m.id === aiId ? { ...m, content: '', html, markdown, plainText: plain, refsStructured: msgRefs } : m));
             logOutputRender(activeTabId, activeTab?.title || '', {
                 response: plain,
                 resultType: 'scaffolded',
