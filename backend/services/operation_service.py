@@ -639,6 +639,47 @@ def _associated_field_papers(graph, seed: str, max_papers: int = 5):
         return "", "", [], []
 
 
+def _known_refs_from(user_input):
+    """The chat's already-cited papers sent by the frontend (userInput.knownRefs)."""
+    return user_input.get("knownRefs") if isinstance(user_input, dict) else None
+
+
+def _known_refs_section(known_refs) -> str:
+    """Prompt block listing papers ALREADY cited earlier in the conversation.
+
+    The conversation text reaches the model with its citation ids stripped (see
+    _strip_cite_tags), so a scaffold that builds on earlier turns would mention
+    those papers as plain "Chen et al." text the frontend cannot link. Listing them
+    with their ids lets the model tag the ones it mentions; the frontend resolves
+    the tags against the chat's own references.
+    """
+    lines = []
+    for r in (known_refs or [])[:40]:
+        if not isinstance(r, dict):
+            continue
+        pid = str(r.get("paperId") or "").strip()
+        if not pid:
+            continue
+        authors = r.get("authors") or []
+        year = r.get("year")
+        author_str = _apa_author_string(authors)
+        author_date = f"({author_str}, {year})" if year else f"({author_str})"
+        title = (r.get("title") or "").strip()
+        lines.append(f"- {author_date}[PAPER:{pid}] — {title}")
+    if not lines:
+        return ""
+    return (
+        "\n\nPapers already cited earlier in this conversation (real, verified sources; this "
+        "overrides any 'no literature' / 'no citations' instruction above for these papers only):\n"
+        + "\n".join(lines) + "\n"
+        "If you mention any of these papers, tag it with its exact [PAPER:<paperId>] from this list, "
+        "placed right after the author-year: either parenthetical '(Author, Year)[PAPER:<paperId>]' or "
+        "narrative 'Author et al. (Year)[PAPER:<paperId>] found…'. Never mention a paper by author "
+        "name without its tag, and never cite a paper that is not in this list or the literature "
+        "section above. You do not need to cite these papers; only tag the ones you mention.\n"
+    )
+
+
 def _build_paper_section(abs_ctx: str) -> str:
     """
     Build the literature instruction block for LLM prompts.
@@ -1121,7 +1162,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             recursion_limit=7
         )
 
-        paper_section = _build_paper_section(abstracts_ctx)
+        paper_section = _build_paper_section(abstracts_ctx) + _known_refs_section(_known_refs_from(user_input))
         prior_section = _build_prior_section(prior_outputs)
         refinement_section = f"\nUser refinement guidance: {refinement}" if refinement else ""
 
@@ -1185,6 +1226,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             f"Source annotations to combine:\n{sources_text}"
             f"{direction_section}"
             f"{prior_section}"
+            f"{_known_refs_section(_known_refs_from(user_input))}"
         )
         result = _run_chain(cfg["persona"].format(count=1), prompt)
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
@@ -1229,6 +1271,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             f"{subject}"
             f"{seed_section}"
             f"{paper_section}"
+            f"{_known_refs_section(_known_refs_from(user_input))}"
         )
         result = _run_chain(cfg["persona"], prompt)
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
@@ -1579,7 +1622,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         # helper's instructions so the LLM knows to cite with paperIds from the
         # Cite as hints and not to invent IDs.
         full_literature_ctx = (abstracts_context + extra_ctx).strip()
-        paper_section = _build_paper_section(full_literature_ctx)
+        paper_section = _build_paper_section(full_literature_ctx) + _known_refs_section(_known_refs_from(user_input))
 
         # Build the human prompt, optionally anchoring on the highlighted excerpt
         clean_desc = _strip_cite_tags(node_content.get('description', ''))
@@ -1659,7 +1702,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
                 recursion_limit=10
             )
 
-            paper_section = _build_paper_section(abstracts_ctx)
+            paper_section = _build_paper_section(abstracts_ctx) + _known_refs_section(_known_refs_from(user_input))
             prior_section = _build_prior_section(prior_outputs)
             persona = (
                 "You are an expert academic reviewer. The user has selected a specific excerpt from "
@@ -1699,7 +1742,7 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             recursion_limit=10
         )
 
-        paper_section = _build_paper_section(abstracts_ctx)
+        paper_section = _build_paper_section(abstracts_ctx) + _known_refs_section(_known_refs_from(user_input))
         prior_section = _build_prior_section(prior_outputs)
         result = _run_chain(
             cfg["persona"].format(count=1),

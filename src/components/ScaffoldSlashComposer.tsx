@@ -91,6 +91,9 @@ export interface ScaffoldSlashComposerProps {
     onDecomposeMore: (kind: 'concepts' | 'domains' | 'frameworks', domain?: string) => Promise<void> | void;
     /** Text of the message picked via "Use as target" (null when none). */
     targetSnippet: string | null;
+    /** Id of the "Use as target" message (null = recent context). Target-grounded
+        suggestions regenerate when it changes. */
+    targetId?: string | null;
     /** Clear the active target message. */
     onClearTarget: () => void;
     /** Run the armed scaffold (or send a plain message when nothing is armed). */
@@ -112,7 +115,7 @@ export function ScaffoldSlashComposer({
     armedSkill, chatInput, onChatInput, busy, noConversation,
     configFor, skillOptions, skillTheories,
     onSelectSkill, onClearSkill, patchConfig, onGenerateOptions, onRegenerate, onPickConcept, onDecomposeMore,
-    targetSnippet, onClearTarget, onSend, textareaRef, elaborateGuide = null, decomposeGuide = null, tourActive = false,
+    targetSnippet, targetId = null, onClearTarget, onSend, textareaRef, elaborateGuide = null, decomposeGuide = null, tourActive = false,
 }: ScaffoldSlashComposerProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [menuLevel, setMenuLevel] = useState<'skills' | 'options'>('skills');
@@ -353,20 +356,20 @@ export function ScaffoldSlashComposer({
             // exist, keep them — re-arming must not duplicate generation (mirrors
             // Associate/TOB, whose seeds persist across re-arm). The Regenerate
             // button is the explicit refresh.
-            key = 'frame';
+            key = `frame|${targetId ?? ''}`;
             if (hasFrameOptions && autoGenRef.current === key) return;
         } else if (armedSkill === 'decompose') {
             if (!focusText || hasExtractedConcepts) return;
             key = `decompose|${focusText}`;
         } else if (armedSkill === 'associate' || armedSkill === 'thinkOutsideBox') {
             if (hasSeeds) return;
-            key = `${armedSkill}|seed`;
+            key = `${armedSkill}|seed|${targetId ?? ''}`;
         } else return;
         if (autoGenRef.current === key) return;
         autoGenRef.current = key;
         runGenerate();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [armedSkill, focusText, hasFrameOptions, hasExtractedConcepts, hasSeeds]);
+    }, [armedSkill, focusText, hasFrameOptions, hasExtractedConcepts, hasSeeds, targetId]);
 
     const listLen = menuLevel === 'skills' ? flatSkills.length : (cascade?.length ?? 0);
     useEffect(() => { if (hi >= listLen) setHi(Math.max(0, listLen - 1)); }, [listLen, hi]);

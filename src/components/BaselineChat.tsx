@@ -190,10 +190,32 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // old transcript over a freshly seeded example or a new chat.
     const [historyTabId, setHistoryTabId] = useState<string | null | undefined>(activeTabId);
     const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => loadHistory(activeTabId));
+    // Tab whose transcript is in `chatHistory` right now, readable from async callbacks.
+    const historyTabRef = useRef(historyTabId);
     if (historyTabId !== activeTabId) {
+        // Flush the outgoing tab first: while a reply loads, saves are debounced, so a
+        // quick switch would otherwise drop the just-sent message. Skip a tab that was
+        // just deleted so it isn't resurrected.
+        if (historyTabId && tabs.some(t => t.id === historyTabId)) {
+            try { localStorage.setItem(historyKey(historyTabId), JSON.stringify(chatHistory)); } catch { /* full storage: keep going */ }
+        }
         setHistoryTabId(activeTabId);
         setChatHistory(loadHistory(activeTabId));
     }
+    historyTabRef.current = activeTabId;
+    // A history setter bound to one tab. While that tab is shown it updates state as
+    // usual; once the user has switched away, it applies the update to that tab's
+    // stored transcript instead, so in-flight replies land in their own conversation.
+    // Tab of the most recent in-flight reply; its waiting indicator only shows there.
+    const replyTabRef = useRef<string | null | undefined>(null);
+    const historyWriter = (tab: string | null | undefined) =>
+        (update: React.SetStateAction<ChatMessage[]>) => {
+            if (historyTabRef.current === tab) { setChatHistory(update); return; }
+            if (!tab || !useEditorStore.getState().tabs.some(t => t.id === tab)) return;
+            const prev = loadHistory(tab);
+            const next = typeof update === 'function' ? update(prev) : update;
+            try { localStorage.setItem(historyKey(tab), JSON.stringify(next)); } catch { /* full storage */ }
+        };
 
     const [chatInput, setChatInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -223,6 +245,60 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     const [skillTheories, setSkillTheories] = useState<Record<string, Record<string, string[]>>>({});
     // The prior message the armed skill operates on (default: whole conversation).
     const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
+
+    // Scaffold state is per-conversation: it references that tab's messages (e.g.
+    // synthesize's sourceItems are message ids). Reset it on a tab switch, swapped
+    // during render like the transcript, so a selection made in one tab never
+    // leaks into another where its messages aren't visible to deselect.
+    const [scaffoldTabId, setScaffoldTabId] = useState<string | null | undefined>(activeTabId);
+    if (scaffoldTabId !== activeTabId) {
+        setScaffoldTabId(activeTabId);
+        armedSkillsRef.current = [];
+        setArmedSkills([]);
+        setPopoverSkill(null);
+        setSkillConfigs({});
+        setSkillOptions({});
+        setSkillTheories({});
+        setTargetMessageId(null);
+    }
+    // Async option generation (frame framings, decompose concepts, associate/TOB
+    // seeds) must not land in a different tab than the one it was started in.
+    // Capture the tab before awaiting, then check `isStaleTab(tab)` after.
+    const currentTabRef = useRef(activeTabId);
+    currentTabRef.current = activeTabId;
+    const isStaleTab = (tab: string | null | undefined) => currentTabRef.current !== tab;
+    // Frame framings and associate/TOB seeds are grounded on the "Use as target"
+    // message, so a result that arrives after the target changed is stale too.
+    const currentTargetRef = useRef(targetMessageId);
+    currentTargetRef.current = targetMessageId;
+    const isStaleTarget = (target: string | null) => currentTargetRef.current !== target;
+    // Changing the target invalidates those target-grounded suggestions, and any
+    // pick taken from them. The composer then regenerates for the new target
+    // (its auto-generate key includes the target id).
+    const prevTargetRef = useRef(targetMessageId);
+    useEffect(() => {
+        if (prevTargetRef.current === targetMessageId) return;
+        prevTargetRef.current = targetMessageId;
+        const TARGET_GROUNDED: FunctionType[] = ['frame', 'associate', 'thinkOutsideBox'];
+        setSkillOptions(prev => {
+            const n = { ...prev };
+            for (const k of TARGET_GROUNDED) delete n[k];
+            return n;
+        });
+        setSkillConfigs(prev => {
+            const n = { ...prev };
+            const framings = new Set(((skillOptions['frame'] || []) as any[]).map(o => (o?.framing ?? '').trim()));
+            const fr = n['frame'] as any;
+            if (fr?.refinement && framings.has(fr.refinement.trim())) n['frame'] = { ...fr, refinement: '' };
+            for (const k of ['associate', 'thinkOutsideBox'] as FunctionType[]) {
+                const c = n[k] as any;
+                const seeds = new Set(normalizeSeedSuggestions(skillOptions[k]).map(s => s.text.trim()));
+                if (c?.seed && seeds.has(c.seed.trim())) n[k] = { ...c, seed: '' };
+            }
+            return n;
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [targetMessageId]);
 
     // Loading state for the guided frame/decompose option generation (step 2).
     const [guideLoading, setGuideLoading] = useState(false);
@@ -358,12 +434,15 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const op = SEED_OP[key];
         if (!op || skillOptions[key]) return;
         const { title, description } = targetContent({ recentDefault: true });
+        const tab = activeTabId;
+        const target = targetMessageId;
         try {
             const res = await apiFetch('/api/agent', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ operation: op, selectedText: '', nodeContent: { title, description }, userInput: { nodeId: activeTabId, existingSeeds: [] } }),
             });
             const data = await res.json();
+            if (isStaleTab(tab) || isStaleTarget(target)) return;
             setSkillOptions(prev => ({ ...prev, [key]: data.payload?.output ?? [] }));
         } catch (e) { console.error('Seed pre-gen failed:', e); }
     };
@@ -409,6 +488,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // refinement, seed's seed), so it survives the swap.
     const slashRegenerate = async (key: FunctionType) => {
         const { title, description } = targetContent({ recentDefault: true });
+        const tab = activeTabId;
+        const target = targetMessageId;
         if (key === 'frame') {
             const focus = (configFor('frame') as any).focus?.trim?.() || description;
             const existing = skillOptions['frame'] || [];
@@ -419,6 +500,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 });
                 const data = await res.json();
                 const output = data.payload?.output;
+                if (isStaleTab(tab) || isStaleTarget(target)) return;
                 if (Array.isArray(output) && output.length) setSkillOptions(prev => ({ ...prev, frame: output }));
             } catch (err) { console.error('Frame regenerate failed:', err); }
             return;
@@ -432,6 +514,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 body: JSON.stringify({ operation: op, selectedText: '', nodeContent: { title, description }, userInput: { nodeId: activeTabId, existingSeeds: existing } }),
             });
             const data = await res.json();
+            if (isStaleTab(tab) || isStaleTarget(target)) return;
             setSkillOptions(prev => ({ ...prev, [key]: data.payload?.output ?? [] }));
         } catch (err) { console.error('Seed regenerate failed:', err); }
     };
@@ -444,6 +527,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const concept = dcfg.activeConcept || '';
         const focusText = dcfg.focus?.trim?.() || '';
         const { title, description } = targetContent({ recentDefault: true });
+        const tab = activeTabId;
         const call = (subOperation: string, extra: Record<string, any>) => apiFetch('/api/agent', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -455,6 +539,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         try {
             if (kind === 'concepts' && domain) {
                 const out = await call('more_concepts', { domain, existingConcepts: (skillOptions.decompose?.[domain]) || [] });
+                if (isStaleTab(tab)) return;
                 setSkillOptions(prev => {
                     const cur = { ...(prev.decompose || {}) };
                     for (const [d, cs] of Object.entries(out)) cur[d] = Array.from(new Set([...(cur[d] || []), ...(cs as string[])]));
@@ -462,6 +547,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 });
             } else if (kind === 'domains') {
                 const out = await call('more_domains', { existingDomains: Object.keys(skillOptions.decompose || {}) });
+                if (isStaleTab(tab)) return;
                 setSkillOptions(prev => {
                     const cur = { ...(prev.decompose || {}) };
                     for (const [d, cs] of Object.entries(out)) if (!cur[d]) cur[d] = cs as string[];
@@ -469,6 +555,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 });
             } else if (kind === 'frameworks') {
                 const out = await call('more_frameworks', { existingFrameworks: Object.keys(skillTheories.decompose || {}) });
+                if (isStaleTab(tab)) return;
                 setSkillTheories(prev => {
                     const cur = { ...(prev.decompose || {}) };
                     for (const [f, cs] of Object.entries(out)) cur[f] = Array.from(new Set([...(cur[f] || []), ...(cs as string[])]));
@@ -492,6 +579,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         patchConfig('decompose', { activeConcept: concept, selectedConcepts: [] });
         const focusText = (configFor('decompose') as any).focus?.trim?.() || '';
         const { title, description } = targetContent({ recentDefault: true });
+        const tab = activeTabId;
         const call = (subOperation: string) => apiFetch('/api/agent', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -502,6 +590,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         }).then(r => r.json()).then(d => d.payload?.output || {});
         try {
             const [dom, fw] = await Promise.all([call('concept_domains'), call('theoretical_taxonomy')]);
+            if (isStaleTab(tab)) return;
             setSkillOptions(prev => ({ ...prev, decompose: dom }));
             setSkillTheories(prev => ({ ...prev, decompose: fw }));
         } catch (e) { console.error('Concept breakdown failed:', e); }
@@ -858,6 +947,10 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     };
 
     const sendChatMessage = async (override?: string, guidedOverride?: 'tour_prompt') => {
+        // Bind writes to the tab this reply belongs to, so switching chats mid-reply
+        // neither loses it nor drops it into the other chat.
+        const setHist = historyWriter(activeTabId);
+        replyTabRef.current = activeTabId;
         const typed = (override ?? chatInput).trim();
         const skill = armedSkill ? skillByKey[armedSkill] : null;
         // Fold the armed prose skill's optional seed into the message as a steer.
@@ -871,7 +964,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const userText = typed && steer ? `${typed}\n\n---\n${steer}` : (typed || steer);
 
         const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
-        setChatHistory((prev) => [...prev, userMessage]);
+        setHist((prev) => [...prev, userMessage]);
         // Tag sends that came from a tour-guide suggestion, so guided prompts are never
         // mistaken for spontaneous scaffold use in the study logs.
         const guided = guidedOverride
@@ -897,7 +990,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const aiId = (Date.now() + 1).toString();
         // Add empty AI message placeholder to stream into
         liveRevealIds.add(aiId); // this reply fades in paragraph by paragraph
-        setChatHistory((prev) => [...prev, { id: aiId, role: 'assistant', content: '', skill: armedSkill ?? undefined }]);
+        setHist((prev) => [...prev, { id: aiId, role: 'assistant', content: '', skill: armedSkill ?? undefined }]);
 
         let currentAssistantContent = '';
 
@@ -943,7 +1036,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             const k = backlog > 4000 ? 4000 / backlog : 1;
             nextAt = now + paragraphDelay(next - displayedLen) * k;
             displayedLen = next;
-            setChatHistory((prevH) =>
+            setHist((prevH) =>
                 prevH.map((msg) => (msg.id === aiId ? { ...msg, content: shown } : msg))
             );
         }, 40);
@@ -1003,7 +1096,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                     // are still being revealed) and merged into sessionRefs (see useMemo
                     // above) so later messages can resolve the same citations.
                     finalRefs = parsed.refsStructured || [];
-                    setChatHistory((prev) =>
+                    setHist((prev) =>
                         prev.map((msg) => (msg.id === aiId ? { ...msg, refsStructured: finalRefs } : msg))
                     );
                     // Study log: the completed assistant response. Streamed replies
@@ -1038,7 +1131,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // on the full text (a stream that closed without a done event still lands).
             streamDone = true;
             await drained;
-            setChatHistory((prev) =>
+            setHist((prev) =>
                 prev.map((msg) => (msg.id === aiId ? { ...msg, content: currentAssistantContent } : msg))
             );
         } catch (error) {
@@ -1047,7 +1140,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             setIsBackendWaiting(false);
             setStatusText('');
             if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
-            setChatHistory((prev) =>
+            setHist((prev) =>
                 prev.map((msg) =>
                     msg.id === aiId
                         ? { ...msg, content: currentAssistantContent + "\n\n*(Error: Failed to fetch response)*" }
@@ -1132,6 +1225,10 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // Run an option-card / config-card skill as a single backend call and append
     // the result as an assistant "result card" message.
     const runStructuredSkill = async (key: FunctionType) => {
+        // Bind writes to the tab this reply belongs to, so switching chats mid-reply
+        // neither loses it nor drops it into the other chat.
+        const setHist = historyWriter(activeTabId);
+        replyTabRef.current = activeTabId;
         const skill = skillByKey[key];
         const cfg = configFor(key) as any;
         const typed = chatInput.trim();
@@ -1220,6 +1317,16 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             };
         }
         if (!body) return;
+        // Papers already cited in this chat, with their ids. The conversation reaches
+        // the model with citation ids stripped, so without this list a scaffold that
+        // mentions an earlier paper can only write it as plain, unlinkable text.
+        // Decompose's explanations deliberately carry no citations.
+        if (key !== 'decompose' && sessionRefs.length) {
+            body.userInput = {
+                ...(body.userInput || {}),
+                knownRefs: sessionRefs.map(r => ({ paperId: r.paperId, authors: (r.authors || []).slice(0, 3), year: r.year, title: r.title })),
+            };
+        }
 
         // In slash mode the composer writes the user's typed query into the armed
         // The user message renders in two parts: [scaffold] [selection]. `selection`
@@ -1243,7 +1350,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         const userMessage: ChatMessage = { id: Date.now().toString(), role: 'user', content: displayText };
         const aiId = (Date.now() + 1).toString();
         liveRevealIds.add(aiId); // its result fades in paragraph by paragraph
-        setChatHistory(prev => [...prev, userMessage, { id: aiId, role: 'assistant', content: '', skill: key }]);
+        setHist(prev => [...prev, userMessage, { id: aiId, role: 'assistant', content: '', skill: key }]);
         logUserInput(activeTabId, activeTab?.title || '', {
             query: logQuery,
             scaffold: key,
@@ -1275,7 +1382,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             // whenever the html-based re-filter comes up empty (e.g. a cite mark
             // was stripped) instead of silently dropping them from the panel.
             const msgRefs = citedRefs.length ? citedRefs : payloadRefs;
-            setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: '', html, plainText: plain, refsStructured: msgRefs } : m));
+            setHist(prev => prev.map(m => m.id === aiId ? { ...m, content: '', html, plainText: plain, refsStructured: msgRefs } : m));
             logOutputRender(activeTabId, activeTab?.title || '', {
                 response: plain,
                 resultType: 'scaffolded',
@@ -1289,7 +1396,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         } catch (err) {
             console.error('Structured skill failed:', err);
             liveRevealIds.delete(aiId);
-            setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: '*(Error: failed to run scaffold)*' } : m));
+            setHist(prev => prev.map(m => m.id === aiId ? { ...m, content: '*(Error: failed to run scaffold)*' } : m));
         } finally {
             setIsBackendWaiting(false);
             setStatusText('');
@@ -1308,6 +1415,8 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         // grounds on the passage the user highlighted in its guided flow (cfg.focus),
         // falling back to the whole idea.
         const focus = (configFor(key) as any).focus?.trim?.() || description;
+        const tab = activeTabId;
+        const target = targetMessageId;
         try {
             if (key === 'decompose') {
                 // Stage 1 only: extract the concepts to pick from. Domain and
@@ -1319,6 +1428,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 });
                 const data = await res.json();
                 const concepts: string[] = data.payload?.extractedConcepts || data.payload?.output || [];
+                if (isStaleTab(tab)) return;
                 patchConfig('decompose', { extractedConcepts: concepts, activeConcept: '', selectedConcepts: [] });
                 setSkillOptions(prev => ({ ...prev, decompose: {} }));
                 setSkillTheories(prev => ({ ...prev, decompose: {} }));
@@ -1330,6 +1440,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 body: JSON.stringify({ operation: key, selectedText: focus, nodeContent: { title, description }, userInput: { nodeId: activeTabId } }),
             });
             const data = await res.json();
+            if (isStaleTab(tab) || isStaleTarget(target)) return;
             setSkillOptions(prev => ({ ...prev, [key]: data.payload?.output ?? [] }));
         } catch (err) { console.error('Option pre-gen failed:', err); }
     };
@@ -1426,10 +1537,14 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     });
 
     const runGuide = async (hist: ChatMessage[]) => {
+        // Bind writes to the tab this reply belongs to, so switching chats mid-reply
+        // neither loses it nor drops it into the other chat.
+        const setHist = historyWriter(activeTabId);
+        replyTabRef.current = activeTabId;
         const aiId = `intro-${Date.now()}`;
         setGuideBusy(true);
         setStatusText('');
-        setChatHistory(prev => [...prev, { id: aiId, role: 'assistant', content: '', intro: true }]);
+        setHist(prev => [...prev, { id: aiId, role: 'assistant', content: '', intro: true }]);
         // Same paragraph-by-paragraph reveal as the normal chat. Markers (chips, ideas,
         // query...) are stripped from the target and only revealed once the text is done.
         let raw = '';
@@ -1457,7 +1572,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                 if (streamDone) {
                     clearInterval(iv);
                     const p = final;
-                    setChatHistory(prev => prev.map(m => m.id === aiId
+                    setHist(prev => prev.map(m => m.id === aiId
                         ? { ...m, content: p.text, introChips: p.chips, introTry: p.tries, introIdeas: p.ideas, introAsks: p.asks, ...(p.elab ? { introElab: p.elab } : {}), ...(p.decomp ? { introDecomp: p.decomp } : {}) }
                         : m));
                     resolveDrain();
@@ -1469,7 +1584,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             nextAt = now + paragraphDelay(next - shownLen);
             const shown = target.slice(0, next);
             shownLen = next;
-            setChatHistory(prev => prev.map(m => m.id === aiId ? { ...m, content: shown } : m));
+            setHist(prev => prev.map(m => m.id === aiId ? { ...m, content: shown } : m));
         }, 40);
         try {
             await streamIntro(guideTurns(hist), {
@@ -1488,7 +1603,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         } catch {
             clearInterval(iv);
             // Drop an empty placeholder; the user can just keep chatting.
-            setChatHistory(prev => prev.filter(m => m.id !== aiId || m.content));
+            setHist(prev => prev.filter(m => m.id !== aiId || m.content));
         } finally {
             clearInterval(iv);
             liveRevealIds.delete(aiId);
@@ -1819,7 +1934,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                 })()}
                                 {/* Inter-block waiting indicator — hidden while the empty
                                     placeholder bubble is already showing its typing dots */}
-                                {isBackendWaiting && !showingPlaceholderTyping && (
+                                {isBackendWaiting && replyTabRef.current === activeTabId && !showingPlaceholderTyping && (
                                     <div className="chat-message-row assistant" style={{ marginBottom: 0 }}>
                                         <div className={`chat-bubble assistant ${statusText ? '' : 'typing-indicator'}`}>
                                             {loadingIndicator}
@@ -1852,6 +1967,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                             ? ((chatHistory.find(m => m.id === targetMessageId)?.plainText
                                                 || chatHistory.find(m => m.id === targetMessageId)?.content || '').trim() || null)
                                             : null}
+                                        targetId={targetMessageId}
                                         onClearTarget={() => setTargetMessageId(null)}
                                         onSend={handleSend}
                                         textareaRef={textareaRef}
