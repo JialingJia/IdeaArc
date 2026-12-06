@@ -147,15 +147,22 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // a reply (the guide reacts to it and suggests a first move). Picked up by an effect
     // further down once the new tab's history has loaded.
     const exampleTourRef = useRef<string | null>(null);
+    // Without the tour (baseline chat) the example idea is sent to the real assistant
+    // instead, once the new conversation is active, so it still gets a reply.
+    const exampleSendRef = useRef<{ id: string; text: string } | null>(null);
     const loadExample = (e: ExampleIdea) => {
         const id = uuidv4();
-        exampleTourRef.current = id;
-        const msg: ChatMessage = {
-            id: Date.now().toString(),
-            role: 'user',
-            content: exampleToPlainText(e),
-        };
-        localStorage.setItem(historyKey(id), JSON.stringify([msg]));
+        if (tourEnabled) {
+            exampleTourRef.current = id;
+            const msg: ChatMessage = {
+                id: Date.now().toString(),
+                role: 'user',
+                content: exampleToPlainText(e),
+            };
+            localStorage.setItem(historyKey(id), JSON.stringify([msg]));
+        } else {
+            exampleSendRef.current = { id, text: exampleToPlainText(e) };
+        }
         // Seed the shared idea-node body too, not just the visible chat message:
         // baseline_chat and every scaffold ground on nodeContent.description
         // (targetContent → activeTab.content). Without this the backend sees an
@@ -1506,12 +1513,18 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // The scaffold chat and the plain chat each have their own tour and flags. In the
     // plain chat the guide is a "prompting coach": typed messages go to the REAL assistant
     // and the guide only suggests prompts (which fill the input box) and reacts to replies.
+    // The intro tour is disabled in the baseline (plain) chat: it never starts, saved
+    // tour state is ignored, and "Replay intro" is hidden. The plain-chat tour code is
+    // kept so it can be switched back on here.
+    const tourEnabled = !isBaseline;
     const seenKey = isBaseline ? PLAIN_INTRO_SEEN_KEY : INTRO_SEEN_KEY;
     const tabKey = isBaseline ? PLAIN_TOUR_TAB_KEY : TOUR_TAB_KEY;
     const [tourTab, setTourTab] = useState<string | null>(() => {
+        if (!tourEnabled) return null;
         try { return localStorage.getItem(tabKey); } catch { return null; }
     });
     const [tourPending, setTourPending] = useState(() => {
+        if (!tourEnabled) return false;
         try { return !localStorage.getItem(seenKey) && !localStorage.getItem(tabKey); } catch { return false; }
     });
     const tourActive = !!activeTabId && tourTab === activeTabId;
@@ -1648,6 +1661,17 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         void runGuide(chatHistory);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeTabId, historyTabId, chatHistory, isLoading, guideBusy]);
+
+    // Baseline chat: send the loaded example idea as the user's first message (the real
+    // assistant answers it). Waits for the tab switch so the reply lands in the new chat.
+    // Tagged as a tour prompt in the logs: it is a ready-made idea, not one the user wrote.
+    useEffect(() => {
+        const pending = exampleSendRef.current;
+        if (!pending || activeTabId !== pending.id || historyTabId !== pending.id || isLoading || guideBusy) return;
+        exampleSendRef.current = null;
+        void sendChatMessage(pending.text, 'tour_prompt');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeTabId, historyTabId, isLoading, guideBusy]);
 
     const replayIntro = () => {
         setShowTutorial(false);
@@ -1835,13 +1859,15 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
                                 ? <><X size={14} /> {isBaseline ? 'Close Cheatsheet' : 'Close Tutorial'}</>
                                 : <><HelpCircle size={14} /> {isBaseline ? 'Cheatsheet' : 'Tutorial'}</>}
                         </button>
-                        <button
-                            className="session-btn"
-                            onClick={replayIntro}
-                            title="Replay the intro conversation"
-                        >
-                            <RotateCcw size={14} /> Replay intro
-                        </button>
+                        {tourEnabled && (
+                            <button
+                                className="session-btn"
+                                onClick={replayIntro}
+                                title="Replay the intro conversation"
+                            >
+                                <RotateCcw size={14} /> Replay intro
+                            </button>
+                        )}
                         <ExampleMenu onSelect={loadExample} />
                         <button
                             className="session-btn"
