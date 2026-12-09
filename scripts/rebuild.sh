@@ -1,4 +1,7 @@
 #!/bin/bash
+set -e
+# Run from the repo root, wherever this script is called from.
+cd "$(dirname "$0")/.."
 
 # 1. Rebuild and Deploy Backend (Google Cloud Run)
 echo "🚀 Building and Deploying Backend to Cloud Run..."

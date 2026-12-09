@@ -50,5 +50,4 @@ npm-debug.log*
 .AppleDouble
 
 # ─── Local research notes ────────────────────────────────────────────────────
-associate-prompt-setup.md
-decompose-framework-grounding.md
+docs/notes/

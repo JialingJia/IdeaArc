@@ -1,8 +1,8 @@
-# IdeaArc: Thinking Moves for Research Ideation
+# 🌱 IdeaArc: Thinking Moves for Research Ideation
 
 Researchers increasingly use AI to brainstorm ideas. Creativity research and cognitive science, meanwhile, have spent decades studying how people come up with good ideas and which strategies help. This project connects the two. It builds **theory-driven, interactive AI "skills"** that plug into an ordinary chat agent.
 
-When researchers type a slash (`/`) in the chat, they can call one of **seven ideation scaffolds**. Each scaffold is a different thinking move:
+When researchers type a slash (`/`) in the chat, they can call one of **seven ideation scaffolds**. Each scaffold is a different thinking move. The first four are **divergent** moves (they open up the space of ideas). The last three are **convergent** moves (they narrow it down).
 
 | Move | What it does | Rooted in |
 |---|---|---|
@@ -16,13 +16,9 @@ When researchers type a slash (`/`) in the chat, they can call one of **seven id
 
 Full references are listed at the [end of this page](#references).
 
-The first four are **divergent** moves (they open up the space of ideas). The last three are **convergent** moves (they narrow it down).
-
 ## Demo
 
-A short demo of the tool:
-
-<video src="demo-speedup.mp4" controls width="100%"></video>
+[![IdeaArc demo](docs/media/demo.gif)](docs/media/demo-speedup.mp4)
 
 ## Study purpose
 
@@ -50,93 +46,55 @@ To study this, the app offers two ways of working (a **chat** and a **document e
 
 ## Setup
 
-### What you need
-
-- Node.js 18 or newer
-- Python 3.9 or newer
-- A Firebase project (for login and Firestore)
-- Access to an LLM server (any OpenAI-compatible server, or Amazon Bedrock)
-- API keys for Exa and OpenAlex (for paper search)
+**You need:** Node.js 18+, Python 3.9+, a Firebase project (login and Firestore), an LLM server, and API keys for Exa and OpenAlex (paper search).
 
 ### 1. Frontend
 
 ```bash
-npm install
+npm install && cp .env.example .env.local && npm run dev
 ```
 
-```bash
-cp .env.example .env.local
-```
-
-Fill in `.env.local` with your Firebase web app settings. `VITE_API_BASE_URL` should point to the backend (`http://localhost:5001` by default).
-
-```bash
-npm run dev
-```
-
-The app opens at `http://localhost:5173`.
+Fill in `.env.local` with your Firebase web app settings. The app opens at `http://localhost:5173` and talks to the backend at `VITE_API_BASE_URL` (default `http://localhost:5001`).
 
 ### 2. Backend
 
 ```bash
-cd backend && python3 -m venv venv && source venv/bin/activate
+cd backend && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt
 ```
 
-```bash
-pip install -r requirements.txt
-```
-
-Create `backend/.env`. First, tell the backend which LLM server to use (see "Use your own LLM server" below). Then add the other settings:
+Put your Firebase service account file at `backend/firebase-service-account.json`, then create `backend/.env`:
 
 ```
+# Paper search and login
 EXA_API_KEY=...
 OpenAlex_Key=...
 GOOGLE_APPLICATION_CREDENTIALS=firebase-service-account.json
-FIREBASE_AUTH_ENABLED=true
-```
+FIREBASE_AUTH_ENABLED=true            # false skips login checks for local testing
 
-Put your Firebase service account file at `backend/firebase-service-account.json`. For quick local testing you can set `FIREBASE_AUTH_ENABLED=false` to skip login checks.
-
-Then start the server:
-
-```bash
-python app.py
-```
-
-It runs at `http://localhost:5001`. Visit `http://localhost:5001/api/health` to check it is up.
-
-#### Use your own LLM server
-
-The chat agent and all seven scaffolds share one language model. You choose it in `backend/.env`, so you don't need to edit any code.
-
-**Option A: any OpenAI-compatible server.** This works with OpenAI, a university or lab LLM gateway, LiteLLM, vLLM, Ollama, or LM Studio.
-
-```
+# LLM server, option A: any OpenAI-compatible server
+# (OpenAI, a lab gateway, LiteLLM, vLLM, Ollama, LM Studio)
 LLM_PROVIDER=openai
-LLM_BASE_URL=https://your-llm-server/v1
-LLM_API_KEY=...
+LLM_BASE_URL=https://your-llm-server/v1   # Ollama: http://localhost:11434/v1
+LLM_API_KEY=...                           # can be empty for local servers
 LLM_MODEL=your-model-name
+
+# LLM server, option B: Amazon Bedrock (the default if LLM_PROVIDER is not set)
+# LLM_PROVIDER=bedrock
+# LLM_MODEL=us.anthropic.claude-sonnet-4-6
+# AWS_DEFAULT_REGION=us-east-2
+# AWS_ACCESS_KEY_ID=...
+# AWS_SECRET_ACCESS_KEY=...
+
+# Optional
+# LLM_MAX_TOKENS=8192
+# LLM_TEMPERATURE=0.7                     # leave out to use the model's default
 ```
 
-For example, to use a model running on your own computer with Ollama, set `LLM_BASE_URL=http://localhost:11434/v1` and `LLM_MODEL=qwen3:32b`. You can leave `LLM_API_KEY` empty.
-
-**Option B: Amazon Bedrock.** This is the default if `LLM_PROVIDER` is not set.
-
-```
-LLM_PROVIDER=bedrock
-LLM_MODEL=us.anthropic.claude-sonnet-4-6
-AWS_DEFAULT_REGION=us-east-2
-AWS_ACCESS_KEY_ID=...
-AWS_SECRET_ACCESS_KEY=...
-```
-
-**Optional settings:** `LLM_MAX_TOKENS` sets the longest reply the model can give (default 8192). `LLM_TEMPERATURE` sets how random replies are; leave it out to use the model's default.
-
-Restart the backend after you change `backend/.env`. The scaffolds work best with a strong model that can call tools, since the chat agent searches for papers on its own.
+Start the server with `python app.py`; it runs at `http://localhost:5001` (check `/api/health`). Use a strong model that can call tools, since the chat agent searches for papers on its own. Restart the server after editing `.env`.
 
 ### 3. Deploy (optional)
 
-`rebuild.sh` deploys the backend to Google Cloud Run and the frontend to Firebase Hosting. Deploy the backend first, then the frontend. You need the `gcloud` and `firebase` command-line tools installed and logged in.
+`scripts/rebuild.sh` deploys the backend to Google Cloud Run, then the frontend to Firebase Hosting. It needs the `gcloud` and `firebase` command-line tools, logged in.
 
 ## Future plans
 

@@ -1,6 +1,9 @@
 {
     "compilerOptions": {
         "composite": true,
+        "emitDeclarationOnly": true,
+        "outDir": "node_modules/.tmp/ideaarc/tsc-node",
+        "tsBuildInfoFile": "node_modules/.tmp/ideaarc/tsconfig.node.tsbuildinfo",
         "skipLibCheck": true,
         "module": "ESNext",
         "moduleResolution": "bundler",
