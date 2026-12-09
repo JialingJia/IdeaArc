@@ -60,7 +60,7 @@ def search_openalex(query: str, offset: int = 0, limit: int = DEFAULT_SEARCH_LIM
         params["sort"] = "cited_by_count:desc"
     
     # Polite pool requires email
-    headers = {"mailto": "ideatracker@example.com"}
+    headers = {"mailto": "ideaarc@example.com"}
     if OPENALEX_KEY:
         params["api_key"] = OPENALEX_KEY
         
@@ -251,7 +251,7 @@ def _arxiv_query(params: dict, timeout: float = 8) -> list:
     import xml.etree.ElementTree as ET
     try:
         response = requests.get(ARXIV_API, params=params, timeout=timeout,
-                                headers={"User-Agent": "IdeaTracker/1.0"})
+                                headers={"User-Agent": "IdeaArc/1.0"})
         response.raise_for_status()
         root = ET.fromstring(response.content)
     except Exception as e:
@@ -361,7 +361,7 @@ def lookup_paper_identifier(kind: str, value: str) -> list:
     params = {"api_key": OPENALEX_KEY} if OPENALEX_KEY else {}
     try:
         response = requests.get(f"https://api.openalex.org/works/doi:{doi}", params=params,
-                                headers={"mailto": "ideatracker@example.com"}, timeout=10)
+                                headers={"mailto": "ideaarc@example.com"}, timeout=10)
         if response.status_code == 200:
             return format_openalex_works([response.json()])
     except Exception as e:
@@ -410,7 +410,7 @@ def find_framework_source_candidates(surname: str, year: int, keywords: list, li
         params["api_key"] = OPENALEX_KEY
     try:
         response = requests.get("https://api.openalex.org/works", params=params,
-                                headers={"mailto": "ideatracker@example.com"}, timeout=10)
+                                headers={"mailto": "ideaarc@example.com"}, timeout=10)
         response.raise_for_status()
         works = response.json().get("results", [])
     except Exception as e:
@@ -451,7 +451,7 @@ def find_framework_source_candidates(surname: str, year: int, keywords: list, li
 _WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 # Wikimedia asks API clients to identify themselves with contact details; set
 # WIKIPEDIA_CONTACT (an email or URL) in .env to add it to the User-Agent.
-_WIKIPEDIA_HEADERS = {"User-Agent": "IdeaTracker/1.0 (research ideation prototype"
+_WIKIPEDIA_HEADERS = {"User-Agent": "IdeaArc/1.0 (research ideation prototype"
                       + (f"; {os.environ['WIKIPEDIA_CONTACT']}" if os.environ.get("WIKIPEDIA_CONTACT") else "")
                       + ")"}
 
@@ -663,7 +663,7 @@ def fetch_article_abstract(identifier: str, graph=None) -> str:
     if OPENALEX_KEY:
         params["api_key"] = OPENALEX_KEY
 
-    headers = {"mailto": "ideatracker@example.com"}
+    headers = {"mailto": "ideaarc@example.com"}
 
     try:
         response = requests.get(url, params=params, headers=headers, timeout=10)

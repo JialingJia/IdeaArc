@@ -366,7 +366,7 @@ export async function downloadLogs(tabId: string | null | undefined): Promise<nu
             unwritten: unwritten.filter((e) => e.tabId === id),
             tab,
         },
-        `ideatracker-log-${id}-${Date.now()}.json`,
+        `ideaarc-log-${id}-${Date.now()}.json`,
     );
     return events.length;
 }

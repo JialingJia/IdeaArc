@@ -56,7 +56,7 @@ export const SKILLS: Skill[] = [
         group: 'divergent',
         color: '#14b8a6', // teal
         description: FUNCTION_DESCRIPTIONS.associate,
-        theoryRoot: 'Associative & bisociative creativity (Mednick 1962; Koestler 1964; Gentner 1983)',
+        theoryRoot: 'Associative & bisociative creativity (Mednick 1962; Koestler 1964; Gentner 1983; Boden 1990)',
         editorBackendOp: 'associate-node',
         interaction: 'config-card',
     },
@@ -66,7 +66,7 @@ export const SKILLS: Skill[] = [
         group: 'divergent',
         color: '#3b82f6', // blue
         description: FUNCTION_DESCRIPTIONS.thinkOutsideBox,
-        theoryRoot: 'Lateral thinking & breaking mental set (De Bono 1967; Duncker 1945)',
+        theoryRoot: 'Lateral thinking & breaking mental set (De Bono 1967; Duncker 1945; Boden 1990)',
         editorBackendOp: 'think-outside-the-box-node',
         interaction: 'config-card',
     },
@@ -107,7 +107,7 @@ export const SKILLS: Skill[] = [
         group: 'convergent',
         color: '#ec4899', // pink
         description: FUNCTION_DESCRIPTIONS.synthesize,
-        theoryRoot: 'Combinational creativity & conceptual blending (Boden 1990; Fauconnier & Turner 2002)',
+        theoryRoot: 'Conceptual blending (Fauconnier & Turner 2002)',
         editorBackendOp: 'synthesize',
         interaction: 'config-card',
     },

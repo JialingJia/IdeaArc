@@ -748,7 +748,7 @@ def _build_prior_section(prior_outputs: str) -> str:
 
 def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_input, context, session_id):
     """
-    Main core router for IdeaTracker operations.
+    Main core router for IdeaArc operations.
     Refactored to integrate proper Knowledge Graph Service methods to prevent
     duplicates, orphaned nodes, and ensure bidirectionality.
     

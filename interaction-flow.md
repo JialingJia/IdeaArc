@@ -1,4 +1,4 @@
-# Interaction Flow: IdeaTracker Scaffolding Experience
+# Interaction Flow: IdeaArc Scaffolding Experience
 
 ---
 

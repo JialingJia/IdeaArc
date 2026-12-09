@@ -1,5 +1,5 @@
 """
-knowledge_graph.py — Per-user Knowledge Graph for IdeaTracker.
+knowledge_graph.py — Per-user Knowledge Graph for IdeaArc.
 
 Stores:
     Node types : IdeaNode | Paper | Concept
