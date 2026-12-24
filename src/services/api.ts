@@ -59,12 +59,14 @@ export async function apiFetch(
  */
 export async function runAgentOperation(
   body: Record<string, unknown>,
-  onStatus?: (text: string) => void
+  onStatus?: (text: string) => void,
+  signal?: AbortSignal
 ): Promise<any> {
   const res = await apiFetch('/api/agent/run-stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   });
   if (!res.ok || !res.body) {
     throw new Error(`Agent request failed (${res.status})`);

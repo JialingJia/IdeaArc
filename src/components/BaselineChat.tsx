@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import { Fragment, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Send, MessageSquare, X, Plus, HelpCircle, Trash2, FileText, Download, RotateCcw, Lightbulb, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
@@ -16,10 +16,13 @@ import { ScaffoldSwitch } from './ScaffoldSwitch';
 import { useScaffoldSession } from '../hooks/useScaffoldSession';
 import { scaffoldSelection, scaffoldOutputToHtml } from '../scaffoldRun';
 import { ScaffoldSlashComposer } from './ScaffoldSlashComposer';
+import { AutoRunBlock } from './AutoRunBlock';
+import { AutoEvaluation } from './AutoEvaluation';
+import { autoModeAvailable, runAutoMode, type AutoAnswer, type AutoMode } from '../autoRun';
 import { useUiStore } from '../store/useUiStore';
 import { apiFetch, runAgentOperation } from '../services/api';
 import { purgeSession, recordSessionTurns } from '../services/session';
-import { logUserInput, logOutputRender, logFinalContent, downloadLogs } from '../services/logger';
+import { logUserInput, logOutputRender, logScaffoldDecision, logFinalContent, downloadLogs } from '../services/logger';
 
 // When no message is explicitly targeted, a scaffold grounds on the last few
 // conversation turns (both sides) instead of the static editor document, so it
@@ -38,6 +41,14 @@ const PRIOR_TURNS_FOR_BACKEND = 20;
 // matching the backend session memory (keyed by tab id). Switching tabs swaps
 // the visible transcript instead of sharing one global thread.
 const historyKey = (tabId: string | null | undefined) => `baselineChatHistory:${tabId || ''}`;
+
+const ideaTitle = (m: ChatMessage) => (m.plainText || '').trim().split('\n')[0].slice(0, 120);
+
+/** A final idea the user discarded: nothing later should build on it. */
+const isDiscarded = (m: ChatMessage) => m.evaluation?.decision === 'discarded';
+
+/** Each auto run keeps its papers under its own id in the knowledge graph. */
+const autoRunIds = (history: ChatMessage[]) => history.filter(m => m.autoRun).map(m => m.id);
 
 function loadHistory(tabId: string | null | undefined): ChatMessage[] {
     if (!tabId) return [];
@@ -110,9 +121,11 @@ export function BaselineChat() {
     };
     const deleteConversation = async (id: string) => {
         if (conversations.length <= 1) return; // never remove the last conversation
+        if (autoLiveRef.current?.tabId === id) stopAuto();
+        const runs = autoRunIds(id === activeTabId ? chatHistory : loadHistory(id));
         localStorage.removeItem(historyKey(id));
         closeTab(id);
-        await purgeSession(id);
+        await Promise.all([id, ...runs].map(purgeSession));
     };
     const commitRename = (id: string) => {
         const tab = tabs.find((t) => t.id === id);
@@ -173,12 +186,25 @@ export function BaselineChat() {
     // The prior message the armed skill operates on (default: whole conversation).
     const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
 
+    // Auto mode: the run in progress (one at a time, like any other reply).
+    const [autoAvailable] = useState(autoModeAvailable);
+    const [autoArmed, setAutoArmed] = useState(false);
+    const [autoMode, setAutoMode] = useState<AutoMode>('auto');
+    // Guided: hands the user's answer to the run that is waiting for it.
+    const autoAnswerRef = useRef<((answer: AutoAnswer) => void) | null>(null);
+    const [autoLiveId, setAutoLiveId] = useState<string | null>(null);
+    const autoLiveRef = useRef<{ tabId: string | null; controller: AbortController } | null>(null);
+    const stopAuto = () => autoLiveRef.current?.controller.abort();
+    // Nothing can receive the run's results once the chat is gone.
+    useEffect(() => () => autoLiveRef.current?.controller.abort(), []);
+
     // The target references this tab's messages: reset it on a tab switch, swapped
     // during render like the transcript.
     const [targetTabId, setTargetTabId] = useState<string | null | undefined>(activeTabId);
     if (targetTabId !== activeTabId) {
         setTargetTabId(activeTabId);
         setTargetMessageId(null);
+        setAutoArmed(false);
     }
     // Scaffold state and option generation, shared with the editor. The conversation
     // is the background; a "Use as target" message replaces it when suggestions are
@@ -238,6 +264,7 @@ export function BaselineChat() {
     const onScaffoldsToggled = (on: boolean) => {
         if (on) return;
         clearSkill();
+        setAutoArmed(false);
         setTargetMessageId(null);
     };
 
@@ -439,6 +466,7 @@ export function BaselineChat() {
 
     const handleClearChat = async () => {
         if (window.confirm('Clear this chat? This will erase the message history and the knowledge graph for this idea.')) {
+            if (autoLiveRef.current?.tabId === activeTabId) stopAuto();
             setChatHistory([]);
             localStorage.removeItem(historyKey(activeTabId));
             if (tourActive) endTour();
@@ -446,7 +474,7 @@ export function BaselineChat() {
             // otherwise run on a dangling target.
             session.reset();
             setTargetMessageId(null);
-            await purgeSession(activeTabId);
+            await Promise.all([activeTabId, ...autoRunIds(chatHistory)].map(purgeSession));
         }
     };
 
@@ -535,7 +563,7 @@ export function BaselineChat() {
             // No target → ground on the recent conversation: the last few turns
             // (both sides), instead of the static editor document.
             const recent = chatHistory
-                .filter(m => !m.intro)
+                .filter(m => !m.intro && !isDiscarded(m))
                 .map(m => ({ role: m.role, text: messageText(m) }))
                 .filter(m => m.text)
                 .slice(-RECENT_CONTEXT_MESSAGES)
@@ -562,7 +590,7 @@ export function BaselineChat() {
     // them when it has none for this conversation. Same format as recordScaffoldTurn.
     const priorTurnsForBackend = () =>
         chatHistory
-            .filter((m) => !m.intro)
+            .filter((m) => !m.intro && !isDiscarded(m))
             .map((m) => {
                 const text = (m.plainText?.trim() || m.content || '').trim();
                 if (!text) return null;
@@ -580,7 +608,9 @@ export function BaselineChat() {
     const handleSend = () => {
         if (busy) return;
         const skill = armedSkill ? skillByKey[armedSkill] : null;
-        if (skill) {
+        if (autoArmed && !skill) {
+            runAuto();
+        } else if (skill) {
             runStructuredSkill(armedSkill!);
         } else if (tourActive && (!isBaseline || !chatHistory.some(m => m.role === 'user'))) {
             // Scaffold tour: every typed message goes to the guide. Plain tour: only the FIRST
@@ -880,6 +910,101 @@ export function BaselineChat() {
             setIsBackendWaiting(false);
             setStatusText('');
             setIsLoading(false);
+        }
+    };
+
+    // Auto mode: run scaffolds back to back on the typed idea, the target message, or
+    // the conversation so far. The run is one message of collapsible steps, followed by
+    // the final idea as an ordinary reply that can be copied, targeted or edited.
+    const runAuto = async () => {
+        const tabId = activeTabId;
+        const title = activeTab?.title || '';
+        const typed = chatInput.trim();
+        // The agent finds the idea itself, in the target message if there is one and
+        // otherwise anywhere in the chat.
+        const messages = chatHistory
+            .filter(m => !m.intro && !isDiscarded(m) && (!targetMessageId || m.id === targetMessageId))
+            .map(m => ({ role: m.role, text: (m.plainText?.trim() || m.content || '').trim(), refs: m.refsStructured || [] }))
+            .filter(m => m.text);
+        if (!typed && !messages.length) return;
+
+        const setHist = historyWriter(tabId);
+        replyTabRef.current = tabId;
+        const mode = autoMode;
+        const displayText = `${mode === 'guided' ? 'Guided' : 'Auto'}: ${typed || (targetMessageId ? 'develop the target message' : 'develop this idea')}`;
+        const runId = uuidv4();
+        setHist(prev => [...prev,
+            { id: uuidv4(), role: 'user', content: displayText },
+            { id: runId, role: 'assistant', content: '', autoRun: { status: 'running', mode, steps: [] } },
+        ]);
+        logUserInput(tabId, title, { query: displayText, scaffold: 'auto', scaffoldAction: { mode, targetMessageId } });
+        setChatInput('');
+        setAutoArmed(false);
+        setTargetMessageId(null);
+        const controller = new AbortController();
+        autoLiveRef.current = { tabId, controller };
+        setAutoLiveId(runId);
+        setIsLoading(true);
+        try {
+            const { run, final } = await runAutoMode({
+                mode,
+                request: typed, messages, title: title === NEW_CHAT_TITLE ? '' : title, nodeId: runId, signal: controller.signal,
+                call: async (body, onStatus, signal) => {
+                    const data = await runAgentOperation(body, onStatus, signal);
+                    if (data.graphDelta) useUiStore.getState().setGraphDelta(data.graphDelta);
+                    return data;
+                },
+                onChange: (autoRun, refsStructured) =>
+                    setHist(prev => prev.map(m => (m.id === runId ? { ...m, autoRun, refsStructured } : m))),
+                choose: async (choice) => {
+                    const answer = await new Promise<AutoAnswer>(resolve => { autoAnswerRef.current = resolve; });
+                    autoAnswerRef.current = null;
+                    logUserInput(tabId, title, { query: choice.question, scaffold: 'auto', scaffoldAction: { mode, choice, answer } });
+                    return answer;
+                },
+                onBrief: (brief) =>
+                    logOutputRender(tabId, title, { response: brief.idea, resultType: 'auto_brief', scaffold: 'auto', auto: { pick: brief.title, reason: brief.direction } }),
+                onStep: ({ move, pick, reason, result }) =>
+                    logOutputRender(tabId, title, { response: result, resultType: 'auto_step', scaffold: move, auto: { pick, reason } }),
+            });
+            if (!final) return;
+            const finalId = uuidv4();
+            setHist(prev => prev.some(m => m.id === runId) ? [...prev, {
+                id: finalId, role: 'assistant', content: '', html: final.html, markdown: final.markdown, plainText: final.text, refsStructured: final.refs,
+                evaluation: { runId, aiWeakOn: final.weakOn },
+            }] : prev);
+            logOutputRender(tabId, title, {
+                response: final.text, resultType: 'auto_final', resultId: finalId,
+                auto: { pick: '', reason: `${run.status}; ${final.weakOn ? (final.weakOn.length ? `weak on ${final.weakOn.join(', ')}` : 'met all criteria') : 'not critiqued'}` },
+            });
+            if (useEditorStore.getState().tabs.some(t => t.id === tabId)) {
+                await recordSessionTurns(tabId, [{ role: 'user', content: displayText }, { role: 'assistant', content: final.text }]);
+            }
+        } finally {
+            autoLiveRef.current = null;
+            autoAnswerRef.current = null;
+            setAutoLiveId(null);
+            setIsLoading(false);
+        }
+    };
+
+    // Keep or discard an auto run's final idea. A discarded idea folds away and is left
+    // out of everything later turns build on.
+    const decideIdea = (msg: ChatMessage, decision: 'kept' | 'discarded', ratings: Record<string, number>) => {
+        if (!msg.evaluation) return;
+        const evaluation = { ...msg.evaluation, decision, ratings };
+        setChatHistory(prev => prev.map(m => (m.id === msg.id ? { ...m, evaluation } : m)));
+        const text = msg.plainText || '';
+        logScaffoldDecision(activeTabId, activeTab?.title, {
+            scaffold: 'auto', resultId: msg.id, decision, response: text, ratings, aiWeakOn: evaluation.aiWeakOn,
+        });
+        if (decision === 'discarded' && targetMessageId === msg.id) setTargetMessageId(null);
+        // The backend's memory already holds the idea, so tell it about the change.
+        const name = ideaTitle(msg);
+        if (decision === 'discarded') {
+            recordSessionTurns(activeTabId, [{ role: 'user', content: `I discarded the idea "${name}". Don't build on it.` }]);
+        } else if (isDiscarded(msg)) {
+            recordSessionTurns(activeTabId, [{ role: 'user', content: `I'm keeping the idea "${name}" after all.` }]);
         }
     };
 
@@ -1310,8 +1435,22 @@ export function BaselineChat() {
                                     )
                                 ) : (
                                     chatHistory.map((msg) => {
+                                        if (msg.autoRun) {
+                                            return (
+                                                <AutoRunBlock
+                                                    key={msg.id}
+                                                    run={msg.autoRun}
+                                                    sessionRefs={sessionRefs}
+                                                    live={autoLiveId === msg.id}
+                                                    hideVerdict={chatHistory.some(m => m.evaluation?.runId === msg.id && !m.evaluation.decision)}
+                                                    onStop={stopAuto}
+                                                    onAnswer={(answer) => autoAnswerRef.current?.(answer)}
+                                                    onInspect={() => { followRef.current = false; }}
+                                                />
+                                            );
+                                        }
                                         const showTyping = (isLoading || guideBusy) && msg.role === 'assistant' && !msg.content.trim() && !msg.html && !msg.plainText;
-                                        return (
+                                        const item = (
                                             <ChatMessageItem
                                                 key={msg.id}
                                                 msg={msg}
@@ -1327,6 +1466,18 @@ export function BaselineChat() {
                                                 isBaseline={isBaseline}
                                                 actions={messageActions}
                                             />
+                                        );
+                                        if (!msg.evaluation) return item;
+                                        return (
+                                            <Fragment key={msg.id}>
+                                                {!isDiscarded(msg) && item}
+                                                <AutoEvaluation
+                                                    id={msg.id}
+                                                    ideaTitle={ideaTitle(msg)}
+                                                    evaluation={msg.evaluation}
+                                                    onDecide={(decision, ratings) => decideIdea(msg, decision, ratings)}
+                                                />
+                                            </Fragment>
                                         );
                                     })
                                 )}
@@ -1399,6 +1550,7 @@ export function BaselineChat() {
                                         elaborateGuide={elabGuide}
                                         decomposeGuide={decompGuide}
                                         tourActive={tourActive}
+                                        auto={autoAvailable ? { armed: autoArmed, setArmed: setAutoArmed, mode: autoMode, setMode: setAutoMode } : undefined}
                                     />
                                 ) : (
                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', position: 'relative' }}>

@@ -224,11 +224,14 @@ export function logOutputRender(
         level?: string;
         stateBefore?: string;
         stateAfter?: string;
-        /** Editor scaffold results: links the result to its Keep/Discard decision. */
+        /** Editor scaffold results and auto mode's final idea: links the result to its Keep/Discard decision. */
         resultId?: string;
+        /** Auto mode: what the AI picked for this step, and why (never shown to the user). */
+        auto?: { pick: string; reason: string };
     },
 ): void {
     const payload: Record<string, any> = { resultType: output.resultType };
+    if (output.auto) payload.auto = output.auto;
     if (output.resultId) payload.resultId = output.resultId;
     if (output.scaffold) payload.scaffold = output.scaffold;
     if (output.level) payload.level = output.level;
@@ -245,7 +248,9 @@ export function logOutputRender(
 export function logScaffoldDecision(
     tabId: string | null | undefined,
     tabTitle: string | null | undefined,
-    input: { scaffold: string; resultId: string; decision: 'kept' | 'discarded'; response: string },
+    input: { scaffold: string; resultId: string; decision: 'kept' | 'discarded'; response: string;
+        /** Final idea of an auto run: the user's ratings (1–5) and the criteria the AI found unmet. */
+        ratings?: Record<string, number>; aiWeakOn?: string[] | null },
 ): void {
     const { response, ...payload } = input;
     logEventWithBodies('user_input', tabId, tabTitle, payload, { response });

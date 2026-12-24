@@ -20,9 +20,11 @@ export interface ScaffoldPickerMenuProps {
     onPick: (key: FunctionType) => void;
     /** Current text filter (for the empty-state message). */
     filter?: string;
+    /** Auto mode's row, listed after the scaffolds (its index is `flatSkills.length`). */
+    onPickAuto?: () => void;
 }
 
-export function ScaffoldPickerMenu({ flatSkills, highlightIndex, onHighlight, onPick, filter }: ScaffoldPickerMenuProps) {
+export function ScaffoldPickerMenu({ flatSkills, highlightIndex, onHighlight, onPick, filter, onPickAuto }: ScaffoldPickerMenuProps) {
     return (
         <div className="slash-menu">
             <div className="slash-menu-hint">Pick a scaffold — ↑↓ to navigate, Enter to select, Esc to close</div>
@@ -51,7 +53,22 @@ export function ScaffoldPickerMenu({ flatSkills, highlightIndex, onHighlight, on
                     </div>
                 );
             })}
-            {flatSkills.length === 0 && <div className="slash-menu-empty">No scaffold matches “{filter}”.</div>}
+            {onPickAuto && (
+                <div className="slash-menu-group">
+                    <div className="slash-menu-group-label">Automatic</div>
+                    <button
+                        className={`slash-menu-item${highlightIndex === flatSkills.length ? ' active' : ''}`}
+                        style={{ '--fn-color': '#64748b' } as CSSProperties}
+                        onMouseEnter={() => onHighlight(flatSkills.length)}
+                        onClick={onPickAuto}
+                    >
+                        <span className="slash-menu-dot" />
+                        <span className="slash-menu-label">Auto</span>
+                        <span className="slash-menu-desc">Let the AI run the moves until the idea holds up, with or without your picks.</span>
+                    </button>
+                </div>
+            )}
+            {flatSkills.length === 0 && !onPickAuto && <div className="slash-menu-empty">No scaffold matches “{filter}”.</div>}
         </div>
     );
 }

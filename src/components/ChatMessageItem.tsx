@@ -7,6 +7,8 @@ import { ChatHtml } from './ChatHtml';
 import { MermaidDiagram } from '../tiptap/MermaidDiagram';
 import { transformCitationsToMarkdownLinks, citeLinksFromHtml } from '../utils';
 import type { RefEntry, FunctionType } from '../types';
+import type { IdeaEvaluation } from './AutoEvaluation';
+import type { AutoRun } from '../autoRun';
 import { skillByKey } from '../skills';
 
 export interface ChatMessage {
@@ -27,6 +29,10 @@ export interface ChatMessage {
     /** Plain-text form of an html scaffold body, used for the Copy button and
         study logging (the visible `content` rationale may be empty). */
     plainText?: string;
+    /** Auto mode: the run's steps (rendered by AutoRunBlock). The final idea is a separate message. */
+    autoRun?: AutoRun;
+    /** The final idea of an auto run: the user's Keep/Discard and ratings. */
+    evaluation?: IdeaEvaluation;
     /** Tour-guide message (or a tap on one of its chips). Kept out of grounding and logs. */
     intro?: boolean;
     /** Quick-reply chips and one-tap "Try <move>" suggestions from the guide. */
@@ -60,7 +66,7 @@ export interface ChatMessageActions {
 // Defined once at module level. Inline objects/functions here would give
 // ReactMarkdown new component types on every render, which remounts the
 // rendered subtree — and re-runs every mermaid diagram — on each keystroke.
-const REMARK_PLUGINS = [remarkGfm];
+export const REMARK_PLUGINS = [remarkGfm];
 
 /** Repair a common model formatting slip before rendering: "##💡 Title" (no space
     after the hashes) is not a heading in CommonMark, so it would show literally.
@@ -73,7 +79,7 @@ export function normalizeChatMarkdown(md: string): string {
         .map((part, i) => (i % 2 === 1 ? part : part.replace(/^([ \t]{0,3}#{2,6})(?=[^\s#])/gm, '$1 ')))
         .join('');
 }
-const MD_COMPONENTS: Components = {
+export const MD_COMPONENTS: Components = {
     a: ({ node, ...props }) => (
         <a {...props} target="_blank" rel="noopener noreferrer" />
     ),

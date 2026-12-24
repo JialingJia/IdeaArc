@@ -7,9 +7,10 @@ import arxiv
 from services.search_service import fetch_article_abstract, fetch_article_fulltext, hybrid_search, DEFAULT_SEARCH_LIMIT, find_framework_source_candidates, find_wikipedia_framework_article, WikipediaRateLimited
 from services.graph_service import ingest_paper_unified, _is_real_abstract, ingest_selected_candidates, record_search_candidates, peek_search_candidates
 from services.status_bus import emit_status
+from services.auto_mode import AUTO_OPERATIONS, run_auto_operation
 from agents.text_agent import _run_chain, clean_json_string, parse_llm_json
 from agents.dialogue_agent import react_agent
-from config.operations import get_session_history
+from config.operations import OPERATION_CONFIG, get_session_history
 
 _PAPER_TAG_RE = re.compile(r'\[PAPER:([^\]]+)\]')
 
@@ -763,6 +764,12 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
         session_id: Session/node ID.
     """
     # -----------------------------------------------------------------------
+    # AUTO MODE — choices between scaffolds (next move, option, verdict)
+    # -----------------------------------------------------------------------
+    if operation in AUTO_OPERATIONS:
+        return run_auto_operation(operation, cfg, user_input)
+
+    # -----------------------------------------------------------------------
     # SUGGEST — propose scaffolding annotations across the document
     # -----------------------------------------------------------------------
     if operation == "suggest_scaffolds":
@@ -1228,7 +1235,9 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
             f"{prior_section}"
             f"{_known_refs_section(_known_refs_from(user_input))}"
         )
-        result = _run_chain(cfg["persona"].format(count=1), prompt)
+        persona = OPERATION_CONFIG["auto-synthesize"]["persona"] if user_input.get("fullVersion") \
+            else cfg["persona"].format(count=1)
+        result = _run_chain(persona, prompt)
         result = re.sub(r'<think>.*?</think>', '', result, flags=re.DOTALL).strip()
         match = re.search(r'\{.*\}', result, re.DOTALL)
         result_json = parse_llm_json(result)
