@@ -3,7 +3,6 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { EditorState } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { createFirestoreStorage } from './firestoreStorage';
-import { syncAnnotationsWithCloud, clearAnnotationData } from './useAnnotationStore';
 import { logOutputRender, editorResultType } from '../services/logger';
 
 // Per-user Firestore-backed storage for the editor state (see firestoreStorage.ts).
@@ -72,7 +71,7 @@ export const useEditorStore = create<EditorState>()(
                 logOutputRender(event.tabId, tabTitle, {
                     response: event.stateAfter,
                     resultType: editorResultType(event.scaffoldType),
-                    scaffold: event.scaffoldType,
+                    scaffold: event.scaffoldType.replace(/^kept:/, ''),
                     level: event.level,
                     stateBefore: event.stateBefore,
                     stateAfter: event.stateAfter,
@@ -143,21 +142,6 @@ export const useEditorStore = create<EditorState>()(
                 };
             }),
             setShowOnlyCurrentTrajectory: (show) => set({ showOnlyCurrentTrajectory: show }),
-            openTutorialTab: () => {
-                const existing = get().tabs.find(t => t.isTutorial);
-                if (existing) { get().setActiveTab(existing.id); return; }
-                set(state => ({
-                    tabs: [...state.tabs, {
-                        id: 'tutorial',
-                        title: 'Guide',
-                        content: '',
-                        historyCursor: null,
-                        colorIndex: 0,
-                        isTutorial: true,
-                    }],
-                    activeTabId: 'tutorial',
-                }));
-            },
             resetSession: () => set({
                 activeTabId: null,
                 tabs: [],
@@ -202,7 +186,6 @@ if (typeof window !== 'undefined') {
 export async function syncTrajectoryWithCloud() {
     await Promise.all([
         useEditorStore.persist.rehydrate(),
-        syncAnnotationsWithCloud(),
     ]);
 }
 
@@ -224,6 +207,6 @@ export function clearLocalData() {
 
     // Reset in-memory store so the UI empties immediately
     useEditorStore.getState().resetSession();
-    // Also clear annotations + pipeline state
-    clearAnnotationData();
+    // Left by the annotation flow of an earlier version.
+    localStorage.removeItem('ideatracker-annotation-storage');
 }

@@ -2,7 +2,7 @@
 
 Researchers increasingly use AI to brainstorm ideas. Creativity research and cognitive science, meanwhile, have spent decades studying how people come up with good ideas and which strategies help. This project connects the two. It builds **theory-driven, interactive AI "skills"** that plug into an ordinary chat agent.
 
-When researchers type a slash (`/`) in the chat, they can call one of **seven ideation scaffolds**. Each scaffold is a different thinking move. The first four are **divergent** moves (they open up the space of ideas). The last three are **convergent** moves (they narrow it down).
+When researchers type a slash (`/`) in the chat, or on an empty line in the document editor, they can call one of **seven ideation scaffolds**. Each scaffold is a different thinking move. The first four are **divergent** moves (they open up the space of ideas). The last three are **convergent** moves (they narrow it down).
 
 | Move | What it does | Rooted in |
 |---|---|---|
@@ -29,7 +29,7 @@ With this tool, we want to learn:
 3. Which moves they naturally hand off to AI.
 4. How these skills can support their ideation.
 
-To study this, the app offers two ways of working (a **chat** and a **document editor**) and two conditions (**with scaffolds** and a **plain** baseline with no scaffolds). The chat lives at one URL (`/chat`); the **Scaffolding skills** switch in its header turns the thinking moves on or off, and each logged event records which condition it happened in. This lets us compare how people ideate with and without the thinking moves.
+To study this, the app offers two ways of working (a **chat** and a **document editor**) and two conditions (**with scaffolds** and a **plain** baseline with no scaffolds). The chat lives at `/chat` and the editor at `/editor`; the **Scaffolding skills** switch at the top of each turns the thinking moves on or off. In the editor, a move's result appears as a labeled block that the researcher keeps or discards. The switch is shared by both, and each logged event records which condition it happened in. This lets us compare how people ideate with and without the thinking moves.
 
 ## How the tool is built
 

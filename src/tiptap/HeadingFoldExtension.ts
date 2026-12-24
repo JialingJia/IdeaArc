@@ -42,7 +42,9 @@ export const HeadingFoldExtension = Extension.create({
 
                         // Collect all heading positions + levels in document order
                         const headings: { pos: number; level: number; size: number; scaffoldId: string | null }[] = [];
+                        const withOriginal = new Set<string>();
                         doc.forEach((node, offset) => {
+                            if (node.attrs?.superseded) withOriginal.add(node.attrs.superseded);
                             if (node.type.name === 'heading') {
                                 headings.push({
                                     pos: offset,
@@ -58,7 +60,8 @@ export const HeadingFoldExtension = Extension.create({
                             // Only scaffold output TITLES are collapsible — and only the
                             // first heading per scaffold (the title), never the output's
                             // own subsection headings or plain document headings.
-                            if (!scaffoldId || seenScaffold.has(scaffoldId)) return;
+                            // Without a collapsed original there is nothing to fold.
+                            if (!scaffoldId || !withOriginal.has(scaffoldId) || seenScaffold.has(scaffoldId)) return;
                             seenScaffold.add(scaffoldId);
 
                             const isCollapsed = collapsed.has(pos);

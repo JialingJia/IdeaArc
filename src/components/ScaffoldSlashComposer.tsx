@@ -24,8 +24,9 @@ import { usePaperSearch } from '../hooks/usePaperSearch';
 //   targets   →  highlight a passage on the surface, select messages on the
 //                surface, or search papers inline — no configure panel
 //
-// BaselineChat still owns all state and the send/backend calls; this component is
-// the entire scaffold UI for slash mode.
+// Used by the chat (as its message box) and by the editor (opened by "/" on an empty
+// line, see EditorScaffoldLayer). State lives in useScaffoldSession; running a scaffold
+// is up to the surface.
 // ---------------------------------------------------------------------------
 
 // Scaffolds that need a target picked before Enter can run (highlight / on-surface
@@ -76,7 +77,7 @@ export interface ScaffoldSlashComposerProps {
     configFor: (key: FunctionType) => AnnotationConfig;
     skillOptions: Record<string, any>;
     skillTheories: Record<string, Record<string, string[]>>;
-    /** Arm a scaffold (BaselineChat resets frame/decompose state, pre-fetches seeds). */
+    /** Arm a scaffold (resets decompose). */
     onSelectSkill: (key: FunctionType) => void;
     /** Disarm + clear the breadcrumb. */
     onClearSkill: () => void;
@@ -89,7 +90,7 @@ export interface ScaffoldSlashComposerProps {
     onPickConcept: (concept: string) => Promise<void> | void;
     /** Decompose: grow sub-concepts — more under a domain, more domains, more frameworks. */
     onDecomposeMore: (kind: 'concepts' | 'domains' | 'frameworks', domain?: string) => Promise<void> | void;
-    /** Text of the message picked via "Use as target" (null when none). */
+    /** Text the scaffold is pointed at: a chat message or an editor passage (null when none). */
     targetSnippet: string | null;
     /** Id of the "Use as target" message (null = recent context). Target-grounded
         suggestions regenerate when it changes. */
@@ -107,6 +108,11 @@ export interface ScaffoldSlashComposerProps {
     decomposeGuide?: string | null;
     /** First-run tour: show one-line pointers (Critique framework, Decompose steps, highlighted Select-to-synthesize). */
     tourActive?: boolean;
+    /** Where the composer sits. In the editor it exists only to run a scaffold: it opens
+        on the skill menu and leaves through `onExit` instead of sending messages. */
+    surface?: 'chat' | 'editor';
+    /** Editor: close the composer. `text` is what the user typed that wasn't a skill. */
+    onExit?: (text: string) => void;
 }
 
 type CascadeRow = { tag: string; text: string; selected: boolean; pick: () => void; multi: boolean; keepOpen?: boolean };
@@ -116,8 +122,10 @@ export function ScaffoldSlashComposer({
     configFor, skillOptions, skillTheories,
     onSelectSkill, onClearSkill, patchConfig, onGenerateOptions, onRegenerate, onPickConcept, onDecomposeMore,
     targetSnippet, targetId = null, onClearTarget, onSend, textareaRef, elaborateGuide = null, decomposeGuide = null, tourActive = false,
+    surface = 'chat', onExit,
 }: ScaffoldSlashComposerProps) {
-    const [menuOpen, setMenuOpen] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(surface === 'editor');
+    const inEditor = surface === 'editor';
     const [menuLevel, setMenuLevel] = useState<'skills' | 'options'>('skills');
     const [hi, setHi] = useState(0);
     const [generating, setGenerating] = useState(false);
@@ -257,8 +265,8 @@ export function ScaffoldSlashComposer({
         if (!armedSkill) return '';
         if (armedSkill === 'decompose') return cfg?.activeConcept ? 'Select sub-concepts (multiple allowed)' : 'Pick a concept to break down';
         if (armedSkill === 'frame') return 'Pick a framing or write your own';
-        if (armedSkill === 'critique') return 'Pick a framework, or type a focus below';
-        return 'Pick a direction, or type your own below';
+        if (armedSkill === 'critique') return 'Pick a framework, or type a focus';
+        return 'Pick a direction, or type your own';
     }, [armedSkill, cfg]);
 
     // ----- Breadcrumb second token + run gating ------------------------------
@@ -349,6 +357,7 @@ export function ScaffoldSlashComposer({
             autoGenArmedRef.current = armedSkill;
             if (armedSkill === 'decompose') autoGenRef.current = '';
         }
+        // Re-runs when a generation ends, so a target picked meanwhile gets its turn.
         if (generating) return;
         let key = '';
         if (armedSkill === 'frame') {
@@ -369,7 +378,7 @@ export function ScaffoldSlashComposer({
         autoGenRef.current = key;
         runGenerate();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [armedSkill, focusText, hasFrameOptions, hasExtractedConcepts, hasSeeds, targetId]);
+    }, [armedSkill, focusText, hasFrameOptions, hasExtractedConcepts, hasSeeds, targetId, generating]);
 
     const listLen = menuLevel === 'skills' ? flatSkills.length : (cascade?.length ?? 0);
     useEffect(() => { if (hi >= listLen) setHi(Math.max(0, listLen - 1)); }, [listLen, hi]);
@@ -437,6 +446,12 @@ export function ScaffoldSlashComposer({
     // ----- Keyboard ----------------------------------------------------------
     const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (!menuOpen && !armedSkill && e.key === '/' && chatInput === '') { openSkillMenu(); return; }
+        if (inEditor && e.key === 'Escape' && !(menuOpen && menuLevel === 'options')) {
+            e.preventDefault();
+            onExit?.(!armedSkill && chatInput.length > 1 ? chatInput : '');
+            return;
+        }
+        if (inEditor && !armedSkill && e.key === 'Backspace' && chatInput === '/') { e.preventDefault(); onExit?.(''); return; }
         if (menuOpen && e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
         if (menuKeyboard) {
             if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(listLen - 1, h + 1)); return; }
@@ -462,7 +477,7 @@ export function ScaffoldSlashComposer({
 
     const onTextareaChange = (v: string) => {
         if (menuOpen && !armedSkill) {
-            if (!v.startsWith('/')) { closeMenu(); onChatInput(v); return; }
+            if (!v.startsWith('/')) { if (inEditor) { onExit?.(v); return; } closeMenu(); onChatInput(v); return; }
             onChatInput(v); setHi(0); return;
         }
         setInputValue(v);
@@ -517,7 +532,10 @@ export function ScaffoldSlashComposer({
                             value={searchQuery}
                             autoFocus
                             onChange={e => setSearchQuery(e.target.value)}
-                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } }}
+                            onKeyDown={e => {
+                                if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+                                if (e.key === 'Escape') { e.preventDefault(); setSearchOpen(false); textareaRef.current?.focus(); }
+                            }}
                         />
                         <button className={`btn-sm${elaborateGuide && searchResults.length === 0 && !isSearching ? ' tour-pulse' : ''}`} onClick={doSearch} disabled={isSearching}>
                             {isSearching ? <Loader2 size={12} className="spin" /> : <Search size={12} />}
@@ -636,7 +654,10 @@ export function ScaffoldSlashComposer({
                             {secondToken && (
                                 <><span className="slash-token-sep">/</span><span className="slash-token slash-token-opt">{secondToken}</span></>
                             )}
-                            <button className="slash-token-btn" title="Clear scaffold" onClick={() => { onClearSkill(); closeMenu(); }}>
+                            <button className="slash-token-btn" title="Clear scaffold" onClick={() => {
+                                onClearSkill();
+                                if (inEditor) { onChatInput('/'); openSkillMenu(); } else closeMenu();
+                            }}>
                                 <X size={12} />
                             </button>
                         </>
@@ -656,7 +677,7 @@ export function ScaffoldSlashComposer({
             {/* Guidance / target actions (panel-free) */}
             {armed && needsFocus && !(tourActive && armedSkill === 'decompose') && (
                 <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
-                    <Highlighter size={12} /> Highlight a passage in a message to {armed.label.toLowerCase()}.
+                    <Highlighter size={12} /> Highlight a passage in {inEditor ? 'the document' : 'a message'} to {armed.label.toLowerCase()}.
                 </div>
             )}
             {/* Tour: step-by-step pointers through Decompose (highlight → concept → sub-concepts → send). */}
@@ -721,7 +742,9 @@ export function ScaffoldSlashComposer({
             )}
             {armedSkill === 'synthesize' && !tourActive && !cfg?.sourceItems?.length && (
                 <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
-                    <Check size={12} /> Use “Select to synthesize” on messages to add sources.
+                    <Check size={12} /> {inEditor
+                        ? 'Hover over paragraphs and click Select to add them as sources.'
+                        : 'Use “Select to synthesize” on messages to add sources.'}
                 </div>
             )}
             {seedLoading && (
@@ -766,7 +789,7 @@ export function ScaffoldSlashComposer({
                     onChange={e => onTextareaChange(e.target.value)}
                     onKeyDown={onKeyDown}
                     placeholder={armedSkill
-                        ? (INLINE_PLACEHOLDER[armedSkill] || 'Type…')
+                        ? (INLINE_PLACEHOLDER[armedSkill] || 'Type…').replace('above', inEditor ? 'below' : 'above')
                         : (noConversation ? 'Type a message to start…' : 'Type a message, or “/” for a scaffold…')}
                     disabled={busy}
                     rows={1}
@@ -776,7 +799,7 @@ export function ScaffoldSlashComposer({
                     onClick={handleSend}
                     disabled={sendDisabled}
                     style={{ background: sendDisabled ? '#94a3b8' : accent }}
-                    title={cannotRun ? 'Complete the scaffold’s target step first' : 'Send'}
+                    title={cannotRun ? 'Complete the scaffold’s target step first' : inEditor ? 'Run' : 'Send'}
                 >
                     <Send size={18} />
                 </button>

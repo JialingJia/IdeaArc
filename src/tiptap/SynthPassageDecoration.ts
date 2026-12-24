@@ -30,7 +30,7 @@ export const SynthPassageDecoration = Extension.create({
                         if (!texts || texts.size === 0) return DecorationSet.empty;
                         const decos: Decoration[] = [];
                         state.doc.forEach((node, offset) => {
-                            const t = (node.textContent || '').trim();
+                            const t = node.textBetween(0, node.content.size, '\n').trim();
                             if (t && texts.has(t)) {
                                 decos.push(Decoration.node(offset, offset + node.nodeSize, { class: 'passage-selected' }));
                             }

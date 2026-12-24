@@ -35,8 +35,8 @@ import { DocumentEditor } from './components/DocumentEditor';
 import { BaselineChat } from './components/BaselineChat';
 import { ReferencesPanel } from './components/ReferencesPanel';
 
-// The editor surface: a plain writing surface, identical whether the scaffolding
-// skills are on or off (they are invoked only from the chat).
+// The editor surface. With the scaffolding skills on, "/" on an empty line opens the
+// same scaffold composer the chat uses; off, it is a plain writing surface.
 function EditorWorkspace() {
     return (
         <div className="app-container">

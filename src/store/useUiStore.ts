@@ -18,7 +18,7 @@ function loadScaffoldsEnabled(): boolean {
 
 interface UiState {
     // Study condition: on = scaffold, off = baseline. Set by the switch in the chat
-    // header, and stamped on every logged event (see services/logger.ts).
+    // header or the editor toolbar, and stamped on every logged event (see services/logger.ts).
     scaffoldsEnabled: boolean;
     setScaffoldsEnabled: (v: boolean) => void;
     // Baseline chat history (plain chat only)
@@ -39,17 +39,6 @@ interface UiState {
     // Trajectory markers overlay
     trajectoryMarkersVisible: boolean;
     toggleTrajectoryMarkers: () => void;
-    // Synthesize passage-select mode: the id of the synthesize annotation currently
-    // collecting document passages, or null when off. Read by DocumentEditor to show
-    // per-passage Select buttons.
-    synthSelectAnnotationId: string | null;
-    setSynthSelectAnnotationId: (id: string | null) => void;
-    // Chat scaffold composer variant: 'chips' is the original skill-bar + gear
-    // config card; 'slash' is the experimental "/"-triggered slash-menu composer.
-    // Toggled live in the chat composer header (scaffold condition only) so the
-    // two interaction models can be A/B compared without a route change.
-    scaffoldComposer: 'chips' | 'slash';
-    setScaffoldComposer: (v: 'chips' | 'slash') => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -95,8 +84,4 @@ export const useUiStore = create<UiState>((set) => ({
     }),
     trajectoryMarkersVisible: false,
     toggleTrajectoryMarkers: () => set(state => ({ trajectoryMarkersVisible: !state.trajectoryMarkersVisible })),
-    synthSelectAnnotationId: null,
-    setSynthSelectAnnotationId: (id) => set({ synthSelectAnnotationId: id }),
-    scaffoldComposer: 'slash',
-    setScaffoldComposer: (v) => set({ scaffoldComposer: v }),
 }));

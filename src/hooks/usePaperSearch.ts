@@ -13,8 +13,7 @@ type SortBy = 'relevance' | 'citations';
 const titleKey = (p: any) => (p?.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /**
- * Paper search with scroll pagination, shared by the Elaborate config card and
- * the slash composer.
+ * Paper search with scroll pagination, for Elaborate in the slash composer.
  *
  * - The query and sort are frozen at search time, so changing the sort box
  *   doesn't mix two orderings into one list.

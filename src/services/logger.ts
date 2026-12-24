@@ -224,9 +224,12 @@ export function logOutputRender(
         level?: string;
         stateBefore?: string;
         stateAfter?: string;
+        /** Editor scaffold results: links the result to its Keep/Discard decision. */
+        resultId?: string;
     },
 ): void {
     const payload: Record<string, any> = { resultType: output.resultType };
+    if (output.resultId) payload.resultId = output.resultId;
     if (output.scaffold) payload.scaffold = output.scaffold;
     if (output.level) payload.level = output.level;
 
@@ -235,6 +238,17 @@ export function logOutputRender(
     if (output.stateAfter !== undefined) bodies.stateAfter = output.stateAfter;
 
     logEventWithBodies('output', tabId, tabTitle, payload, bodies);
+}
+
+/** Log what the participant did with a scaffold result in the editor. `response` is
+    the result's text at that moment, including any edits made before deciding. */
+export function logScaffoldDecision(
+    tabId: string | null | undefined,
+    tabTitle: string | null | undefined,
+    input: { scaffold: string; resultId: string; decision: 'kept' | 'discarded'; response: string },
+): void {
+    const { response, ...payload } = input;
+    logEventWithBodies('user_input', tabId, tabTitle, payload, { response });
 }
 
 /** Log the final idea content — the editor body at the moment the log is downloaded. */
@@ -249,6 +263,7 @@ export function logFinalContent(
 /**
  * Classify an editor output by the trajectory event's `scaffoldType`:
  *   a scaffolding function → 'scaffolded'
+ *   'kept:<function>'      → 'kept_scaffold' (a result the participant kept)
  *   'manual'               → 'manual_edit'
  *   'append'/'baseline_chat' → 'added_message' (content pushed in from chat)
  *   'Restored to version…' → 'restore'
@@ -256,6 +271,7 @@ export function logFinalContent(
  * back to 'scaffolded'.
  */
 export function editorResultType(scaffoldType: string): string {
+    if (scaffoldType.startsWith('kept:')) return 'kept_scaffold';
     if (scaffoldType === 'manual') return 'manual_edit';
     if (scaffoldType === 'append' || scaffoldType === 'baseline_chat') return 'added_message';
     if (scaffoldType.startsWith('Restored to version')) return 'restore';

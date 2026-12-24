@@ -228,28 +228,22 @@ export function buildRefsHtml(_refs: string): string {
  *    the numbered `[N] Title...` lines that follow.
  *  - Bare trailing numbered `[N] Title...` lists (one or more lines).
  */
-// Plain text of the document with superseded/collapsed blocks removed — i.e. the
-// content currently VISIBLE in the editor. Used as background context for
+// Plain text of the document with superseded/collapsed blocks and undecided scaffold
+// results removed — i.e. the content that currently makes up the idea. Used as background context for
 // generation prompts so collapsed originals/references don't leak in.
 export function visibleText(html: string): string {
     if (!html) return '';
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    doc.querySelectorAll('[data-superseded]').forEach(el => el.remove());
+    doc.querySelectorAll('[data-superseded], [data-type="scaffold-result"]').forEach(el => el.remove());
     return (doc.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// Tag each top-level block of an HTML fragment with scaffold provenance
-// attributes (data-scaffold-type / data-scaffold-id) so the trajectory
-// annotation layer can show badges and group paragraphs by operation.
-export function tagContent(html: string, scaffoldType: string, scaffoldId: string): string {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const blocks = doc.body.querySelectorAll(':scope > *');
-    if (blocks.length === 0) return html;
-    blocks.forEach(el => {
-        el.setAttribute('data-scaffold-type', scaffoldType);
-        el.setAttribute('data-scaffold-id', scaffoldId);
-    });
+/** Document HTML minus the scaffold results still waiting for Keep or Discard: they
+    aren't part of the participant's idea until they are kept. */
+export function withoutPendingResults(html: string): string {
+    if (!html.includes('data-type="scaffold-result"')) return html;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('[data-type="scaffold-result"]').forEach(el => el.remove());
     return doc.body.innerHTML;
 }
 

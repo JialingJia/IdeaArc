@@ -553,61 +553,6 @@ body {
     flex-shrink: 0;
 }
 
-/* AI Suggestion Tabs */
-.suggestion-tabs {
-    display: flex;
-    gap: 10px;
-    margin-bottom: 0px;
-    padding: 0px;
-}
-
-/* Suggestion Tags (Used for Distill multi-options) */
-.suggestion-tabs.tags-layout {
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 6px;
-}
-
-.suggestion-tab {
-    padding: 6px 10px;
-    border-radius: 20px;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    border: 1px solid #dcdcdc;
-    background: #ffffff;
-    color: #64748b;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
-}
-
-.suggestion-tab:hover {
-    background: #f8fafc;
-    border-color: #cbd5e1;
-    color: #334155;
-}
-
-.suggestion-tab.active {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: white;
-    /* box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25); */
-    transform: translateY(-2px);
-}
-
-/* Distill tags — truncate long concepts, show full text via CSS tooltip */
-.suggestion-tab.tag {
-    position: relative;
-    padding: 6px 12px;
-    font-size: 11px;
-    max-width: 320px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    border-radius: 6px;
-    margin-bottom: 2px;
-}
-
 
 /* Tooltip wrapper — container for hover hit-area */
 .tag-tooltip-wrapper {
@@ -1991,7 +1936,6 @@ body {
 .trajectory-dot.trajectory-color-4,
 .trajectory-dot.trajectory-color-5 {
     border-color: #cbd5e1;
-    /* Default gray for inactive nodes */
 }
 
 .active-path .trajectory-dot.trajectory-color-0,
@@ -3171,117 +3115,6 @@ cite.inline-citation:focus {
    Annotation + Pipeline — new interaction model
    ========================================================= */
 
-/* Annotation underlines in the editor */
-.annotation-mark {
-    cursor: pointer;
-    border-radius: 2px;
-    padding-bottom: 1px;
-    transition: opacity 0.15s;
-}
-
-.annotation-mark:hover {
-    opacity: 0.75;
-}
-
-.annotation-frame {
-    border-bottom: 2.5px solid #f59e0b;
-    background: rgba(245, 158, 11, 0.06);
-}
-
-.annotation-associate {
-    border-bottom: 2.5px solid #14b8a6;
-    background: rgba(20, 184, 166, 0.06);
-}
-
-.annotation-thinkOutsideBox {
-    border-bottom: 2.5px solid #3b82f6;
-    background: rgba(59, 130, 246, 0.06);
-}
-
-.annotation-decompose {
-    border-bottom: 2.5px solid #8b5cf6;
-    background: rgba(139, 92, 246, 0.06);
-}
-
-.annotation-elaborate {
-    border-bottom: 2.5px solid #22c55e;
-    background: rgba(34, 197, 94, 0.06);
-}
-
-.annotation-synthesize {
-    border-bottom: 2.5px solid #ec4899;
-    background: rgba(236, 72, 153, 0.06);
-}
-
-.annotation-critique {
-    border-bottom: 2.5px solid #ef4444;
-    background: rgba(239, 68, 68, 0.06);
-}
-
-/* When two (or more) functions annotate the SAME span, ProseMirror nests the
-   annotation marks. Without offsetting, every underline sits on the same
-   baseline and only the outermost color is visible (e.g. infer hidden under
-   synthesize). Push each nested mark's underline progressively lower so all
-   colors stack and stay visible. */
-.annotation-mark .annotation-mark {
-    padding-bottom: 4px;
-}
-
-.annotation-mark .annotation-mark .annotation-mark {
-    padding-bottom: 7px;
-}
-
-.annotation-mark .annotation-mark .annotation-mark .annotation-mark {
-    padding-bottom: 10px;
-}
-
-/* Floating annotation function menu */
-.floating-annotation-menu {
-    position: fixed;
-    z-index: 1000;
-    display: flex;
-    gap: 4px;
-    /* Default: light frosted glass — unobtrusive until intentional hover */
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(12px);
-    border-radius: 10px;
-    padding: 6px 8px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08), 0 0 0 1px #e2e8f0;
-    pointer-events: all;
-    transition: background 0.18s ease, box-shadow 0.18s ease;
-}
-
-/* On hover: stay light but get crisper — no background flip */
-.floating-annotation-menu:hover {
-    background: rgba(255, 255, 255, 0.98);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12), 0 0 0 1px #cbd5e1;
-}
-
-.annotation-fn-btn {
-    background: none;
-    border: 1px solid transparent;
-    border-bottom: 2px solid transparent;
-    color: #94a3b8;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background 0.15s, border-color 0.18s, color 0.18s;
-}
-
-/* When container is hovered, sharpen text and show fn-color accents */
-.floating-annotation-menu:hover .annotation-fn-btn {
-    border-bottom: 2px solid var(--fn-color);
-    color: #334155;
-    font-weight: 600;
-}
-
-.floating-annotation-menu:hover .annotation-fn-btn:hover {
-    background: #f1f5f9;
-    color: #0f172a;
-}
-
 /* Sidebar tabs */
 .sidebar-tabs {
     display: flex;
@@ -3333,169 +3166,7 @@ cite.inline-citation:focus {
     overflow-x: hidden;
 }
 
-/* Configure tab */
-.configure-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 40px 24px;
-    text-align: center;
-    color: #94a3b8;
-    gap: 12px;
-    height: 100%;
-}
-
-.configure-empty-icon {
-    font-size: 32px;
-}
-
-.configure-empty p {
-    font-size: 13px;
-    line-height: 1.5;
-    margin: 0;
-}
-
-/* The editor's Configure panel and the chat's floating config card share one
-   card treatment (white, rounded, shadowed); only positioning differs — this one
-   is docked inside the sidebar column, .chat-config-card floats. */
-.configure-tab-content {
-    margin: 12px;
-    padding-bottom: 12px;
-    background: #fff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.18);
-}
-
-.annotation-header {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 14px 16px;
-    border-left: 4px solid #e2e8f0;
-    background: #f8fafc;
-    border-bottom: 1px solid #e2e8f0;
-}
-
-.annotation-type-badge {
-    display: inline-block;
-    color: #fff;
-    padding: 2px 10px;
-    border-radius: 12px;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    width: fit-content;
-}
-
-.annotation-fn-desc {
-    font-size: 12px;
-    color: #475569;
-    line-height: 1.45;
-    margin: 0;
-}
-
-.loading-skeleton {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 24px 16px;
-    color: #94a3b8;
-    font-size: 13px;
-}
-
-.error-banner {
-    padding: 12px 16px;
-    background: #fef2f2;
-    color: #dc2626;
-    font-size: 13px;
-    border-left: 3px solid #dc2626;
-    margin: 12px;
-    border-radius: 4px;
-}
-
-/* Config panels shared */
-.config-panel {
-    padding: 12px 16px;
-}
-
-.config-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: #475569;
-    margin: 0 0 8px 0;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.config-label.mt-2 {
-    margin-top: 14px;
-}
-
-.selection-summary {
-    font-size: 11px;
-    color: #64748b;
-    margin: 8px 0 0 0;
-    font-weight: 600;
-}
-
 /* Distill */
-.distill-domain-group {
-    margin-bottom: 12px;
-}
-
-.domain-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 6px;
-}
-
-.domain-title {
-    font-size: 12px;
-    font-weight: 700;
-    color: #334155;
-}
-
-.concept-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.concept-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 4px 10px;
-    border-radius: 16px;
-    font-size: 12px;
-    background: #f1f5f9;
-    border: 1.5px solid #e2e8f0;
-    color: #475569;
-    cursor: pointer;
-    transition: all 0.15s;
-    user-select: none;
-}
-
-.concept-chip.selected {
-    background: #f5f3ff;
-    border-color: #8b5cf6;
-    color: #6d28d9;
-    font-weight: 600;
-}
-
-.concept-chip:hover:not(.selected) {
-    border-color: #c4b5fd;
-    background: #faf8ff;
-}
-
-.more-domain-row {
-    display: flex;
-    gap: 6px;
-    margin-top: 8px;
-}
 
 .toggle-row {
     display: flex;
@@ -3507,101 +3178,7 @@ cite.inline-citation:focus {
     margin-top: 10px;
 }
 
-/* Selectable radio/check row — shared by Frame, Infer, and Synthesize.
-   The accent color is passed in via the `--accent` CSS variable; border,
-   tint, and icon all derive from it so every scaffold looks consistent. */
-.selectable-option {
-    --accent: #94a3b8;
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 10px 12px;
-    border: 1.5px solid #e2e8f0;
-    border-radius: 8px;
-    margin-bottom: 6px;
-    cursor: pointer;
-    font-size: 13px;
-    color: #334155;
-    transition: all 0.15s;
-}
-
-.selectable-option:hover:not(.selected) {
-    border-color: color-mix(in srgb, var(--accent) 45%, #e2e8f0);
-    background: color-mix(in srgb, var(--accent) 6%, #fff);
-}
-
-.selectable-option.selected {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 8%, #fff);
-}
-
-.selectable-radio {
-    flex-shrink: 0;
-    margin-top: 2px;
-    color: #94a3b8;
-}
-
-.selectable-option.selected .selectable-radio {
-    color: var(--accent);
-}
-
-.selectable-body {
-    flex: 1;
-    min-width: 0;
-}
-
-/* Accent-colored uppercase label (Frame framing type, Synthesize fn badge) */
-.option-type-label {
-    display: block;
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--accent);
-    margin-bottom: 2px;
-}
-
-.option-text {
-    font-size: 13px;
-    color: #334155;
-}
-
-/* Secondary description line under an option (Infer presets, Synthesize summary) */
-.option-desc {
-    font-size: 11px;
-    color: #94a3b8;
-    margin-top: 1px;
-}
-
-/* Synthesize: fn badge + source snippet share one row */
-.synthesize-chip-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.synthesize-chip-head .option-type-label {
-    display: inline;
-    margin-bottom: 0;
-}
-
-.synthesize-chip-snippet {
-    font-size: 11px;
-    color: #64748b;
-    font-style: italic;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 /* Infer: user-defined custom components (saved chip <-> inline editor) */
-.selectable-option.infer-custom {
-    position: relative;
-}
-
-.selectable-option.infer-custom.editing {
-    cursor: default;
-}
 
 .infer-custom-name {
     width: 100%;
@@ -3669,224 +3246,6 @@ cite.inline-citation:focus {
 .infer-custom-actions.hover-reveal {
     opacity: 0;
     transition: opacity 0.15s;
-}
-
-.selectable-option.infer-custom:hover .infer-custom-actions.hover-reveal {
-    opacity: 1;
-}
-
-/* Elaborate */
-.motivation-textarea {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 8px;
-    border: 1.5px solid #e2e8f0;
-    border-radius: 8px;
-    font-size: 13px;
-    color: #334155;
-    resize: vertical;
-    line-height: 1.5;
-    font-family: inherit;
-    outline: none;
-}
-
-.motivation-textarea:focus {
-    border-color: var(--focus-accent, #10b981);
-}
-
-.selected-papers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 8px;
-}
-
-.paper-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    background: #f0fdf4;
-    color: #166534;
-    border: 1px solid #bbf7d0;
-    border-radius: 12px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 500;
-}
-
-.paper-chip button {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: #15803d;
-    padding: 0;
-    display: flex;
-    align-items: center;
-}
-
-.search-row {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 8px;
-}
-
-.sort-select {
-    font-size: 11px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    padding: 4px;
-    color: #64748b;
-    background: #fff;
-}
-
-.search-results {
-    max-height: 500px;
-    overflow-y: auto;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-}
-
-.search-results-footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 8px 10px;
-    font-size: 11px;
-    color: #64748b;
-    border-top: 1px solid #f1f5f9;
-}
-
-.search-results-footer.muted {
-    color: #94a3b8;
-}
-
-.search-result-item {
-    padding: 8px 10px;
-    cursor: pointer;
-    border-bottom: 1px solid #f1f5f9;
-    transition: background 0.1s;
-}
-
-.search-result-item:hover {
-    background: #f8fafc;
-}
-
-.search-result-item:last-child {
-    border-bottom: none;
-}
-
-.result-title {
-    font-size: 12px;
-    font-weight: 500;
-    color: #334155;
-    line-height: 1.4;
-}
-
-.result-meta {
-    font-size: 11px;
-    color: #94a3b8;
-    margin-top: 2px;
-}
-
-.result-venue-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 3px;
-}
-
-.result-venue {
-    font-size: 11px;
-    font-style: italic;
-    color: #64748b;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-}
-
-.result-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    flex: 0 0 auto;
-    font-size: 11px;
-    color: #2563eb;
-    text-decoration: none;
-}
-
-.result-link:hover {
-    text-decoration: underline;
-}
-
-/* Critique */
-.criterion-desc {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 6px 8px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    font-size: 12px;
-    color: #475569;
-    resize: vertical;
-    font-family: inherit;
-    outline: none;
-}
-
-.criterion-desc:focus {
-    border-color: #ef4444;
-}
-
-/* Critique: frameworks + freeform shown together; inactive half dims */
-.critique-section {
-    transition: opacity 0.15s;
-}
-
-.critique-section.dimmed {
-    opacity: 0.45;
-}
-
-.critique-or-divider {
-    display: flex;
-    align-items: center;
-    text-align: center;
-    gap: 8px;
-    margin: 14px 0 10px;
-    color: #94a3b8;
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.critique-or-divider::before,
-.critique-or-divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: #e2e8f0;
-}
-
-/* Critique framework selection (renders via .selectable-option) */
-.framework-name {
-    font-size: 13px;
-    font-weight: 600;
-    color: #334155;
-}
-
-.framework-metrics {
-    font-size: 11px;
-    color: #64748b;
-    margin-top: 4px;
-    line-height: 1.4;
-}
-
-.config-hint {
-    font-size: 11px;
-    color: #94a3b8;
-    margin: 8px 0 0 0;
-    line-height: 1.4;
 }
 
 /* Pipeline tab */
@@ -4067,45 +3426,6 @@ cite.inline-citation:focus {
     border-radius: 8px;
 }
 
-/* Shared button styles */
-.btn-run {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 18px;
-    background: var(--primary-color);
-    color: #fff;
-    border: none;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s;
-    width: 100%;
-    justify-content: center;
-}
-
-.pause-banner>.btn-run {
-    width: 50%;
-}
-
-.btn-run:hover {
-    background: #2563eb;
-}
-
-.btn-run:disabled {
-    background: #94a3b8;
-    cursor: not-allowed;
-}
-
-.btn-run.primary {
-    background: #10b981;
-}
-
-.btn-run.primary:hover {
-    background: #059669;
-}
-
 /* --- Agent (LLM-driven) pipeline controls --- */
 .agent-pipeline-controls {
     display: flex;
@@ -4193,15 +3513,6 @@ cite.inline-citation:focus {
     cursor: pointer;
 }
 
-.btn-run.agent-run-btn {
-    background: #475569;
-    justify-content: center;
-}
-
-.btn-run.agent-run-btn:hover:not(:disabled) {
-    background: #334155;
-}
-
 .pipeline-empty-divider {
     display: flex;
     align-items: center;
@@ -4260,52 +3571,6 @@ cite.inline-citation:focus {
     background: #10b981;
 }
 
-.btn-sm.mt-2 {
-    margin-top: 8px;
-}
-
-.btn-xs {
-    padding: 2px 7px;
-    font-size: 11px;
-    background: #f1f5f9;
-    border: 1px solid #e2e8f0;
-    border-radius: 4px;
-    cursor: pointer;
-    color: #64748b;
-    transition: all 0.1s;
-}
-
-.btn-xs:hover {
-    background: #e2e8f0;
-}
-
-.btn-xs:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-}
-
-.btn-icon {
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 3px;
-    border-radius: 4px;
-    display: flex;
-    align-items: center;
-    color: #94a3b8;
-    transition: all 0.15s;
-}
-
-.btn-icon:hover {
-    color: #475569;
-    background: #f1f5f9;
-}
-
-.btn-icon.danger:hover {
-    color: #ef4444;
-    background: #fef2f2;
-}
-
 .input-sm {
     flex: 1;
     padding: 6px 10px;
@@ -4334,46 +3599,6 @@ cite.inline-citation:focus {
 }
 
 /* Post-launch fixes */
-
-/* Disabled floating menu button (already applied type) */
-.annotation-fn-btn.applied,
-.annotation-fn-btn:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-    pointer-events: none;
-}
-
-/* Annotation header: badge + remove button on same row */
-.annotation-header-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 4px;
-}
-
-.annotation-remove-btn {
-    flex-shrink: 0;
-}
-
-.annotation-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    flex-shrink: 0;
-}
-
-/* Run row — the editor modal's counterpart to the chat composer's Send. */
-.annotation-run-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 16px 2px;
-}
-
-.annotation-run-error {
-    font-size: 11px;
-    color: #ef4444;
-}
 
 /* Step delete button — hidden by default, shown on hover */
 .step-delete-btn {
@@ -4456,315 +3681,6 @@ cite.inline-citation:focus {
     transform: translateY(-50%) rotate(0deg);
     opacity: 1;
     color: #475569;
-}
-
-/* Concept chip inline edit input */
-.concept-chip-edit {
-    padding: 4px 10px;
-    border-radius: 16px;
-    font-size: 12px;
-    border: 1.5px solid #8b5cf6;
-    background: #ede9fe;
-    color: #6d28d9;
-    outline: none;
-    width: auto;
-    min-width: 80px;
-    font-family: inherit;
-}
-
-/* ── Theory-grounded decomposition ── */
-.theory-label {
-    display: flex;
-    align-items: center;
-}
-
-.theory-framework-name {
-    font-size: 11px;
-    font-weight: 600;
-    color: #64748b;
-    font-style: italic;
-}
-
-.theory-divider {
-    border: none;
-    border-top: 1px solid #e2e8f0;
-    margin: 4px 0 12px;
-}
-
-/* ── Scaffolding suggestions ── */
-.suggestion-ghost {
-    text-decoration: underline dotted;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 3px;
-    cursor: pointer;
-    transition: background 0.15s;
-}
-
-.suggestion-ghost:hover {
-    background: rgba(0, 0, 0, 0.03);
-}
-
-/* Priority-1 "start here" span: solid, thicker underline + subtle highlight so
-   the single most impactful move stands out from the other suggestions. */
-.suggestion-ghost.suggestion-top {
-    text-decoration-style: solid;
-    text-decoration-thickness: 3px;
-    background: rgba(245, 158, 11, 0.10);
-    border-radius: 2px;
-}
-
-.suggestion-frame {
-    text-decoration-color: #f59e0b;
-}
-
-.suggestion-associate {
-    text-decoration-color: #14b8a6;
-}
-
-.suggestion-thinkOutsideBox {
-    text-decoration-color: #3b82f6;
-}
-
-.suggestion-decompose {
-    text-decoration-color: #8b5cf6;
-}
-
-.suggestion-elaborate {
-    text-decoration-color: #22c55e;
-}
-
-.suggestion-synthesize {
-    text-decoration-color: #ec4899;
-}
-
-.suggestion-critique {
-    text-decoration-color: #ef4444;
-}
-
-.suggest-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.suggestion-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 6px 16px;
-    background: #faf5ff;
-    border-bottom: 1px solid #e9d5ff;
-    font-size: 13px;
-}
-
-.suggestion-bar-label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-    color: #7c3aed;
-}
-
-.suggestion-bar-actions {
-    display: flex;
-    gap: 6px;
-}
-
-.suggestion-bar-actions button {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
-    color: #475569;
-    cursor: pointer;
-    transition: all 0.15s;
-}
-
-.suggestion-bar-actions button:hover:not(:disabled) {
-    border-color: #c4b5fd;
-    background: #faf8ff;
-}
-
-.suggestion-bar-actions button:disabled {
-    opacity: 0.5;
-    cursor: default;
-}
-
-/* Interactive hover card shown over a suggested span: rationale + expected
-   outcome + Apply. Unlike the old tooltip it is pointer-interactive so the user
-   can move into it and click Apply. */
-.suggestion-apply-modal {
-    position: fixed;
-    z-index: 1000;
-    display: flex;
-    flex-direction: column;
-    width: 300px;
-    max-width: 90vw;
-    padding: 12px 14px;
-    border-radius: 10px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
-    font-size: 12.5px;
-    line-height: 1.45;
-    color: #334155;
-    /* Glide between adjacent annotated spans instead of teleporting, so moving
-       across a multi-scaffold sentence reads as one card updating, not flicker. */
-    transition: top 0.13s ease, left 0.13s ease;
-}
-
-/* Card sits above the span (anchored at its bottom edge). */
-.suggestion-apply-modal.placement-top {
-    transform: translate(-50%, -100%);
-}
-
-/* Card flips below the span when there isn't room above. */
-.suggestion-apply-modal.placement-bottom {
-    transform: translate(-50%, 0);
-}
-
-.suggestion-apply-modal-pager {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    margin: -2px -2px 8px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid #f1f5f9;
-}
-
-.suggestion-apply-modal-pager-count {
-    font-size: 11px;
-    font-weight: 600;
-    color: #64748b;
-}
-
-.suggestion-apply-modal-pager-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
-    color: #475569;
-    cursor: pointer;
-    transition: all 0.15s;
-}
-
-.suggestion-apply-modal-pager-btn:hover {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
-}
-
-/* Pager in the Configure sidebar for annotations stacked on one span. */
-.annotation-overlap-pager {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    margin-bottom: 10px;
-    padding: 5px 8px;
-    border-radius: 8px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-}
-
-.annotation-overlap-pager-count {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: #64748b;
-}
-
-.annotation-overlap-pager-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
-    color: #475569;
-    cursor: pointer;
-    transition: all 0.15s;
-}
-
-.annotation-overlap-pager-btn:hover {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
-}
-
-.suggestion-apply-modal-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-}
-
-.suggestion-apply-modal-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
-
-.suggestion-apply-modal-fn {
-    font-weight: 700;
-    color: #1e293b;
-    text-transform: capitalize;
-}
-
-.suggestion-apply-modal-priority {
-    margin-left: auto;
-    font-size: 11px;
-    font-weight: 600;
-    color: #64748b;
-}
-
-.suggestion-apply-modal-priority.is-top {
-    color: #b45309;
-    background: rgba(245, 158, 11, 0.14);
-    padding: 2px 7px;
-    border-radius: 999px;
-}
-
-.suggestion-apply-modal-why {
-    margin: 0 0 6px;
-}
-
-.suggestion-apply-modal-outcome {
-    margin: 0 0 10px;
-    color: #475569;
-    font-style: italic;
-    border-left: 2px solid #e2e8f0;
-    padding-left: 8px;
-}
-
-.suggestion-apply-modal-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    align-self: flex-start;
-    font-size: 11.5px;
-    font-weight: 500;
-    padding: 4px 10px;
-    border-radius: 6px;
-    border: 1px solid #cbd5e1;
-    background: #f1f5f9;
-    color: #475569;
-    cursor: pointer;
-    transition: all 0.15s;
-}
-
-.suggestion-apply-modal-btn:hover {
-    background: #e2e8f0;
-    border-color: #94a3b8;
 }
 
 /* ---------------------------------------------------------------------------
@@ -5219,94 +4135,6 @@ cite.inline-citation:focus {
 }
 .slash-empty-note { font-size: 13px; color: #94a3b8; font-style: italic; padding: 2px 0; }
 
-.skill-target-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    color: #2563eb;
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    border-radius: 6px;
-    padding: 3px 8px;
-    margin-bottom: 8px;
-}
-
-/* --- Guided frame/decompose flow: highlight → generate --- */
-.scaffold-guide {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-bottom: 8px;
-    padding: 8px 10px;
-    border: 1px solid color-mix(in srgb, var(--fn-color) 35%, #e2e8f0);
-    /* border-left: 3px solid var(--fn-color); */
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--fn-color) 6%, #fff);
-}
-
-.scaffold-guide-step {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 12px;
-    color: #334155;
-}
-
-.scaffold-guide-step.pending {
-    opacity: 0.55;
-}
-
-.scaffold-guide-num {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--fn-color);
-    color: #fff;
-    font-size: 10px;
-    font-weight: 600;
-    flex-shrink: 0;
-}
-
-.scaffold-guide-step.done .scaffold-guide-num::after {
-    content: '✓';
-}
-
-.scaffold-guide-step.done .scaffold-guide-num {
-    font-size: 0;
-}
-
-.scaffold-guide-step.done .scaffold-guide-num::after {
-    font-size: 10px;
-}
-
-.scaffold-guide-selected {
-    font-size: 12px;
-    font-style: italic;
-    color: #475569;
-    background: #fff;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    padding: 4px 8px;
-    margin-left: 23px;
-    max-height: 60px;
-    overflow: hidden;
-}
-
-.scaffold-guide-gen:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-/* When the guide lives inside the floating config card, inset it from the card
-   edges instead of using the standalone bottom margin. */
-.chat-config-card .scaffold-guide {
-    margin: 12px;
-}
-
 /* --- Synthesize on-surface source selection --- */
 /* Chat: a message picked as a synthesize source. */
 .chat-bubble.synth-selected {
@@ -5329,18 +4157,6 @@ cite.inline-citation:focus {
     width: 3px;
     border-radius: 2px;
     background: #ec4899;
-}
-/* Editor: the "Select sources" toggle in the synthesize config panel. */
-.synth-select-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin-bottom: 10px;
-}
-.synth-select-toggle.selecting {
-    background: #ec4899;
-    border-color: #ec4899;
-    color: #fff;
 }
 /* Editor: a document block selected as a synthesize source. Applied as a
    ProseMirror node decoration (see SynthPassageDecoration) so it scrolls with
@@ -5453,14 +4269,6 @@ cite.inline-citation:focus {
     color: #94a3b8;
     font-style: italic;
     margin: 0 0 8px;
-}
-
-/* Divider between the divergent / convergent groups in the floating annotation menu */
-.annotation-fn-divider {
-    width: 1px;
-    align-self: stretch;
-    background: #e2e8f0;
-    margin: 2px 2px;
 }
 
 /* ---------------------------------------------------------------------------
@@ -5879,54 +4687,6 @@ cite.inline-citation:focus {
     margin: 0 auto;
 }
 
-/* ----- Floating right config card (mirrors the editor Configure panel) ----- */
-.chat-config-card {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    /* Height follows content, capped at the viewport with internal scroll — so a
-       short config (e.g. a seed textarea) is compact, while a long one (Elaborate
-       search results) grows only up to the window height. */
-    max-height: calc(100vh - 24px);
-    width: 360px;
-    background: #fff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.18);
-    overflow-y: auto;
-    z-index: 60;
-    padding-bottom: 12px;
-}
-
-/* The editor's Configure panel as a floating modal, anchored like the chat card.
-   Fixed (not absolute) because .app-container isn't a positioned ancestor. */
-.scaffold-config-modal {
-    position: fixed;
-}
-
-/* Inside the modal the panel is the card, so it drops its own card chrome and
-   lets .chat-config-card supply the background, border, radius and shadow. */
-.scaffold-config-modal > .configure-tab-content {
-    margin: 0;
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-}
-
-/* Round the header into the card's top corners — but only when it actually sits
-   at the top (the editor panel can render an overlap pager above it). */
-.chat-config-card > .annotation-header:first-child,
-.configure-tab-content > .annotation-header:first-child {
-    border-top-left-radius: 12px;
-    border-top-right-radius: 12px;
-}
-
-/* Inset the overlap pager from the card edges when it precedes the header. */
-.configure-tab-content > .annotation-overlap-pager {
-    margin: 10px 12px;
-}
-
 /* The scaffold's theoretical grounding, shown under the description in both the
    editor Configure panel and the chat config card. */
 .scaffold-config-theory {
@@ -5984,3 +4744,77 @@ cite.inline-citation:focus {
 .chat-welcome { font-style: normal; max-width: 420px; }
 .chat-welcome h3 { margin: 0 0 6px; font-size: 18px; font-weight: 600; color: #334155; }
 .chat-welcome p { margin: 0; font-size: 14px; line-height: 1.5; color: #64748b; }
+
+/* --- Scaffold composer in the editor ("/" on an empty line) --- */
+.slash-anchor-line { display: none; }
+.editor-slash { margin: 0.6em 0; scroll-margin: 24px; font-size: 15px; line-height: 1.5; cursor: default; }
+/* The menu sits in the text flow under the input, so it pushes the document down
+   instead of covering the passage being worked on. */
+.editor-slash .slash-composer { display: flex; flex-direction: column; }
+.tiptap-document .ProseMirror .editor-slash .slash-menu {
+    position: static;
+    order: 1;
+    margin-top: 8px;
+    max-height: 340px;
+}
+.slash-target { background: rgba(59, 130, 246, 0.14); border-radius: 2px; }
+.editor-slash-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 4px 0;
+    font-size: 13px;
+    color: #64748b;
+}
+.editor-slash-status button {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    border: none;
+    background: none;
+    padding: 2px 6px;
+    font-size: 13px;
+    color: #64748b;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.editor-slash-status button:hover { background: #f1f5f9; color: #334155; }
+.editor-slash-error { padding: 8px 4px 0; font-size: 13px; color: #b91c1c; }
+
+/* A scaffold's result waiting for Keep or Discard. */
+.scaffold-result {
+    margin: 1em 0;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, #e2e8f0);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 4%, #fff);
+}
+.scaffold-result-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px 6px 14px;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 18%, #e2e8f0);
+    font-size: 13px;
+    line-height: 1.4;
+    user-select: none;
+}
+.scaffold-result-label { font-weight: 600; color: color-mix(in srgb, var(--accent) 75%, #0f172a); white-space: nowrap; }
+.scaffold-result-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; }
+.scaffold-result-actions { display: inline-flex; gap: 6px; margin-left: auto; flex-shrink: 0; }
+.scaffold-result-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #475569;
+    cursor: pointer;
+}
+.scaffold-result-actions button:hover { background: #f1f5f9; }
+.scaffold-result-actions .scaffold-result-keep { background: #1e293b; border-color: #1e293b; color: #fff; }
+.scaffold-result-actions .scaffold-result-keep:hover { background: #334155; }
+.scaffold-result-body { padding: 12px 16px 4px; }

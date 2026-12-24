@@ -20,6 +20,7 @@ export type EditorTab = {
     historyCursor: string | null;
     colorIndex: number;
     references?: RefEntry[];
+    /** Only on tabs saved by an earlier version; never created any more. */
     isTutorial?: boolean;
 }
 
@@ -37,7 +38,7 @@ export type TrajectoryNode = {
 }
 
 // ---------------------------------------------------------------------------
-// Annotation + Pipeline types (new interaction model)
+// Scaffold types
 // ---------------------------------------------------------------------------
 // The seven scaffolding functions, organized by the two thinking patterns they
 // support (Guilford's divergent vs. convergent production). Divergent scaffolds
@@ -50,7 +51,7 @@ export type FunctionType =
     | 'decompose' | 'critique' | 'synthesize';
 
 // Concise, usage-guiding descriptions for each scaffolding function.
-// Shown as tooltips in the annotation menu and as guidance in the Configure panel.
+// Shown in the "/" menu.
 export const FUNCTION_DESCRIPTIONS: Record<FunctionType, string> = {
     frame: 'Turn a vague observation into a sharp problem statement.',
     associate: 'Connect the idea to remote, cross-disciplinary concepts and analogies.',
@@ -58,23 +59,7 @@ export const FUNCTION_DESCRIPTIONS: Record<FunctionType, string> = {
     elaborate: 'Expand a part with concrete detail, grounded in references you attach.',
     decompose: 'Break a broad concept into sharper, more specific sub-concepts.',
     critique: 'Evaluate the idea against your criteria and gaps in the literature.',
-    synthesize: 'Combine several annotated parts into one unified, stronger idea.',
-};
-
-// How a scaffold's output relates to the highlighted text:
-//  - 'replace':  output is a better VERSION of the text → it takes the text's
-//                place and the original collapses beneath the title (reference).
-//  - 'additive': output is a DERIVATIVE (concepts, questions, critique, a
-//                synthesized idea) → the original stays visible and the output
-//                attaches below it as a collapsible block.
-export const SCAFFOLD_MODE: Record<FunctionType, 'replace' | 'additive'> = {
-    frame: 'replace',
-    associate: 'additive',
-    thinkOutsideBox: 'additive',
-    elaborate: 'additive',
-    decompose: 'additive',
-    critique: 'additive',
-    synthesize: 'additive',
+    synthesize: 'Combine several parts into one unified, stronger idea.',
 };
 
 /** One source picked on the working surface for Synthesize — a chat message or a
@@ -182,38 +167,6 @@ export function metricsForSets(setIds: string[]): CritiqueMetric[] {
     return result;
 }
 
-export interface Annotation {
-    id: string;
-    tabId: string;
-    functionType: FunctionType;
-    selectedText: string;
-    loadingState: 'idle' | 'loading' | 'ready' | 'error';
-    options: any;
-    /** Generated plain-text result, populated after the scaffold runs. Read by
-        synthesize to combine the outputs of prior scaffolds. */
-    output?: string;
-    refsStructured?: RefEntry[];
-    theoreticalFrameworks?: Record<string, string[]>;
-    config: AnnotationConfig;
-}
-
-export interface Suggestion {
-    id: string;
-    tabId: string;
-    selectedText: string;
-    functionType: FunctionType;
-    rationale: string;
-    expectedOutcome: string;
-    /** Rank assigned by the model; 1 = highest-value "start here" move. */
-    priority: number;
-    /** Pre-configuration the model derived from its rationale (function-specific
-        keys, e.g. motivation/refinement/direction/inferenceTypes/criteria). */
-    config: Record<string, any>;
-}
-
-export type PipelineRunState = 'idle' | 'running' | 'paused' | 'done' | 'error';
-export type StepProgress = 'pending' | 'running' | 'done' | 'error';
-
 export interface EditorState {
     activeTabId: string | null;
     tabs: EditorTab[];
@@ -232,5 +185,4 @@ export interface EditorState {
     updateTrajectoryEventContent: (id: string, stateAfter: string) => void;
     setShowOnlyCurrentTrajectory: (show: boolean) => void;
     resetSession: () => void;
-    openTutorialTab: () => void;
 }
