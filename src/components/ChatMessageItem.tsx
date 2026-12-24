@@ -123,7 +123,6 @@ interface Props {
     /** First-run tour: pulse the Select-to-synthesize button so the user finds it. */
     tourHighlight?: boolean;
     isBaseline: boolean;
-    showEditorEntrance: boolean;
     actions: ChatMessageActions;
 }
 
@@ -134,7 +133,7 @@ interface Props {
  */
 export const ChatMessageItem = memo(function ChatMessageItem({
     msg, sessionRefs, showTyping, statusText, copied, added, isTarget,
-    synthesizeSelecting, synthSelected, tourHighlight = false, isBaseline, showEditorEntrance, actions,
+    synthesizeSelecting, synthSelected, tourHighlight = false, isBaseline, actions,
 }: Props) {
     // Decided once, at mount (the placeholder bubble): was this result generated live?
     const revealRef = useRef(liveRevealIds.has(msg.id));
@@ -247,16 +246,14 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                         {copied ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
                         {copied ? 'Copied' : 'Copy'}
                     </button>
-                    {showEditorEntrance && (
-                        <button
-                            onClick={() => actions.addToEditor(msg)}
-                            style={actionBtnStyle(added, '#f0fdf4', '#bbf7d0')}
-                            title="Append this message to the editor document"
-                        >
-                            {added ? <Check size={12} color="#16a34a" /> : <FilePlus size={12} />}
-                            {added ? 'Added' : 'Add to editor'}
-                        </button>
-                    )}
+                    <button
+                        onClick={() => actions.addToEditor(msg)}
+                        style={actionBtnStyle(added, '#f0fdf4', '#bbf7d0')}
+                        title="Append this message to the editor document"
+                    >
+                        {added ? <Check size={12} color="#16a34a" /> : <FilePlus size={12} />}
+                        {added ? 'Added' : 'Add to editor'}
+                    </button>
                     {!isBaseline && (
                         <button
                             onClick={() => actions.toggleTarget(msg.id)}

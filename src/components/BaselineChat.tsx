@@ -9,7 +9,7 @@ import { EXAMPLE_IDEAS, exampleToPlainText, exampleToHtml, type ExampleIdea } fr
 import { v4 as uuidv4 } from 'uuid';
 import { ChatMessageItem, liveRevealIds, type ChatMessage, type ChatMessageActions } from './ChatMessageItem';
 import { useEditorStore } from '../store/useEditorStore';
-import { citeLinksFromHtml, mergeReferences, transformCitations, markdownToHtml, visibleText } from '../utils';
+import { filterCitedReferences, mergeReferences, transformCitations, markdownToHtml, visibleText } from '../utils';
 import type { RefEntry, FunctionType, SynthSource } from '../types';
 import { skillByKey } from '../skills';
 import { ScaffoldSwitch } from './ScaffoldSwitch';
@@ -33,9 +33,6 @@ const TITLE_AFTER_EXCHANGES = 3;
 // How many recent turns each plain-chat message carries so the backend can rebuild
 // its in-memory conversation after a server restart.
 const PRIOR_TURNS_FOR_BACKEND = 20;
-// Per-message "Add to editor". Hidden: the chat and the editor each run scaffolds on
-// their own, and the header menu links the two.
-const SHOW_ADD_TO_EDITOR = false;
 
 // Chat history is stored per tab so each idea keeps its own conversation,
 // matching the backend session memory (keyed by tab id). Switching tabs swaps
@@ -469,23 +466,26 @@ export function BaselineChat() {
     // mount, so the appended block appears when the user switches to the editor.
     const handleAddToEditor = (msg: ChatMessage) => {
         if (!activeTabId) return;
-        // Scaffold results already carry rendered HTML; plain replies are markdown.
-        // Either way, link citations to sessionRefs so they resolve in the editor.
+        // Scaffold results already carry rendered HTML with the editor's citation marks
+        // (they open its References panel); plain replies are markdown.
         const html = msg.html
-            ? citeLinksFromHtml(msg.html, sessionRefs)
+            ? msg.html
             : markdownToHtml(transformCitations(msg.content || '', sessionRefs));
         if (!html.trim()) return;
 
         const tab = useEditorStore.getState().tabs.find((t) => t.id === activeTabId);
-        updateTabContent(activeTabId, (tab?.content || '') + html);
+        // Drop the blank line the document ends on, so no gap is left above the text.
+        updateTabContent(activeTabId, (tab?.content || '').replace(/(<p><\/p>)+$/, '') + html);
 
         // Carry over the message's references so the editor's References panel and
         // any [n] citations in the appended block resolve. Update BOTH the tab
         // references (persisted) AND activeReferences (what the floating panel
         // reads) — mirroring the pipeline path; relying on the DocumentEditor
         // sync effect alone left the panel empty after a chat "Add to editor".
-        if (msg.refsStructured && msg.refsStructured.length) {
-            const merged = mergeReferences(tab?.references, msg.refsStructured);
+        // A reply can also cite papers an earlier message introduced.
+        const refs = mergeReferences(filterCitedReferences(html, sessionRefs), msg.refsStructured || []);
+        if (refs.length) {
+            const merged = mergeReferences(tab?.references, refs);
             updateTabReferences(activeTabId, merged);
             useUiStore.getState().setActiveReferences(merged);
         }
@@ -1325,7 +1325,6 @@ export function BaselineChat() {
                                                 synthSelected={synthesizeSelecting && isSynthSelected(msg.id)}
                                                 tourHighlight={tourActive && synthesizeSelecting}
                                                 isBaseline={isBaseline}
-                                                showEditorEntrance={SHOW_ADD_TO_EDITOR}
                                                 actions={messageActions}
                                             />
                                         );
