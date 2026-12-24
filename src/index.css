@@ -5599,6 +5599,7 @@ cite.inline-citation:focus {
 
 .chat-page-header {
     display: flex;
+    gap: 12px;
     justify-content: space-between;
     align-items: center;
     height: 48px;
@@ -5617,6 +5618,34 @@ cite.inline-citation:focus {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.chat-header-back {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    padding: 5px 0;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    color: #334155;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.chat-header-back:hover {
+    color: #2563eb;
+}
+
+.chat-header-title svg {
+    flex-shrink: 0;
+}
+
+.chat-header-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Tutorial + Clear. Shared by the editor toolbar and the chat header so the two
@@ -5656,49 +5685,150 @@ cite.inline-citation:focus {
     border-color: #cbd5e1;
 }
 
-/* "Example" idea loader — a session-btn trigger with a small two-item dropdown. */
-.example-menu {
+/* On/off switch for the scaffolding AI skills (chat header). */
+.scaffold-switch {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: none;
+    border: none;
+    padding: 5px 6px;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    color: #64748b;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.scaffold-switch[aria-checked="true"] {
+    color: #1e293b;
+}
+
+.scaffold-switch:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 1px;
+    border-radius: 6px;
+}
+
+.scaffold-switch:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.scaffold-switch-track {
+    flex-shrink: 0;
+    width: 30px;
+    height: 18px;
+    padding: 2px;
+    box-sizing: border-box;
+    border-radius: 9px;
+    background: #cbd5e1;
+    transition: background 0.15s ease;
+}
+
+.scaffold-switch[aria-checked="true"] .scaffold-switch-track {
+    background: #3b82f6;
+}
+
+.scaffold-switch-thumb {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s ease;
+}
+
+.scaffold-switch[aria-checked="true"] .scaffold-switch-thumb {
+    transform: translateX(12px);
+}
+
+/* "More options" dropdown in the chat header. */
+.header-menu {
     position: relative;
     display: inline-flex;
 }
 
-.example-menu-list {
+.session-actions .header-menu-trigger {
+    padding: 6px 8px;
+}
+
+.session-actions .header-menu-trigger[aria-expanded="true"] {
+    background: #f1f5f9;
+    color: #1e293b;
+}
+
+.header-menu-list {
     position: absolute;
-    top: calc(100% + 4px);
+    top: calc(100% + 6px);
     right: 0;
     z-index: 30;
-    min-width: 220px;
-    max-width: 320px;
+    width: 260px;
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 6px;
+    border-radius: 8px;
     box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
     padding: 4px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
 }
 
-.example-menu-item {
-    display: block;
+.header-menu-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
     width: 100%;
     text-align: left;
     background: none;
     border: none;
-    border-radius: 4px;
+    border-radius: 5px;
     padding: 8px 10px;
     font-family: inherit;
-    font-size: 12px;
-    font-weight: 500;
-    color: #64748b;
+    font-size: 13px;
+    line-height: 18px;
+    color: #334155;
     cursor: pointer;
-    white-space: normal;
-    transition: all 0.15s ease;
 }
 
-.example-menu-item:hover {
-    background: #f8fafc;
+.header-menu-item:hover,
+.header-menu-item:focus-visible {
+    background: #f1f5f9;
     color: #1e293b;
+    outline: none;
+}
+
+.header-menu-icon {
+    display: flex;
+    align-items: center;
+    height: 18px;
+    flex-shrink: 0;
+    color: #64748b;
+}
+
+.header-menu-item--danger,
+.header-menu-item--danger .header-menu-icon {
+    color: #dc2626;
+}
+
+.header-menu-item--danger:hover,
+.header-menu-item--danger:focus-visible {
+    background: #fef2f2;
+    color: #dc2626;
+}
+
+.header-menu-section {
+    margin-top: 4px;
+    padding: 8px 10px 4px;
+    border-top: 1px solid #e2e8f0;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.header-menu-divider {
+    height: 1px;
+    margin: 4px 0;
+    background: #e2e8f0;
 }
 
 .session-actions .session-btn--danger {

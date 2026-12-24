@@ -1,4 +1,4 @@
-// Ready-made example research ideas surfaced by the "Example" dropdown during the
+// Ready-made example research ideas surfaced in the chat header menu during the
 // tool-learning phase of a study session. Defined once here and reused by both the
 // editor (DocumentEditor) and the chat (BaselineChat) surfaces so the two stay in sync.
 

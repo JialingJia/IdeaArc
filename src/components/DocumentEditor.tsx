@@ -81,7 +81,7 @@ function mapSuggestionConfig(functionType: FunctionType, cfg: Record<string, any
     }
 }
 
-export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean }) {
+export function DocumentEditor() {
     const navigate = useNavigate();
     const activeTabId = useEditorStore(state => state.activeTabId);
     const tabs = useEditorStore(state => state.tabs);
@@ -1081,7 +1081,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
 
     // Scaffolding is now invoked only from the slash chat composer, so the editor is
     // a plain writing surface everywhere — no annotation menu, suggestion bar, or
-    // tutorial. `isBaseline` still selects which chat the "Chat" button opens.
+    // tutorial.
     const showEditorScaffolds = false;
 
     return (
@@ -1198,7 +1198,7 @@ export function DocumentEditor({ isBaseline = false }: { isBaseline?: boolean })
                     <div className="session-actions">
                         <button
                             className="session-btn"
-                            onClick={() => navigate(isBaseline ? '/chat/plain' : '/chat/scaffold')}
+                            onClick={() => navigate('/chat')}
                             title="Switch to the chat interface"
                         >
                             <MessageSquare size={14} /> Chat

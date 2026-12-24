@@ -29,7 +29,7 @@ With this tool, we want to learn:
 3. Which moves they naturally hand off to AI.
 4. How these skills can support their ideation.
 
-To study this, the app offers two ways of working (a **chat** and a **document editor**) and two conditions (**with scaffolds** and a **plain** baseline with no scaffolds). This lets us compare how people ideate with and without the thinking moves.
+To study this, the app offers two ways of working (a **chat** and a **document editor**) and two conditions (**with scaffolds** and a **plain** baseline with no scaffolds). The chat lives at one URL (`/chat`); the **Scaffolding skills** switch in its header turns the thinking moves on or off, and each logged event records which condition it happened in. This lets us compare how people ideate with and without the thinking moves.
 
 ## How the tool is built
 

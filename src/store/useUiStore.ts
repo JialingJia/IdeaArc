@@ -9,8 +9,19 @@ export interface ChatMessage {
     refsStructured?: RefEntry[];
 }
 
+// Whether the scaffolding AI skills are switched on. Remembered across reloads;
+// off until the user turns them on.
+const SCAFFOLDS_KEY = 'scaffoldsEnabled';
+function loadScaffoldsEnabled(): boolean {
+    try { return localStorage.getItem(SCAFFOLDS_KEY) === '1'; } catch { return false; }
+}
+
 interface UiState {
-    // Baseline chat history (baseline route only)
+    // Study condition: on = scaffold, off = baseline. Set by the switch in the chat
+    // header, and stamped on every logged event (see services/logger.ts).
+    scaffoldsEnabled: boolean;
+    setScaffoldsEnabled: (v: boolean) => void;
+    // Baseline chat history (plain chat only)
     chatHistory: ChatMessage[];
     addChatMessage: (role: 'user' | 'assistant', content: string, id?: string) => void;
     updateChatMessage: (id: string, content: string, refsStructured?: RefEntry[]) => void;
@@ -42,6 +53,11 @@ interface UiState {
 }
 
 export const useUiStore = create<UiState>((set) => ({
+    scaffoldsEnabled: loadScaffoldsEnabled(),
+    setScaffoldsEnabled: (v) => {
+        try { localStorage.setItem(SCAFFOLDS_KEY, v ? '1' : '0'); } catch { /* keep the in-memory value */ }
+        set({ scaffoldsEnabled: v });
+    },
     chatHistory: [],
     addChatMessage: (role, content, id) => {
         set((state) => ({

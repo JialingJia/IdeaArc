@@ -33,6 +33,7 @@ import {
     readEvents,
     hashText,
 } from './logDb';
+import { useUiStore } from '../store/useUiStore';
 
 // One session id per page load. A participant refreshing mid-task therefore
 // starts a new sessionId within the same tab's log.
@@ -44,7 +45,7 @@ export type Kind = 'user_input' | 'output' | 'final';
 
 // Surface (chat vs editor version) is route-driven. Matched explicitly rather
 // than as an else-branch, so a non-workspace route (e.g. /graph) is not silently
-// filed as 'editor'. Routes: /{editor,chat}/{scaffold,plain}.
+// filed as 'editor'. Routes: /editor, /chat.
 function currentSurface(): Surface {
     const path = window.location.pathname;
     if (path.startsWith('/chat')) return 'chat';
@@ -52,14 +53,12 @@ function currentSurface(): Surface {
     return 'other';
 }
 
-// Condition (with-scaffold vs without) is likewise route-driven: the plain
-// (baseline) conditions live under a `/plain` route, everything else under
-// `/scaffold`. A non-workspace route reports 'other'.
+// Condition (with-scaffold vs without) is the state of the scaffolding switch at
+// the moment the event is logged, so one idea's log can contain both. A
+// non-workspace route reports 'other'.
 function currentCondition(): Condition {
-    const path = window.location.pathname;
-    if (path.endsWith('/plain')) return 'baseline';
-    if (path.endsWith('/scaffold')) return 'scaffold';
-    return 'other';
+    if (currentSurface() === 'other') return 'other';
+    return useUiStore.getState().scaffoldsEnabled ? 'scaffold' : 'baseline';
 }
 
 // --- degraded-state signalling ----------------------------------------------

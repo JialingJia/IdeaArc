@@ -1,12 +1,12 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
-import { Send, MessageSquare, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, Download, RotateCcw } from 'lucide-react';
+import { Send, MessageSquare, X, Crosshair, Plus, Highlighter, Loader2, HelpCircle, Trash2, FileText, Download, RotateCcw, Lightbulb, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
 import { paragraphEnds, paragraphDelay, longRunEnd } from '../services/paragraphReveal';
-import { streamIntro, parseIntro, INTRO_SEEN_KEY, TOUR_TAB_KEY, PLAIN_INTRO_SEEN_KEY, PLAIN_TOUR_TAB_KEY, type IntroTurn } from '../services/introStream';
-import { ExampleMenu } from './ExampleMenu';
-import { exampleToPlainText, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
+import { streamIntro, parseIntro, INTRO_SEEN_KEY, TOUR_TAB_KEY, type IntroTurn } from '../services/introStream';
+import { HeaderMenu, HeaderMenuItem } from './HeaderMenu';
+import { EXAMPLE_IDEAS, exampleToPlainText, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 import { v4 as uuidv4 } from 'uuid';
 import { ChatMessageItem, liveRevealIds, type ChatMessage, type ChatMessageActions } from './ChatMessageItem';
 import { useEditorStore } from '../store/useEditorStore';
@@ -116,7 +116,12 @@ function loadHistory(tabId: string | null | undefined): ChatMessage[] {
     }
 }
 
-export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
+export function BaselineChat() {
+    // The header switch turns the scaffolding skills on or off in place: same URL,
+    // same conversation. `isBaseline` = switched off (plain AI chat).
+    const scaffoldsEnabled = useUiStore((state) => state.scaffoldsEnabled);
+    const setScaffoldsEnabled = useUiStore((state) => state.setScaffoldsEnabled);
+    const isBaseline = !scaffoldsEnabled;
     const navigate = useNavigate();
     const activeTabId = useEditorStore((state) => state.activeTabId);
     const activeTab = useEditorStore((state) => state.tabs.find(t => t.id === state.activeTabId));
@@ -579,6 +584,19 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
         setPopoverSkill(null);
     };
 
+    // Header switch. Turning the skills off drops anything armed or targeted, since the
+    // plain chat has no UI to see or clear it and it would otherwise steer the next
+    // send. The typed draft and the transcript stay.
+    const toggleScaffolds = () => {
+        if (busy) return;
+        if (scaffoldsEnabled) {
+            clearSlashSkill();
+            setPickerOpen(false);
+            setTargetMessageId(null);
+        }
+        setScaffoldsEnabled(!scaffoldsEnabled);
+    };
+
     // Decompose (slash, panel-free): picking an extracted concept fetches its
     // sub-concepts (research domains + theoretical frameworks) so the composer can
     // show them as a flat multi-select cascade. Mirrors DecomposeConfig.selectConcept.
@@ -750,7 +768,7 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     }, [chatHistory, activeTabId, historyTabId, isLoading, guideBusy]);
 
     // Keep this transcript in step with other browser tabs of the app (e.g. the same
-    // conversation open on /chat/scaffold and /chat/plain). Each tab holds the
+    // conversation open in two windows). Each tab holds the
     // transcript in memory, so without this a stale tab's next save overwrote the
     // other tab's newer turns. The `storage` event fires only in OTHER tabs and only
     // when the value changed, so re-saving the same transcript cannot loop. A tab
@@ -1510,24 +1528,24 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
     // are flagged `intro` so they never reach grounding (priorTurns, recent context,
     // titles) or the study logs; the user's first typed reply is their idea, which IS
     // real content. The tour state lives per tab and survives reload via localStorage.
-    // The scaffold chat and the plain chat each have their own tour and flags. In the
-    // plain chat the guide is a "prompting coach": typed messages go to the REAL assistant
+    // In the plain chat the guide is a "prompting coach": typed messages go to the REAL assistant
     // and the guide only suggests prompts (which fill the input box) and reacts to replies.
-    // The intro tour is disabled in the baseline (plain) chat: it never starts, saved
-    // tour state is ignored, and "Replay intro" is hidden. The plain-chat tour code is
+    // The intro tour is disabled in the baseline (plain) chat: it never starts, a
+    // tour in progress is hidden until the skills are switched back on, and "Replay intro" is hidden. The plain-chat tour code is
     // kept so it can be switched back on here.
     const tourEnabled = !isBaseline;
-    const seenKey = isBaseline ? PLAIN_INTRO_SEEN_KEY : INTRO_SEEN_KEY;
-    const tabKey = isBaseline ? PLAIN_TOUR_TAB_KEY : TOUR_TAB_KEY;
+    const seenKey = INTRO_SEEN_KEY;
+    const tabKey = TOUR_TAB_KEY;
     const [tourTab, setTourTab] = useState<string | null>(() => {
-        if (!tourEnabled) return null;
         try { return localStorage.getItem(tabKey); } catch { return null; }
     });
-    const [tourPending, setTourPending] = useState(() => {
-        if (!tourEnabled) return false;
+    // First-run tour still to come. Read regardless of the switch, so turning the skills
+    // on for the first time starts it.
+    const [tourUnseen, setTourPending] = useState(() => {
         try { return !localStorage.getItem(seenKey) && !localStorage.getItem(tabKey); } catch { return false; }
     });
-    const tourActive = !!activeTabId && tourTab === activeTabId;
+    const tourPending = tourEnabled && tourUnseen;
+    const tourActive = tourEnabled && !!activeTabId && tourTab === activeTabId;
     // Text of the guide's last suggested prompt, to tag the user's send as guided in the logs.
     const guidedPromptRef = useRef<string | null>(null);
     const tourStartedRef = useRef(false);
@@ -1836,58 +1854,71 @@ export function BaselineChat({ isBaseline = false }: { isBaseline?: boolean }) {
             <div className="chat-main">
                 {/* Header */}
                 <div className="chat-page-header">
-                    <span className="chat-header-title"><MessageSquare size={14} /> {activeTab?.title || 'New chat'}</span>
-                    {/* Same pair, same order, same icons as the editor toolbar. */}
+                    {showTutorial ? (
+                        <button type="button" className="chat-header-back" onClick={() => setShowTutorial(false)}>
+                            <ArrowLeft size={14} /> Back to chat
+                        </button>
+                    ) : (
+                        <span className="chat-header-title"><MessageSquare size={14} /> <span className="chat-header-title-text">{activeTab?.title || 'New chat'}</span></span>
+                    )}
                     <div className="session-actions">
-                        {SHOW_EDITOR_ENTRANCE && (
-                            <button
-                                className="session-btn"
-                                onClick={() => navigate(isBaseline ? '/editor/plain' : '/editor/scaffold')}
-                                title="Switch to the editor interface"
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={scaffoldsEnabled}
+                            className="scaffold-switch"
+                            onClick={toggleScaffolds}
+                            disabled={busy}
+                            title={busy
+                                ? 'Wait for the reply to finish'
+                                : scaffoldsEnabled ? 'Turn off the scaffolding AI skills' : 'Turn on the scaffolding AI skills'}
+                        >
+                            <span className="scaffold-switch-track"><span className="scaffold-switch-thumb" /></span>
+                            Scaffolding skills
+                        </button>
+                        <HeaderMenu>
+                            {SHOW_EDITOR_ENTRANCE && (
+                                <HeaderMenuItem icon={<FileText size={14} />} onClick={() => navigate('/editor')} title="Switch to the editor interface">
+                                    Editor
+                                </HeaderMenuItem>
+                            )}
+                            {/* Skills on: tutorial for the scaffolding moves, plus a replay of the
+                                conversational intro. Skills off: a cheatsheet of the same seven moves. */}
+                            <HeaderMenuItem
+                                icon={showTutorial ? <X size={14} /> : <HelpCircle size={14} />}
+                                onClick={() => setShowTutorial(v => !v)}
+                                title={isBaseline ? 'A guide to the seven scaffolding moves' : 'How the scaffolding moves work'}
                             >
-                                <FileText size={14} /> Editor
-                            </button>
-                        )}
-                        {/* Scaffold chat: tutorial for the scaffolding moves, plus a replay of the
-                            conversational intro. Plain chat: a cheatsheet of the same seven moves. */}
-                        <button
-                            className="session-btn"
-                            onClick={() => setShowTutorial(v => !v)}
-                            title={isBaseline ? 'A guide to the seven scaffolding moves' : 'How the scaffolding moves work'}
-                        >
-                            {showTutorial
-                                ? <><X size={14} /> {isBaseline ? 'Close Cheatsheet' : 'Close Tutorial'}</>
-                                : <><HelpCircle size={14} /> {isBaseline ? 'Cheatsheet' : 'Tutorial'}</>}
-                        </button>
-                        {tourEnabled && (
-                            <button
-                                className="session-btn"
-                                onClick={replayIntro}
-                                title="Replay the intro conversation"
+                                {showTutorial ? 'Close ' : ''}{isBaseline ? 'Cheatsheet' : 'Tutorial'}
+                            </HeaderMenuItem>
+                            {tourEnabled && (
+                                <HeaderMenuItem icon={<RotateCcw size={14} />} onClick={replayIntro} title="Replay the intro conversation">
+                                    Replay intro
+                                </HeaderMenuItem>
+                            )}
+                            <HeaderMenuItem
+                                icon={<Download size={14} />}
+                                onClick={async () => {
+                                    // Snapshot the final idea (the shared editor body) before export.
+                                    logFinalContent(activeTabId, activeTab?.title || '', activeTab?.content || '');
+                                    const count = await downloadLogs(activeTabId);
+                                    if (count === 0) alert('No log data to download for this idea yet.');
+                                }}
+                                title="Download log data for this idea"
                             >
-                                <RotateCcw size={14} /> Replay intro
-                            </button>
-                        )}
-                        <ExampleMenu onSelect={loadExample} />
-                        <button
-                            className="session-btn"
-                            onClick={async () => {
-                                // Snapshot the final idea (the shared editor body) before export.
-                                logFinalContent(activeTabId, activeTab?.title || '', activeTab?.content || '');
-                                const count = await downloadLogs(activeTabId);
-                                if (count === 0) alert('No log data to download for this idea yet.');
-                            }}
-                            title="Download log data for this idea"
-                        >
-                            <Download size={14} /> Logs
-                        </button>
-                        <button
-                            className="session-btn session-btn--danger"
-                            onClick={handleClearChat}
-                            title="Clear this chat (messages, knowledge graph)"
-                        >
-                            <Trash2 size={14} /> Clear
-                        </button>
+                                Download logs
+                            </HeaderMenuItem>
+                            <div className="header-menu-section">Example ideas</div>
+                            {EXAMPLE_IDEAS.map((ex) => (
+                                <HeaderMenuItem key={ex.title} icon={<Lightbulb size={14} />} onClick={() => { setShowTutorial(false); loadExample(ex); }} title="Load this example in a new chat">
+                                    {ex.title}
+                                </HeaderMenuItem>
+                            ))}
+                            <div className="header-menu-divider" />
+                            <HeaderMenuItem danger icon={<Trash2 size={14} />} onClick={handleClearChat} title="Clear this chat (messages, knowledge graph)">
+                                Clear chat
+                            </HeaderMenuItem>
+                        </HeaderMenu>
                     </div>
                 </div>
 

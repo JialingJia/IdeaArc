@@ -44,9 +44,6 @@ export async function streamIntro(turns: IntroTurn[], h: IntroHandlers, signal?:
 
 export const INTRO_SEEN_KEY = 'scaffoldIntroSeen:v3';
 export const TOUR_TAB_KEY = 'scaffoldTourTab:v1';
-// The plain-chat tour has its own flags, so finishing one never hides the other.
-export const PLAIN_INTRO_SEEN_KEY = 'plainIntroSeen:v1';
-export const PLAIN_TOUR_TAB_KEY = 'plainTourTab:v1';
 
 /** An example idea chip: short title on the chip, fuller description sent as the idea. */
 export interface IntroIdea {

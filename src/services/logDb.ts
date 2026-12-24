@@ -30,7 +30,7 @@ export interface StoredEvent {
     // Which surface (version) produced the event — derived from the route at
     // capture time ('chat' | 'editor' | 'other').
     surface: string;
-    // Study condition — derived from the route ('scaffold' | 'baseline' |
+    // Study condition — the scaffolding switch at capture time ('scaffold' | 'baseline' |
     // 'other'). Orthogonal to `surface`: the 2×2 is version × condition.
     condition: string;
     // The idea node this event belongs to. One idea now spans both surfaces, so

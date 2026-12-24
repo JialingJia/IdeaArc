@@ -35,29 +35,36 @@ import { DocumentEditor } from './components/DocumentEditor';
 import { BaselineChat } from './components/BaselineChat';
 import { ReferencesPanel } from './components/ReferencesPanel';
 
-// The editor surface. In the scaffold condition it carries the full annotation
-// machinery + Configure sidebar; in the plain (baseline) condition `isBaseline`
-// strips every scaffold affordance, leaving a pure rich-text editor with no AI,
-// and the sidebar is not mounted (nothing to configure).
-function EditorWorkspace({ isBaseline = false }: { isBaseline?: boolean }) {
-    // The editor is a plain writing surface — scaffolds are invoked only from the
-    // slash chat composer, so the annotation Configure sidebar is no longer mounted.
+// The editor surface: a plain writing surface, identical whether the scaffolding
+// skills are on or off (they are invoked only from the chat).
+function EditorWorkspace() {
     return (
         <div className="app-container">
-            <DocumentEditor isBaseline={isBaseline} />
+            <DocumentEditor />
         </div>
     );
 }
 
-// The chat surface. Scaffold condition hosts every scaffold as a "skill" armed on
-// the input; plain condition (`isBaseline`) hides all scaffold UI and leaves a
-// plain AI chat (baseline_chat). See BaselineChat.
-function ChatWorkspace({ isBaseline = false }: { isBaseline?: boolean }) {
+// The chat surface. The switch in its header turns the scaffolding skills on
+// (every scaffold as a "/" skill) or off (a plain AI chat). See BaselineChat.
+function ChatWorkspace() {
     return (
         <div className="app-container app-container--chat-only">
-            <BaselineChat isBaseline={isBaseline} />
+            <BaselineChat />
         </div>
     );
+}
+
+// Old per-condition links (/chat/plain, /editor/scaffold, ...) still work: set the
+// switch to the condition the link names, then land on the unified URL.
+function LegacyConditionRedirect({ to, scaffolds }: { to: string; scaffolds: boolean }) {
+    const navigate = useNavigate();
+    const setScaffoldsEnabled = useUiStore(state => state.setScaffoldsEnabled);
+    React.useEffect(() => {
+        setScaffoldsEnabled(scaffolds);
+        navigate(to, { replace: true });
+    }, [to, scaffolds, navigate, setScaffoldsEnabled]);
+    return null;
 }
 
 // A standalone, directly-linkable tutorial page (/tutorial). Unlike the in-workspace
@@ -65,19 +72,21 @@ function ChatWorkspace({ isBaseline = false }: { isBaseline?: boolean }) {
 // as a landing page. Its single call-to-action drops the reader into the chat surface.
 function TutorialWorkspace() {
     const navigate = useNavigate();
+    const setScaffoldsEnabled = useUiStore(state => state.setScaffoldsEnabled);
+    // The tutorial teaches the scaffolding moves, so open the chat with them on.
+    const getStarted = () => { setScaffoldsEnabled(true); navigate('/chat'); };
     return (
         <div className="app-container">
-            <TutorialView variant="chat" onGetStarted={() => navigate('/chat/scaffold')} />
+            <TutorialView variant="chat" onGetStarted={getStarted} />
         </div>
     );
 }
 
-// The floating References panel belongs to both editor conditions: the scaffold
-// editor cites papers directly, and the plain editor can receive inline
-// citations applied from the chat. Neither chat surface uses it.
+// The floating References panel belongs to the editor, which can receive
+// inline citations applied from the chat. The chat surface does not use it.
 function RouteAwareReferences() {
     const { pathname } = useLocation();
-    if (pathname.startsWith('/editor/')) return <ReferencesPanel />;
+    if (pathname.startsWith('/editor')) return <ReferencesPanel />;
     return null;
 }
 
@@ -85,12 +94,13 @@ export default function App() {
     return (
         <BrowserRouter>
             <Routes>
-                <Route path="/" element={<Navigate to="/editor/scaffold" replace />} />
-                {/* 2×2 study conditions: {editor, chat} × {scaffold, plain}. */}
-                <Route path="/editor/scaffold" element={<EditorWorkspace />} />
-                <Route path="/editor/plain" element={<EditorWorkspace isBaseline />} />
-                <Route path="/chat/scaffold" element={<ChatWorkspace />} />
-                <Route path="/chat/plain" element={<ChatWorkspace isBaseline />} />
+                <Route path="/" element={<Navigate to="/chat" replace />} />
+                <Route path="/chat" element={<ChatWorkspace />} />
+                <Route path="/editor" element={<EditorWorkspace />} />
+                <Route path="/chat/scaffold" element={<LegacyConditionRedirect to="/chat" scaffolds />} />
+                <Route path="/chat/plain" element={<LegacyConditionRedirect to="/chat" scaffolds={false} />} />
+                <Route path="/editor/scaffold" element={<LegacyConditionRedirect to="/editor" scaffolds />} />
+                <Route path="/editor/plain" element={<LegacyConditionRedirect to="/editor" scaffolds={false} />} />
                 <Route path="/tutorial" element={<TutorialWorkspace />} />
                 <Route path="/graph" element={<KnowledgeGraphExplorer />} />
             </Routes>
