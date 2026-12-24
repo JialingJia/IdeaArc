@@ -15,12 +15,14 @@ import {
     Bold, Italic, Underline as UnderlineIcon, Heading1, Heading2, Heading3, Sigma,
     List, ListOrdered,
     X as XIcon, FileText, BookOpen, Undo, Redo, PlusCircle, Trash2,
-    MessageSquare, Download
+    MessageSquare, Download, HelpCircle, Lightbulb, ArrowLeft
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
 import { EditorScaffoldLayer, type EditorScaffoldHandlers } from './EditorScaffoldLayer';
 import { ScaffoldSwitch } from './ScaffoldSwitch';
+import { HeaderMenu, HeaderMenuItem } from './HeaderMenu';
+import { EXAMPLE_IDEAS, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 
 import { apiFetch } from '../services/api';
 import { purgeSession } from '../services/session';
@@ -56,6 +58,8 @@ export function DocumentEditor() {
     useEffect(() => useEditorStore.persist.onFinishHydration(() => setHydrated(true)), []);
 
     const trajectoryMarkersVisible = useUiStore(state => state.trajectoryMarkersVisible);
+    const scaffoldsEnabled = useUiStore(state => state.scaffoldsEnabled);
+    const [showTutorial, setShowTutorial] = useState(false);
     const contentOnFocus = useRef<string>('');
     const lastEmitTime = useRef(0);
     // The extensions are created once, so they reach the scaffold layer through a ref.
@@ -252,9 +256,17 @@ export function DocumentEditor() {
         return () => { root?.removeEventListener('click', onClick); };
     }, [editor]);
 
+    // Opens in a new document, so the current one is untouched.
+    const loadExample = (example: ExampleIdea) => {
+        const id = uuidv4();
+        addTab({ id, title: example.title, content: exampleToHtml(example), historyCursor: null });
+        setActiveTab(id);
+        setShowTutorial(false);
+    };
+
     const handleClearSession = async () => {
         if (!activeTabId || !editor) return;
-        if (!window.confirm('Clear this session? This will erase the editor content and the knowledge graph for this idea.')) return;
+        if (!window.confirm('Clear this document? This will erase its text and the knowledge graph for this idea.')) return;
 
         const blank = '<h1>Start your research here...</h1><p></p>';
         editor.commands.setContent(blank);
@@ -357,7 +369,7 @@ export function DocumentEditor() {
                     <div
                         key={tab.id}
                         className={`editor-tab-item ${tab.id === activeTabId ? 'active' : ''}`}
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => { setActiveTab(tab.id); setShowTutorial(false); }}
                     >
                         {tab.isTutorial ? <BookOpen size={14} className="tab-icon" /> : <FileText size={14} className="tab-icon" />}
                         <span className="tab-title">{tab.title || 'Untitled'}</span>
@@ -385,6 +397,7 @@ export function DocumentEditor() {
                         historyCursor: null
                     });
                     setActiveTab(id);
+                    setShowTutorial(false);
                 }}>
                     <PlusCircle size={16} />
                 </button>
@@ -397,7 +410,11 @@ export function DocumentEditor() {
 
                 {/* Toolbar */}
                 <div className="editor-toolbar">
-                    {/* Basic Styling */}
+                    {showTutorial ? (
+                        <button type="button" className="chat-header-back" onClick={() => setShowTutorial(false)}>
+                            <ArrowLeft size={14} /> Back to document
+                        </button>
+                    ) : (
                     <div className="toolbar-group styling-group">
                         <button onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive('bold') ? 'is-active' : ''} title="Bold">
                             <Bold size={16} />
@@ -445,42 +462,54 @@ export function DocumentEditor() {
                             <Redo size={16} />
                         </button>
                     </div>
+                    )}
 
-                    {/* Same pair, same order, same icons as the chat header. */}
+                    {/* Same switch and menu, in the same order, as the chat header. */}
                     <div className="session-actions">
                         <ScaffoldSwitch busy={scaffoldBusy} />
-                        <button
-                            className="session-btn"
-                            onClick={() => navigate('/chat')}
-                            title="Switch to the chat interface"
-                        >
-                            <MessageSquare size={14} /> Chat
-                        </button>
-                        <button
-                            className="session-btn"
-                            onClick={async () => {
-                                // Snapshot the final idea (current editor body) before export.
-                                logFinalContent(activeTabId, activeTab?.title || '', editor?.getHTML() ?? activeTab?.content ?? '');
-                                const count = await downloadLogs(activeTabId);
-                                if (count === 0) alert('No log data to download for this idea yet.');
-                            }}
-                            title="Download log data for this idea"
-                        >
-                            <Download size={14} /> Logs
-                        </button>
-                        <button
-                            className="session-btn session-btn--danger"
-                            onClick={handleClearSession}
-                            title="Clear this session (editor and knowledge graph)"
-                        >
-                            <Trash2 size={14} /> Clear
-                        </button>
+                        <HeaderMenu>
+                            <HeaderMenuItem icon={<MessageSquare size={14} />} onClick={() => navigate('/chat')} title="Switch to the chat interface">
+                                Chat
+                            </HeaderMenuItem>
+                            <HeaderMenuItem
+                                icon={showTutorial ? <XIcon size={14} /> : <HelpCircle size={14} />}
+                                onClick={() => setShowTutorial(v => !v)}
+                                title={scaffoldsEnabled ? 'How the scaffolding moves work' : 'A guide to the seven scaffolding moves'}
+                            >
+                                {showTutorial ? 'Close ' : ''}{scaffoldsEnabled ? 'Tutorial' : 'Cheatsheet'}
+                            </HeaderMenuItem>
+                            <HeaderMenuItem
+                                icon={<Download size={14} />}
+                                onClick={async () => {
+                                    // Snapshot the final idea (current editor body) before export.
+                                    logFinalContent(activeTabId, activeTab?.title || '', editor?.getHTML() ?? activeTab?.content ?? '');
+                                    const count = await downloadLogs(activeTabId);
+                                    if (count === 0) alert('No log data to download for this idea yet.');
+                                }}
+                                title="Download log data for this idea"
+                            >
+                                Download logs
+                            </HeaderMenuItem>
+                            <div className="header-menu-section">Example ideas</div>
+                            {EXAMPLE_IDEAS.map((ex) => (
+                                <HeaderMenuItem key={ex.title} icon={<Lightbulb size={14} />} onClick={() => loadExample(ex)} title="Load this example in a new document">
+                                    {ex.title}
+                                </HeaderMenuItem>
+                            ))}
+                            <div className="header-menu-divider" />
+                            <HeaderMenuItem danger icon={<Trash2 size={14} />} onClick={handleClearSession} title="Clear this document (text, knowledge graph)">
+                                Clear document
+                            </HeaderMenuItem>
+                        </HeaderMenu>
                     </div>
 
                 </div>
 
-                {/* Editor Canvas */}
-                <div className="editor-canvas" style={{ position: 'relative' }}>
+                {showTutorial && <TutorialView variant={scaffoldsEnabled ? 'editor' : 'editor-cheatsheet'} />}
+
+                {/* Editor canvas. Hidden rather than unmounted behind the tutorial, so a
+                    scaffold that is running carries on. */}
+                <div className="editor-canvas" style={{ position: 'relative', display: showTutorial ? 'none' : undefined }}>
                     <EditorScaffoldLayer
                         editor={editor}
                         tabId={activeTab.id}

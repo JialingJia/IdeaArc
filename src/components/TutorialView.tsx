@@ -111,11 +111,11 @@ const GROUP_META: Record<ScaffoldGroup, { label: string; blurb: string }> = {
 
 // The workspace-specific half of the tutorial: what the surface is and how a
 // single scaffold is invoked on it. Everything below this (the seven functions,
-// the trajectory diagram) is shared verbatim between the variants. 'cheatsheet'
-// is the plain chat's version: it has no scaffold UI, so only its intro differs
-// (and it skips the demo video). It deliberately offers no example prompts: the
+// the trajectory diagram) is shared verbatim between the variants. The
+// cheatsheets are for the plain chat and the plain editor: neither has a scaffold UI,
+// so only their intro differs (and they skip the demo video). They deliberately offer no example prompts: the
 // study observes how participants phrase the scaffolds themselves.
-type Variant = 'editor' | 'chat' | 'cheatsheet';
+type Variant = 'editor' | 'chat' | 'cheatsheet' | 'editor-cheatsheet';
 
 export function TutorialView({
     variant = 'editor',
@@ -127,7 +127,7 @@ export function TutorialView({
 }) {
     const [zoomedSrc, setZoomedSrc] = useState<string | null>(null);
     const groups: ScaffoldGroup[] = ['divergent', 'convergent'];
-    const cheatsheet = variant === 'cheatsheet';
+    const cheatsheet = variant === 'cheatsheet' || variant === 'editor-cheatsheet';
 
     return (
         <div className="tutorial-view">
@@ -143,7 +143,19 @@ export function TutorialView({
                     </div>
                 )}
                 <h2 className="tutorial-section-title">What this is</h2>
-                {cheatsheet ? (
+                {variant === 'editor-cheatsheet' ? (
+                    <>
+                        <p className="tutorial-intro">
+                            This is a writing workspace for developing research ideas. You draft and revise
+                            your idea as a normal document.
+                        </p>
+                        <p className="tutorial-intro">
+                            Below are seven <strong>scaffolding moves</strong>, common ways to develop a
+                            research idea. Use them as a guide: whenever one fits where your idea is, try
+                            it in your own writing.
+                        </p>
+                    </>
+                ) : cheatsheet ? (
                     <>
                         <p className="tutorial-intro">
                             This is a chat workspace for developing research ideas. You think your idea out loud
@@ -201,17 +213,20 @@ export function TutorialView({
                         </p>
                         <ol className="tutorial-steps">
                             <li>
-                                <strong>Annotate</strong> — highlight the passage you want to work on. A small
-                                menu of scaffolding moves appears above your selection.
+                                <strong>Invoke</strong> — on an empty line, type <code>/</code> to open the menu
+                                of scaffolding moves, then pick one (arrow keys and Enter, or click).
                             </li>
                             <li>
-                                <strong>Configure</strong> — pick a move to annotate the passage, then refine
-                                its options in the side panel (e.g. which sub-concepts to keep, which papers to
-                                ground in, which critique criteria to apply).
+                                <strong>Set it up</strong> — type your own direction or focus, or pick from the
+                                AI-suggested options that appear. A move works on the paragraph above the line;
+                                to point it somewhere else, <strong>highlight a passage</strong> in the document.
+                                For Synthesize, hover over paragraphs and <strong>select</strong> the ones to
+                                combine; for Elaborate, you can <strong>search papers</strong> to attach.
                             </li>
                             <li>
-                                <strong>Execute</strong> — run it. The result is woven back into your document
-                                as a new version, and your idea's trajectory is recorded so you can revisit any step.
+                                <strong>Execute</strong> — press Enter or <strong>Run</strong>. The result appears as a labeled block in your
+                                document: <strong>Keep</strong> turns it into regular text, and
+                                <strong> Discard</strong> removes it.
                             </li>
                         </ol>
                     </>
@@ -220,7 +235,11 @@ export function TutorialView({
                 {/* The demo video shows the scaffold UI, which the plain chat does not have. */}
                 {!cheatsheet && (
                     <>
-                        <p className="tutorial-intro">See the full flow in action:</p>
+                        <p className="tutorial-intro">
+                            {variant === 'editor'
+                                ? 'See the full flow in action (shown in the chat; the menu works the same way here):'
+                                : 'See the full flow in action:'}
+                        </p>
                         <video
                             className="tutorial-video"
                             src={toolDemo}

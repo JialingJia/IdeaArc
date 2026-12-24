@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 
-// The chat header's "more options" dropdown. Choosing any item closes it, as do
+// The "more options" dropdown of the chat header and the editor toolbar. Choosing any item closes it, as do
 // Escape and a click outside.
 export function HeaderMenu({ children }: { children: ReactNode }) {
     const [open, setOpen] = useState(false);

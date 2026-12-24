@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, RefObject } from 'react';
-import { Send, X, Highlighter, Crosshair, Loader2, Search, ExternalLink, BookOpen, RefreshCw, Check } from 'lucide-react';
+import { Send, Play, X, Highlighter, Crosshair, Loader2, Search, ExternalLink, BookOpen, RefreshCw, Check } from 'lucide-react';
 import type { AnnotationConfig, FunctionType } from '../types';
 import { CRITIQUE_FRAMEWORKS } from '../types';
 import { SKILLS, skillByKey, SKILL_COLORS } from '../skills';
@@ -53,6 +53,13 @@ const INLINE_PLACEHOLDER: Partial<Record<FunctionType, string>> = {
     synthesize: 'what to synthesize, e.g. a unifying framework…',
     decompose: 'pick concepts above, then send…',
 };
+
+/** The same hints worded for the editor: options open below the line, and there is a
+    Run button instead of a message to send. */
+function editorPlaceholder(key: FunctionType): string {
+    const hint = (INLINE_PLACEHOLDER[key] || 'Type…').replace('above', 'below').replace('then send', 'then run');
+    return hint[0].toUpperCase() + hint.slice(1);
+}
 
 // Scaffolds whose inline field is ALSO fillable by picking a generated option, and
 // so needs a provenance tag on every write (study log). The rest of the inline
@@ -645,7 +652,9 @@ export function ScaffoldSlashComposer({
             )}
 
             {/* Breadcrumb (shows when a scaffold is armed and/or a message is targeted) */}
-            {(armed || targetSnippet) && (
+            {/* In the editor the passage is already highlighted in the text, so its chip
+                waits until a scaffold is picked. */}
+            {(armed || (targetSnippet && !inEditor)) && (
                 <div className="slash-breadcrumb" style={{ '--accent': accent } as CSSProperties}>
                     {armed && (
                         <>
@@ -670,6 +679,17 @@ export function ScaffoldSlashComposer({
                                 <X size={11} />
                             </button>
                         </span>
+                    )}
+                    {inEditor && (
+                        <button
+                            type="button"
+                            className="slash-run"
+                            onClick={handleSend}
+                            disabled={sendDisabled}
+                            title={cannotRun ? 'Complete the scaffold’s target step first' : 'Run (Enter)'}
+                        >
+                            <Play size={12} /> Run
+                        </button>
                     )}
                 </div>
             )}
@@ -710,7 +730,7 @@ export function ScaffoldSlashComposer({
             )}
             {armed && (armedSkill === 'frame' || armedSkill === 'decompose') && !needsFocus && (needsGenerate || generating) && (
                 <div className="slash-guide" style={{ '--accent': accent } as CSSProperties}>
-                    {focusText && (
+                    {focusText && !inEditor && (
                         <span className="slash-guide-snippet" title={focusText}>“{focusText.length > 80 ? focusText.slice(0, 80) + '…' : focusText}”</span>
                     )}
                     <span className="slash-guide-status">
@@ -788,21 +808,22 @@ export function ScaffoldSlashComposer({
                     value={inputValue}
                     onChange={e => onTextareaChange(e.target.value)}
                     onKeyDown={onKeyDown}
+                    aria-label={inEditor ? 'Scaffold' : undefined}
                     placeholder={armedSkill
-                        ? (INLINE_PLACEHOLDER[armedSkill] || 'Type…').replace('above', inEditor ? 'below' : 'above')
+                        ? (inEditor ? editorPlaceholder(armedSkill) : INLINE_PLACEHOLDER[armedSkill] || 'Type…')
                         : (noConversation ? 'Type a message to start…' : 'Type a message, or “/” for a scaffold…')}
                     disabled={busy}
                     rows={1}
                 />
-                <button
+                {!inEditor && <button
                     className="slash-send"
                     onClick={handleSend}
                     disabled={sendDisabled}
                     style={{ background: sendDisabled ? '#94a3b8' : accent }}
-                    title={cannotRun ? 'Complete the scaffold’s target step first' : inEditor ? 'Run' : 'Send'}
+                    title={cannotRun ? 'Complete the scaffold’s target step first' : 'Send'}
                 >
                     <Send size={18} />
-                </button>
+                </button>}
             </div>
         </div>
     );

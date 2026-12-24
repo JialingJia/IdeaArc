@@ -4747,22 +4747,88 @@ cite.inline-citation:focus {
 
 /* --- Scaffold composer in the editor ("/" on an empty line) --- */
 .slash-anchor-line { display: none; }
-.editor-slash { margin: 0.6em 0; scroll-margin: 24px; font-size: 15px; line-height: 1.5; cursor: default; }
-/* The menu sits in the text flow under the input, so it pushes the document down
-   instead of covering the passage being worked on. */
+.editor-slash { margin: 1em 0; scroll-margin: 24px; line-height: 1.5; cursor: default; }
 .editor-slash .slash-composer { display: flex; flex-direction: column; }
+.editor-slash button, .editor-slash input { font-family: inherit; }
+.editor-slash .slash-input-row { display: block; }
+/* Typing happens in the document's own text style: no box around it. */
+.tiptap-document .ProseMirror .editor-slash .slash-textarea {
+    display: block;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    font-size: inherit;
+    line-height: 1.7;
+    color: inherit;
+}
+.tiptap-document .ProseMirror .editor-slash .slash-textarea::placeholder { color: #94a3b8; }
+/* The menu sits in the text flow under the line, so it pushes the document down
+   instead of covering the passage being worked on. */
 .tiptap-document .ProseMirror .editor-slash .slash-menu {
     position: static;
     order: 1;
-    margin-top: 8px;
+    margin-top: 6px;
+    max-width: 680px;
     max-height: 340px;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
 }
+/* Once a scaffold is picked, the line becomes a block with the frame of the result
+   it will produce (.scaffold-result): the name on top, Run where Keep will be. */
+.editor-slash-inner.is-armed {
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, #e2e8f0);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 4%, #fff);
+    overflow: hidden;
+}
+.editor-slash .slash-breadcrumb {
+    margin: 0;
+    padding: 6px 8px 6px 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 18%, #e2e8f0);
+}
+.editor-slash .slash-token { font-size: 13px; padding: 2px 7px; }
+.editor-slash .slash-token-root { padding: 2px; }
+.editor-slash .slash-guide,
+.editor-slash .slash-extras { margin: 0; padding: 10px 16px 0; }
+.editor-slash .is-armed .slash-input-row { padding: 10px 16px 12px; }
+.tiptap-document .ProseMirror .editor-slash .is-armed .slash-menu {
+    margin-top: 0;
+    max-width: none;
+    padding: 6px 8px;
+    border: none;
+    border-top: 1px solid color-mix(in srgb, var(--accent) 18%, #e2e8f0);
+    border-radius: 0;
+    box-shadow: none;
+}
+/* The options can't be changed mid-run. */
+.tiptap-document .ProseMirror .editor-slash .is-busy .slash-menu { display: none; }
+.slash-run {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 6px;
+    border: 1px solid #1e293b;
+    background: #1e293b;
+    color: #fff;
+    cursor: pointer;
+}
+.slash-run:hover:not(:disabled) { background: #334155; }
+.slash-run:disabled { background: #e2e8f0; border-color: #e2e8f0; color: #64748b; cursor: not-allowed; }
 .slash-target { background: rgba(59, 130, 246, 0.14); border-radius: 2px; }
+/* Synthesize works on the passages the user selects, not on the target. */
+.ProseMirror:has(.picks-sources) .slash-target { background: none; }
 .editor-slash-status {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 4px 0;
+    padding: 0 16px 10px;
     font-size: 13px;
     color: #64748b;
 }
@@ -4779,7 +4845,7 @@ cite.inline-citation:focus {
     cursor: pointer;
 }
 .editor-slash-status button:hover { background: #f1f5f9; color: #334155; }
-.editor-slash-error { padding: 8px 4px 0; font-size: 13px; color: #b91c1c; }
+.editor-slash-error { padding: 8px 16px 10px; font-size: 13px; color: #b91c1c; }
 
 /* A scaffold's result waiting for Keep or Discard. */
 .scaffold-result {

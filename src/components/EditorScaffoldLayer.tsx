@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MutableRefObject } from 'react';
+import type { CSSProperties, MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -354,7 +354,11 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
             {armedSkill === 'synthesize' && !busy && <PassageSelectLayer editor={editor} items={sources} onToggle={toggleSource} />}
             {createPortal(
                 // Clicking a menu row keeps the cursor in the text box, so Enter still runs.
-                <div onMouseDown={e => { if (!(e.target as HTMLElement).closest('input, textarea, a')) e.preventDefault(); }}>
+                <div
+                    className={`editor-slash-inner${armedSkill ? ' is-armed' : ''}${armedSkill === 'synthesize' ? ' picks-sources' : ''}${busy ? ' is-busy' : ''}`}
+                    style={armedSkill ? { '--accent': skillByKey[armedSkill].color } as CSSProperties : undefined}
+                    onMouseDown={e => { if (!(e.target as HTMLElement).closest('input, textarea, a')) e.preventDefault(); }}
+                >
                     <ScaffoldSlashComposer
                         surface="editor"
                         onExit={exit}
