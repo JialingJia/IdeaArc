@@ -521,7 +521,7 @@ export function DocumentEditor() {
                         onBusyChange={setScaffoldBusy}
                         onDocumentWritten={onScaffoldWrote}
                     />
-                    <EditorContent editor={editor} className="tiptap-document" />
+                    <EditorContent editor={editor} className={`tiptap-document${scaffoldsEnabled ? ' has-slash' : ''}`} />
                 </div>
 
             </>}

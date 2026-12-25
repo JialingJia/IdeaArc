@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 export interface SlashScaffoldState {
@@ -12,6 +12,11 @@ export interface SlashScaffoldState {
 }
 
 export const slashScaffoldKey = new PluginKey<SlashScaffoldState | null>('slashScaffold');
+
+/** Start of the empty line the cursor is on, where "/" opens the composer; null anywhere else. */
+const emptyLineAt = ({ selection: { $from, empty } }: EditorState): number | null =>
+    empty && $from.depth === 1 && $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0
+        ? $from.before() : null;
 
 /**
  * "/" on an empty line opens the scaffold composer in place of that line. The
@@ -49,15 +54,19 @@ export const SlashScaffoldExtension = Extension.create<{ onSlash: (pos: number) 
                 props: {
                     handleKeyDown(view, event) {
                         if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return false;
-                        const { $from, empty } = view.state.selection;
-                        if (!empty || $from.depth !== 1) return false;
-                        if ($from.parent.type.name !== 'paragraph' || $from.parent.content.size > 0) return false;
-                        return onSlash($from.before());
+                        const pos = emptyLineAt(view.state);
+                        return pos !== null && onSlash(pos);
                     },
                     decorations(state) {
                         const value = slashScaffoldKey.getState(state);
-                        const line = value && state.doc.nodeAt(value.pos);
-                        if (!value || !line) return DecorationSet.empty;
+                        if (!value) {
+                            // The hint's text and when it shows are in the CSS (.slash-hint).
+                            const pos = emptyLineAt(state);
+                            return pos === null ? DecorationSet.empty
+                                : DecorationSet.create(state.doc, [Decoration.node(pos, pos + 2, { class: 'slash-hint' })]);
+                        }
+                        const line = state.doc.nodeAt(value.pos);
+                        if (!line) return DecorationSet.empty;
                         const end = value.pos + line.nodeSize;
                         const decos = [
                             Decoration.node(value.pos, end, { class: 'slash-anchor-line' }),

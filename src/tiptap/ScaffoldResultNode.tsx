@@ -20,7 +20,8 @@ export function readAutoResult(attrs: Record<string, any>): AutoResult | null {
 
 export interface ScaffoldResultAttrs {
     resultId: string;
-    functionType: FunctionType | 'auto';
+    /** The scaffold, 'auto' for auto mode, or 'ask' for a plain writing request. */
+    functionType: FunctionType | 'auto' | 'ask';
     /** What the user picked or typed for this run, shown next to the skill's name. */
     summary: string;
     /** Papers this result added to the document's references (removed on Discard). */
@@ -77,7 +78,7 @@ function ScaffoldResultView({ node, extension }: NodeViewProps) {
     return (
         <NodeViewWrapper className="scaffold-result" style={{ '--accent': skill?.color ?? '#64748b' } as CSSProperties}>
             <div className="scaffold-result-head" contentEditable={false}>
-                <span className="scaffold-result-label">{skill?.label ?? 'Scaffold'}</span>
+                <span className="scaffold-result-label">{skill?.label ?? (node.attrs.functionType === 'ask' ? 'Ask AI' : 'Scaffold')}</span>
                 {node.attrs.summary && <span className="scaffold-result-summary" title={node.attrs.summary}>{node.attrs.summary}</span>}
                 <span className="scaffold-result-actions">
                     <button type="button" className="scaffold-result-keep" onClick={() => decide('kept')} title="Turn this into regular text">

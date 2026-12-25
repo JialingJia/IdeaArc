@@ -124,6 +124,16 @@ export interface ScaffoldSlashComposerProps {
     /** Auto mode (when available): whether it is armed, and how to change that.
         The text box then holds the idea to develop. */
     auto?: { armed: boolean; setArmed: (on: boolean) => void; mode: AutoMode; setMode: (mode: AutoMode) => void };
+    /** Editor: plain writing requests. What is typed after "/" is one unless it matches a
+        scaffold; armed, the text box holds the request. */
+    ask?: { armed: boolean; setArmed: (on: boolean) => void; send: (request: string) => void };
+}
+
+/** What was typed after "/", when it names no scaffold (nor auto mode) and so is a plain request. */
+export function plainRequest(input: string, autoAvailable: boolean): string {
+    const text = input.startsWith('/') ? input.slice(1).trim() : '';
+    const typed = text.toLowerCase();
+    return SKILLS.some(s => s.label.toLowerCase().includes(typed)) || (autoAvailable && 'auto'.includes(typed)) ? '' : text;
 }
 
 type CascadeRow = { tag: string; text: string; selected: boolean; pick: () => void; multi: boolean; keepOpen?: boolean };
@@ -133,7 +143,7 @@ export function ScaffoldSlashComposer({
     configFor, skillOptions, skillTheories,
     onSelectSkill, onClearSkill, patchConfig, onGenerateOptions, onRegenerate, onPickConcept, onDecomposeMore,
     targetSnippet, targetId = null, onClearTarget, onSend, textareaRef, elaborateGuide = null, decomposeGuide = null, tourActive = false,
-    surface = 'chat', onExit, auto,
+    surface = 'chat', onExit, auto, ask,
 }: ScaffoldSlashComposerProps) {
     const [menuOpen, setMenuOpen] = useState(surface === 'editor');
     const inEditor = surface === 'editor';
@@ -230,11 +240,20 @@ export function ScaffoldSlashComposer({
     };
 
     // ----- Menu data ---------------------------------------------------------
-    const filter = (!armedSkill && menuOpen && chatInput.startsWith('/')) ? chatInput.slice(1).toLowerCase() : '';
+    const filter = (!armedSkill && menuOpen && chatInput.startsWith('/')) ? chatInput.slice(1).trim().toLowerCase() : '';
     const flatSkills = useMemo(() => SKILLS.filter(s => !filter || s.label.toLowerCase().includes(filter)), [filter]);
 
     const showAuto = !!auto && 'auto'.includes(filter);
     const pickAuto = (text = '') => { closeMenu(); onChatInput(text); auto?.setArmed(true); };
+    // The request's row sits above the scaffolds, at index -1, so Enter on a bare "/"
+    // still picks the first scaffold.
+    const typedRequest = ask && menuOpen && !armedSkill ? plainRequest(chatInput, !!auto) : '';
+    const askActive = !!ask && (hi === -1 || !!typedRequest);
+    const pickAsk = () => {
+        const text = chatInput.slice(1).trim();
+        if (text) { ask?.send(text); return; }
+        closeMenu(); onChatInput(''); ask?.setArmed(true);
+    };
 
     // Option cascade for the armed scaffold (level 2).
     const cascade = useMemo<CascadeRow[] | null>(() => {
@@ -403,6 +422,7 @@ export function ScaffoldSlashComposer({
     const selectSkill = (key: FunctionType) => {
         onChatInput('');
         auto?.setArmed(false);
+        ask?.setArmed(false);
         onSelectSkill(key);
     };
 
@@ -470,10 +490,10 @@ export function ScaffoldSlashComposer({
         if (menuOpen && e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
         if (menuKeyboard) {
             if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(listLen - 1, h + 1)); return; }
-            if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, h - 1)); return; }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(ask && menuLevel === 'skills' ? -1 : 0, h - 1)); return; }
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                if (menuLevel === 'skills') { const s = flatSkills[hi]; if (s) selectSkill(s.key); else if (showAuto) pickAuto(); }
+                if (menuLevel === 'skills') { if (askActive) { pickAsk(); textareaRef.current?.focus(); return; } const s = flatSkills[hi]; if (s) selectSkill(s.key); else if (showAuto) pickAuto(); }
                 else if (cascade) { const row = cascade[hi]; if (row) { row.pick(); if (!row.multi && !row.keepOpen) closeMenu(); } }
                 return;
             }
@@ -484,6 +504,7 @@ export function ScaffoldSlashComposer({
 
     const handleSend = () => {
         if (busy) return;
+        if (ask && (ask.armed || typedRequest)) { ask.send(typedRequest || chatInput.trim()); return; }
         // Panel-free: a target-first scaffold that isn't ready just no-ops; the
         // guidance row tells the user what to do next.
         if (armedSkill && PANEL_REQUIRED.has(armedSkill) && !canRun) return;
@@ -511,7 +532,11 @@ export function ScaffoldSlashComposer({
         <div className="slash-composer">
             {/* Scaffold picker (level 1) */}
             {menuOpen && menuLevel === 'skills' && (
-                <ScaffoldPickerMenu flatSkills={flatSkills} highlightIndex={hi} onHighlight={setHi} onPick={selectSkill} filter={filter} onPickAuto={showAuto ? () => { pickAuto(); textareaRef.current?.focus(); } : undefined} />
+                <ScaffoldPickerMenu
+                    flatSkills={flatSkills} highlightIndex={hi} onHighlight={setHi} onPick={selectSkill} filter={filter}
+                    onPickAuto={showAuto ? () => { pickAuto(); textareaRef.current?.focus(); } : undefined}
+                    ask={ask && { active: askActive, text: chatInput.slice(1).trim(), onHighlight: () => setHi(-1), onPick: () => { pickAsk(); textareaRef.current?.focus(); } }}
+                />
             )}
 
             {/* Option cascade (level 2) */}
@@ -665,8 +690,20 @@ export function ScaffoldSlashComposer({
             {/* Breadcrumb (shows when a scaffold is armed and/or a message is targeted) */}
             {/* In the editor the passage is already highlighted in the text, so its chip
                 waits until a scaffold is picked. */}
-            {(armed || auto?.armed || (targetSnippet && !inEditor)) && (
+            {(armed || auto?.armed || ask?.armed || (targetSnippet && (!inEditor || typedRequest))) && (
                 <div className="slash-breadcrumb" style={{ '--accent': accent } as CSSProperties}>
+                    {ask?.armed && (
+                        <>
+                            <span className="slash-token slash-token-root">/</span>
+                            <span className="slash-token slash-token-skill">Ask AI</span>
+                            <button className="slash-token-btn" title="Back to the menu" onClick={() => {
+                                ask.setArmed(false);
+                                onChatInput('/'); openSkillMenu(); textareaRef.current?.focus();
+                            }}>
+                                <X size={12} />
+                            </button>
+                        </>
+                    )}
                     {auto?.armed && !armed && (
                         <>
                             <span className="slash-token slash-token-root">/</span>
@@ -838,6 +875,7 @@ export function ScaffoldSlashComposer({
                     aria-label={inEditor ? 'Scaffold' : undefined}
                     placeholder={armedSkill
                         ? (inEditor ? editorPlaceholder(armedSkill) : INLINE_PLACEHOLDER[armedSkill] || 'Type…')
+                        : ask?.armed ? 'What should be written here?'
                         : auto?.armed ? (targetSnippet ? `Add a direction, or leave blank to develop ${inEditor ? 'the highlighted passage' : 'the target'}…`
                             : noConversation ? 'Describe the idea to develop…' : 'Describe the idea to develop, or leave blank to use this ' + (inEditor ? 'document…' : 'conversation…'))
                         : (noConversation ? 'Type a message to start…' : 'Type a message, or “/” for a scaffold…')}

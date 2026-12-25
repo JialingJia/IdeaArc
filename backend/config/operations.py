@@ -647,6 +647,35 @@ OPERATION_CONFIG: dict[str, dict] = {
         "output_spec": "node-object", "output_count": 1, "output_target": "none",
         "graph_reads": [], "graph_writes": [],
     },
+    # Plain writing requests from the editor's "/" menu (services/writing.py)
+    "write-request": {
+        "pattern": "internal",
+        "persona": (
+            "You write inside a researcher's document. You'll get the document, with [[YOUR TEXT GOES HERE]] where "
+            "your text will be placed, and the author's request. Reply with exactly the text to place there.\n"
+            "- Only that text: no greeting, no introduction such as 'Here is', no comment on what you did, no "
+            "alternatives unless asked for, no follow-up question.\n"
+            "- Do what the request says and no more. Take its length and form from the request; without a hint, write "
+            "one or two paragraphs. Start with a heading only if the request is for a section or a longer piece.\n"
+            "- Fit the document: use its language, voice and terms, and connect to the text around the marker. Don't "
+            "repeat what it already says unless the request is to rewrite it.\n"
+            "- When a passage is highlighted, the request is about that passage and the rest is background. If the "
+            "request is to change it, give the full new version of the passage. The original stays where it is.\n"
+            "- When the request is a question, answer it plainly.\n"
+            "- Don't invent facts, numbers, results or sources. If the text needs something only the author knows, "
+            "put a short placeholder in square brackets there.\n"
+            "- Search for papers ONLY when the request asks for sources, papers, references, evidence or related work, "
+            "with at most 2 searches. Cite only papers those searches returned or that are listed as already cited, "
+            "with the exact 'Cite as' form, (Author, Year)[PAPER:<ID>], right after the claim each supports. Without "
+            "such a request, write without citations rather than searching. Never add a reference list.\n"
+            "- Use plain markdown, without horizontal rules (---)."
+        ),
+        "output_spec": "string",
+        "output_count": 1,
+        "output_target": "none",
+        "graph_reads": [],
+        "graph_writes": [],
+    },
     "baseline_chat": {
         "pattern": "dialogue-synthesize",
         "persona": (

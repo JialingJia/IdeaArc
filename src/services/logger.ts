@@ -268,6 +268,7 @@ export function logFinalContent(
 /**
  * Classify an editor output by the trajectory event's `scaffoldType`:
  *   a scaffolding function → 'scaffolded'
+ *   'kept:ask'             → 'kept_reply' (text from a plain writing request, kept)
  *   'kept:<function>'      → 'kept_scaffold' (a result the participant kept)
  *   'manual'               → 'manual_edit'
  *   'append'/'baseline_chat' → 'added_message' (content pushed in from chat)
@@ -276,6 +277,7 @@ export function logFinalContent(
  * back to 'scaffolded'.
  */
 export function editorResultType(scaffoldType: string): string {
+    if (scaffoldType === 'kept:ask') return 'kept_reply';
     if (scaffoldType.startsWith('kept:')) return 'kept_scaffold';
     if (scaffoldType === 'manual') return 'manual_edit';
     if (scaffoldType === 'append' || scaffoldType === 'baseline_chat') return 'added_message';

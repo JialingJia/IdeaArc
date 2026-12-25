@@ -41,7 +41,7 @@ export function PassageSelectLayer({ editor, items, onToggle }: Props) {
             let source: SynthSource | null = null;
             const scaffoldOf = (node: PMNode) => {
                 const key = node.attrs.functionType || node.attrs.scaffoldType;
-                return key === 'auto' ? undefined : key || undefined; // an auto run's idea is no single scaffold's
+                return ['auto', 'ask'].includes(key) ? undefined : key || undefined; // no single scaffold wrote it
             };
             editor.state.doc.forEach((node, offset) => {
                 if (editor.view.nodeDOM(offset) !== block) return;

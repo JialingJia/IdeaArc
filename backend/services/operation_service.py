@@ -8,6 +8,7 @@ from services.search_service import fetch_article_abstract, fetch_article_fullte
 from services.graph_service import ingest_paper_unified, _is_real_abstract, ingest_selected_candidates, record_search_candidates, peek_search_candidates
 from services.status_bus import emit_status
 from services.auto_mode import AUTO_OPERATIONS, run_auto_operation
+from services.writing import run_writing_request
 from agents.text_agent import _run_chain, clean_json_string, parse_llm_json
 from agents.dialogue_agent import react_agent
 from config.operations import OPERATION_CONFIG, get_session_history
@@ -768,6 +769,15 @@ def dispatch_operation(graph, operation, cfg, node_content, selected_text, user_
     # -----------------------------------------------------------------------
     if operation in AUTO_OPERATIONS:
         return run_auto_operation(operation, cfg, user_input)
+
+    # -----------------------------------------------------------------------
+    # WRITE — a plain request from the editor, without a scaffold
+    # -----------------------------------------------------------------------
+    if operation == "write-request":
+        return run_writing_request(
+            graph, cfg, user_input, context.get("nodeId", ""),
+            _known_refs_section(_known_refs_from(user_input)), TOOL_STATUS_LABELS,
+        )
 
     # -----------------------------------------------------------------------
     # SUGGEST — propose scaffolding annotations across the document

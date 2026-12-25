@@ -9,17 +9,18 @@ import { v4 as uuidv4 } from 'uuid';
 import { autoModeAvailable, type AutoAnswer, type AutoMode, type AutoRun } from '../autoRun';
 import { startAutoRun } from '../autoRunSession';
 import { AutoEvaluation, type IdeaEvaluation } from './AutoEvaluation';
-import { ScaffoldSlashComposer } from './ScaffoldSlashComposer';
+import { ScaffoldSlashComposer, plainRequest } from './ScaffoldSlashComposer';
 import { PassageSelectLayer, blockText } from './PassageSelectLayer';
 import { useScaffoldSession } from '../hooks/useScaffoldSession';
 import { scaffoldOutputToHtml, scaffoldSelection } from '../scaffoldRun';
+import { runWritingRequest } from '../writingRequest';
 import { apiFetch, runAgentOperation } from '../services/api';
 import { logOutputRender, logScaffoldDecision, logUserInput } from '../services/logger';
 import { skillByKey } from '../skills';
 import { useAutoRuns } from '../store/useAutoRuns';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
-import { replaceAutoRunHtml, type AutoRunAction } from '../tiptap/AutoRunNode';
+import { replaceAutoRunHtml, type AutoRunAction, type RunMode } from '../tiptap/AutoRunNode';
 import { slashScaffoldKey, type SlashScaffoldState } from '../tiptap/SlashScaffoldExtension';
 import { readAutoResult, scaffoldResultHtml, type ResultDecision } from '../tiptap/ScaffoldResultNode';
 import type { FunctionType, RefEntry, SynthSource } from '../types';
@@ -46,7 +47,7 @@ interface Props {
 // earlier version of the editor collapsed.
 const isOwnText = (node: PMNode) => !['scaffoldResult', 'autoRun'].includes(node.type.name) && !node.attrs?.superseded;
 
-/** What controls an auto run in progress; what it shows is in useAutoRuns. */
+/** What controls a run in progress (auto mode or a writing request); what it shows is in useAutoRuns. */
 interface LiveAuto {
     controller: AbortController;
     tabId: string;
@@ -78,6 +79,8 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
     const [autoAvailable] = useState(autoModeAvailable);
     const [autoArmed, setAutoArmed] = useState(false);
     const [autoMode, setAutoMode] = useState<AutoMode>('auto');
+    // A plain writing request; it runs as a block of its own too.
+    const [askArmed, setAskArmed] = useState(false);
     const autoRuns = useRef(new Map<string, LiveAuto>());
     const autoRunning = useAutoRuns(s => Object.values(s.runs).some(r => r.live && r.tabId === tabId));
     // The tab whose document the editor holds; behind `tabId` for a moment on a switch.
@@ -115,6 +118,15 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
             i = end;
         }
         return parts;
+    };
+    /** The document around a position, for text to be written there. */
+    const documentAround = (pos: number) => {
+        const parts: { before: string[]; after: string[] } = { before: [], after: [] };
+        editor.state.doc.forEach((node, offset) => {
+            const text = isOwnText(node) && offset !== pos ? blockText(node) : '';
+            if (text) parts[offset < pos ? 'before' : 'after'].push(node.type.name === 'heading' ? `${'#'.repeat(node.attrs.level)} ${text}` : text);
+        });
+        return { before: parts.before.join('\n\n'), after: parts.after.join('\n\n') };
     };
     // Synthesize combines the passages the user selects, so it has no single target.
     const context = () => ({
@@ -163,6 +175,7 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
         setStatus('');
         setError('');
         setAutoArmed(false);
+        setAskArmed(false);
         session.reset();
         setPlugin(null);
     };
@@ -355,15 +368,36 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editor]);
 
-    const armAuto = (on: boolean) => {
-        setAutoArmed(on);
-        setError('');
-        if (on === autoArmed || highlightedRef.current) return;
-        // Auto mode finds the idea itself, unless the user pointed at a passage. The
-        // single scaffolds go back to the paragraph above.
+    // Auto mode and writing requests read the whole document, unless the user pointed at a
+    // passage. The single scaffolds work on the paragraph above.
+    const readsDocument = open && !armedSkill && (autoArmed || askArmed || !!plainRequest(input, autoAvailable));
+    const readDocumentRef = useRef(false);
+    useEffect(() => {
+        const changed = readsDocument !== readDocumentRef.current;
+        readDocumentRef.current = readsDocument;
+        if (!open || !changed || highlightedRef.current) return;
         const pos = slashScaffoldKey.getState(editor.state)?.pos;
-        const passage = on || pos === undefined ? null : passageAbove(pos);
+        const passage = readsDocument || pos === undefined ? null : passageAbove(pos);
         retarget(passage?.text ?? null, passage);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, readsDocument]);
+
+    // A run collects its papers under its own id, so runs on different ideas don't share
+    // them. The link lets clearing the document remove them too.
+    const linkRun = (runId: string) => {
+        apiFetch('/api/graph/link-batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceId: runId, targetIds: [tabId], edgeType: 'spawned_from' }),
+        }).catch(err => console.error('Failed to link the run to its document:', err));
+    };
+    /** Add a result's papers to the document's references; returns the ids that are new. */
+    const addReferences = (refs: RefEntry[]) => {
+        const before = getTab()?.references || [];
+        const known = new Set(before.map(r => r.paperId));
+        const added = refs.map(r => r.paperId).filter(id => !known.has(id));
+        if (added.length) saveReferences(tabId, mergeReferences(before, refs));
+        return added;
     };
 
     // `messages` is a copy of the document as it is now: what is written while the agent
@@ -381,13 +415,7 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
         let view: { run: AutoRun; refs: RefEntry[] } = { run: { status: 'running', mode, steps: [] }, refs };
         const show = (isLive: boolean) => holdCaret(() => setRun(runId, { tabId, ...view, live: isLive }));
         show(true);
-        // The run collects its papers under its own id, so runs on different ideas don't
-        // share them. The link lets clearing the document remove them too.
-        apiFetch('/api/graph/link-batch', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sourceId: runId, targetIds: [tabId], edgeType: 'spawned_from' }),
-        }).catch(err => console.error('Failed to link the auto run to its document:', err));
+        linkRun(runId);
         const resultId = uuidv4();
         const { run: finished, final } = await startAutoRun({
             mode, request: typed, messages: messages.map(m => ({ ...m, refs })), title, nodeId: runId, signal: live.controller.signal,
@@ -406,30 +434,59 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
             else setRun(runId, null);
             return;
         }
-        const before = getTab()?.references || [];
-        const known = new Set(before.map(r => r.paperId));
-        const addedRefs = final.refs.map(r => r.paperId).filter(id => !known.has(id));
-        if (addedRefs.length) saveReferences(tabId, mergeReferences(before, final.refs));
+        const addedRefs = addReferences(final.refs);
         placeIdea(runId, scaffoldResultHtml({
             resultId, functionType: 'auto', summary: '', addedRefs,
             auto: { ...view, aiWeakOn: final.weakOn },
         }, final.html));
         setRun(runId, null);
     };
+    /** Write what the user asked for. Like an auto run, it only knows the document as it is now. */
+    const startRequest = async (runId: string, request: string, passage: string, pos: number) => {
+        const { setRun } = useAutoRuns.getState();
+        const around = documentAround(pos);
+        const refs = getTab()?.references || [];
+        const title = getTab()?.title || '';
+        const live: LiveAuto = { controller: new AbortController(), tabId, answer: null };
+        autoRuns.current.set(runId, live);
+        logUserInput(tabId, title, { query: request, annotation: passage, scaffold: 'ask' });
+        const show = (status: AutoRun['status'], activity = '') =>
+            holdCaret(() => setRun(runId, { tabId, refs, run: { mode: 'auto', status, activity, steps: [] }, live: status === 'running' }));
+        show('running', 'Writing…');
+        linkRun(runId);
+        try {
+            const { html, citedRefs } = await runWritingRequest({
+                request, passage, ...around, refs, nodeId: runId, signal: live.controller.signal,
+                onStatus: text => { if (!live.dropped && !live.controller.signal.aborted) show('running', text); },
+            });
+            live.controller.signal.throwIfAborted();
+            const resultId = uuidv4();
+            logOutputRender(tabId, title, { response: visibleText(html), resultType: 'plain', scaffold: 'ask', resultId });
+            autoRuns.current.delete(runId);
+            const addedRefs = addReferences(citedRefs);
+            placeIdea(runId, scaffoldResultHtml({ resultId, functionType: 'ask', summary: request, addedRefs }, html));
+            setRun(runId, null);
+        } catch (err) {
+            const stopped = live.controller.signal.aborted;
+            if (!stopped) console.error('Writing request failed:', err);
+            if (autoRuns.current.get(runId) === live) autoRuns.current.delete(runId);
+            if (getTab()) show(stopped ? 'stopped' : 'failed');
+            else setRun(runId, null);
+        }
+    };
     const contextOf = (passage: string) => (passage ? [{ role: 'user' as const, text: passage }] : documentParts());
 
     /** Put a run where the composer is, and the cursor below it, ready to write on. */
-    const runAuto = () => {
+    const runAsBlock = (mode: RunMode, typed: string) => {
         const pos = slashScaffoldKey.getState(editor.state)?.pos;
         const line = pos === undefined ? null : editor.state.doc.nodeAt(pos);
-        const typed = input.trim();
-        const passage = target ?? '';
+        const passage = (highlightedRef.current && target) || '';
         const messages = contextOf(passage);
-        if (pos === undefined || !line || (!typed && !messages.length)) return;
+        if (pos === undefined || !line || (!typed && (mode === 'ask' || !messages.length))) return;
         const runId = uuidv4();
         close();
         const { schema, tr } = editor.state;
-        tr.replaceWith(pos, pos + line.nodeSize, schema.nodes.autoRun.create({ runId, mode: autoMode, request: typed, target: passage }));
+        tr.replaceWith(pos, pos + line.nodeSize, schema.nodes.autoRun.create({ runId, mode, request: typed, target: passage }));
         const next = tr.doc.nodeAt(pos + 1);
         if (!next) tr.insert(pos + 1, schema.nodes.paragraph.create());
         const canWrite = !next || (next.type.name === 'paragraph' && !next.content.size);
@@ -438,7 +495,8 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
         const html = editor.getHTML();
         useEditorStore.getState().updateTabContent(tabId, html);
         onDocumentWritten(html);
-        startRun(runId, autoMode, typed, passage, messages);
+        if (mode === 'ask') startRequest(runId, typed, passage, pos);
+        else startRun(runId, mode, typed, passage, messages);
         if (canWrite) editor.view.focus();
     };
 
@@ -454,6 +512,7 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
         if (pos === null || live) return;
         if (action === 'retry') {
             const { mode, request, target: passage } = editor.state.doc.nodeAt(pos)!.attrs;
+            if (mode === 'ask') { startRequest(runId, request, passage, pos); return; }
             const messages = contextOf(passage);
             if (request || messages.length) startRun(runId, mode, request, passage, messages);
             return;
@@ -467,7 +526,7 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
     };
 
     const run = async () => {
-        if (autoArmed && !armedSkill) { runAuto(); return; }
+        if (autoArmed && !armedSkill) { runAsBlock(autoMode, input.trim()); return; }
         const key = armedSkill;
         if (!key || busy) return;
         const skill = skillByKey[key];
@@ -500,11 +559,7 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
             if (data.payload?.output == null || !plain) throw new Error('The scaffold returned nothing');
             if (!getTab()) return; // the document was closed meanwhile
 
-            const before = getTab()?.references || [];
-            const refs = citedRefs.length ? citedRefs : payloadRefs;
-            const known = new Set(before.map(r => r.paperId));
-            const addedRefs = refs.map(r => r.paperId).filter(id => !known.has(id));
-            if (addedRefs.length) saveReferences(tabId, mergeReferences(before, refs));
+            const addedRefs = addReferences(citedRefs.length ? citedRefs : payloadRefs);
 
             const resultId = uuidv4();
             logOutputRender(tabId, title, { response: plain, resultType: 'scaffolded', scaffold: key, resultId });
@@ -535,7 +590,7 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
         });
         if (!found) return;
         const { pos, node } = found as { pos: number; node: PMNode };
-        const scaffold = node.attrs.functionType as FunctionType | 'auto';
+        const scaffold = node.attrs.functionType as FunctionType | 'auto' | 'ask';
         const tab = getTab();
         const stateBefore = editor.getHTML();
         const auto = scaffold === 'auto' ? { ratings: ratings ?? {}, aiWeakOn: readAutoResult(node.attrs)?.aiWeakOn ?? null } : null;
@@ -546,13 +601,19 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
         if (decision === 'kept') {
             // Unwrap into regular text; the paragraphs remember which scaffold wrote them.
             tr.replaceWith(pos, pos + node.nodeSize, node.content);
-            tr.doc.nodesBetween(pos, pos + node.content.size, (child, childPos) => {
+            if (scaffold !== 'ask') tr.doc.nodesBetween(pos, pos + node.content.size, (child, childPos) => {
                 if (childPos >= pos && ['paragraph', 'heading'].includes(child.type.name)) {
                     tr.setNodeMarkup(childPos, undefined, { ...child.attrs, scaffoldType: scaffold, scaffoldId: resultId });
                 }
             });
         } else {
+            const isEmptyLine = (n: PMNode | null) => n?.type.name === 'paragraph' && !n.content.size;
+            const $pos = tr.doc.resolve(pos);
             tr.delete(pos, pos + node.nodeSize);
+            // A discarded request leaves the empty line it was typed on, unless there is one already.
+            if (scaffold === 'ask' && !isEmptyLine($pos.nodeBefore) && !isEmptyLine(tr.doc.nodeAt(pos))) {
+                tr.insert(pos, editor.state.schema.nodes.paragraph.create());
+            }
         }
         editor.view.dispatch(tr);
 
@@ -599,12 +660,13 @@ export function EditorScaffoldLayer({ editor, tabId, handlersRef, onBusyChange, 
             {createPortal(
                 // Clicking a menu row keeps the cursor in the text box, so Enter still runs.
                 <div
-                    className={`editor-slash-inner${armedSkill || autoArmed ? ' is-armed' : ''}${autoArmed ? ' is-auto' : ''}${armedSkill === 'synthesize' ? ' picks-sources' : ''}${busy ? ' is-busy' : ''}`}
+                    className={`editor-slash-inner${armedSkill || autoArmed || askArmed ? ' is-armed' : ''}${autoArmed || askArmed ? ' is-auto' : ''}${armedSkill === 'synthesize' ? ' picks-sources' : ''}${busy ? ' is-busy' : ''}`}
                     style={armedSkill ? { '--accent': skillByKey[armedSkill].color } as CSSProperties : undefined}
                     onMouseDown={e => { if (!(e.target as HTMLElement).closest('input, textarea, a')) e.preventDefault(); }}
                 >
                     <ScaffoldSlashComposer
-                        auto={autoAvailable ? { armed: autoArmed, setArmed: armAuto, mode: autoMode, setMode: setAutoMode } : undefined}
+                        auto={autoAvailable ? { armed: autoArmed, setArmed: on => { setAutoArmed(on); setError(''); }, mode: autoMode, setMode: setAutoMode } : undefined}
+                        ask={{ armed: askArmed, setArmed: setAskArmed, send: request => runAsBlock('ask', request) }}
                         surface="editor"
                         onExit={exit}
                         armedSkill={armedSkill}

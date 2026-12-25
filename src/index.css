@@ -4749,6 +4749,14 @@ cite.inline-citation:focus {
 
 /* --- Scaffold composer in the editor ("/" on an empty line) --- */
 .slash-anchor-line { display: none; }
+/* Says what "/" does, on the empty line the cursor is on. Takes no space, so nothing moves when typing starts. */
+.tiptap-document.has-slash .slash-hint::before {
+    content: 'Write, or type "/" to ask AI or use a scaffold';
+    float: left;
+    height: 0;
+    color: #94a3b8;
+    pointer-events: none;
+}
 .editor-slash { margin: 1em 0; scroll-margin: 24px; line-height: 1.5; cursor: default; }
 .editor-slash .slash-composer { display: flex; flex-direction: column; }
 .editor-slash button, .editor-slash input { font-family: inherit; }
