@@ -15,12 +15,14 @@ interface Props {
     live: boolean;
     /** Keep the AI's verdict on the final idea back until the user has given theirs. */
     hideVerdict: boolean;
-    onStop: () => void;
+    onStop?: () => void;
     /** Guided mode: the user's answer to the pick the run is waiting for. */
-    onAnswer: (answer: AutoAnswer) => void;
+    onAnswer?: (answer: AutoAnswer) => void;
     /** The reader opened a step: stop scrolling along with the run. */
-    onInspect: () => void;
+    onInspect?: () => void;
 }
+
+const noop = () => {};
 
 function outcome(run: AutoRun, live: boolean, hideVerdict: boolean): string {
     if (live) return run.activity || 'Working…';
@@ -147,7 +149,7 @@ function Brief({ brief, onInspect }: { brief: AutoBrief; onInspect: () => void }
 
 /** An auto run in the chat: a light cascade of steps (run → move → result), each
     collapsed to one line until it is opened. */
-export const AutoRunBlock = memo(function AutoRunBlock({ run, sessionRefs, live, hideVerdict, onStop, onAnswer, onInspect }: Props) {
+export const AutoRunBlock = memo(function AutoRunBlock({ run, sessionRefs, live, hideVerdict, onStop, onAnswer = noop, onInspect = noop }: Props) {
     const [open, setOpen] = useState(true);
     return (
         <div className="auto-run">

@@ -238,12 +238,12 @@ export function visibleText(html: string): string {
     return (doc.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** Document HTML minus the scaffold results still waiting for Keep or Discard: they
+/** Document HTML minus auto runs and the scaffold results still waiting for Keep or Discard: they
     aren't part of the participant's idea until they are kept. */
 export function withoutPendingResults(html: string): string {
-    if (!html.includes('data-type="scaffold-result"')) return html;
+    if (!/data-type="scaffold-result"|data-auto-run=/.test(html)) return html;
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    doc.querySelectorAll('[data-type="scaffold-result"]').forEach(el => el.remove());
+    doc.querySelectorAll('[data-type="scaffold-result"], [data-auto-run]').forEach(el => el.remove());
     return doc.body.innerHTML;
 }
 

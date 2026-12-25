@@ -1,19 +1,31 @@
-import type { CSSProperties } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { Check, X } from 'lucide-react';
+import type { AutoRun } from '../autoRun';
+import { AutoEvaluation } from '../components/AutoEvaluation';
+import { AutoRunBlock } from '../components/AutoRunBlock';
 import { skillByKey } from '../skills';
-import type { FunctionType } from '../types';
+import type { FunctionType, RefEntry } from '../types';
 
 export type ResultDecision = 'kept' | 'discarded';
 
+/** An auto run stored with its final idea, until the idea is kept or discarded. */
+export interface AutoResult { run: AutoRun; refs: RefEntry[]; aiWeakOn: string[] | null }
+
+export function readAutoResult(attrs: Record<string, any>): AutoResult | null {
+    if (!attrs.auto) return null;
+    try { return JSON.parse(attrs.auto); } catch { return null; }
+}
+
 export interface ScaffoldResultAttrs {
     resultId: string;
-    functionType: FunctionType;
+    functionType: FunctionType | 'auto';
     /** What the user picked or typed for this run, shown next to the skill's name. */
     summary: string;
     /** Papers this result added to the document's references (removed on Discard). */
     addedRefs: string[];
+    auto?: AutoResult;
 }
 
 const HTML_ATTRS: Record<string, string> = {
@@ -21,18 +33,42 @@ const HTML_ATTRS: Record<string, string> = {
     functionType: 'data-function-type',
     summary: 'data-summary',
     addedRefs: 'data-added-refs',
+    auto: 'data-auto',
 };
 
 /** The HTML of an undecided result, as stored in the document. */
-export function scaffoldResultHtml({ resultId, functionType, summary, addedRefs }: ScaffoldResultAttrs, bodyHtml: string): string {
+export function scaffoldResultHtml({ resultId, functionType, summary, addedRefs, auto }: ScaffoldResultAttrs, bodyHtml: string): string {
     const el = document.createElement('div');
     el.setAttribute('data-type', 'scaffold-result');
     el.setAttribute('data-result-id', resultId);
     el.setAttribute('data-function-type', functionType);
     el.setAttribute('data-summary', summary);
     el.setAttribute('data-added-refs', JSON.stringify(addedRefs));
+    if (auto) el.setAttribute('data-auto', JSON.stringify(auto));
     // Body HTML comes from our own markdown renderer; the editor's schema filters it.
-    return el.outerHTML.replace('></div>', `>${bodyHtml}</div>`);
+    return `${el.outerHTML.slice(0, -'</div>'.length)}${bodyHtml}</div>`;
+}
+
+/** An auto run's final idea: the steps on top, the evaluation with Keep/Discard below. */
+function AutoResultView({ node, extension }: NodeViewProps) {
+    const result = useMemo(() => readAutoResult(node.attrs), [node.attrs.auto]);
+    return (
+        <NodeViewWrapper className="scaffold-result is-auto">
+            {result && (
+                <div className="auto-result-steps" contentEditable={false}>
+                    <AutoRunBlock run={result.run} sessionRefs={result.refs} live={false} hideVerdict />
+                </div>
+            )}
+            <NodeViewContent className="scaffold-result-body" />
+            <div className="auto-result-eval" contentEditable={false}>
+                <AutoEvaluation
+                    id={node.attrs.resultId}
+                    aiWeakOn={result?.aiWeakOn ?? null}
+                    onDecide={(decision, ratings) => extension.options.onDecide(node.attrs.resultId, decision, ratings)}
+                />
+            </div>
+        </NodeViewWrapper>
+    );
 }
 
 function ScaffoldResultView({ node, extension }: NodeViewProps) {
@@ -62,7 +98,7 @@ function ScaffoldResultView({ node, extension }: NodeViewProps) {
  * document with Keep and Discard. It is part of the document, so it survives a
  * reload and can be edited before it is kept.
  */
-export const ScaffoldResultNode = Node.create<{ onDecide: (resultId: string, decision: ResultDecision) => void }>({
+export const ScaffoldResultNode = Node.create<{ onDecide: (resultId: string, decision: ResultDecision, ratings?: Record<string, number>) => void }>({
     name: 'scaffoldResult',
     group: 'block',
     content: 'block+',
@@ -86,6 +122,6 @@ export const ScaffoldResultNode = Node.create<{ onDecide: (resultId: string, dec
         return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'scaffold-result' }), 0];
     },
     addNodeView() {
-        return ReactNodeViewRenderer(ScaffoldResultView);
+        return ReactNodeViewRenderer(props => (props.node.attrs.functionType === 'auto' ? <AutoResultView {...props} /> : <ScaffoldResultView {...props} />));
     },
 });

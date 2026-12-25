@@ -39,11 +39,15 @@ export function PassageSelectLayer({ editor, items, onToggle }: Props) {
             while (block && block.parentElement !== dom) block = block.parentElement;
             if (!block) return;
             let source: SynthSource | null = null;
+            const scaffoldOf = (node: PMNode) => {
+                const key = node.attrs.functionType || node.attrs.scaffoldType;
+                return key === 'auto' ? undefined : key || undefined; // an auto run's idea is no single scaffold's
+            };
             editor.state.doc.forEach((node, offset) => {
                 if (editor.view.nodeDOM(offset) !== block) return;
                 const text = blockText(node);
                 // The text is the identity: positions shift when the document is edited.
-                if (text) source = { id: text, text, functionType: node.attrs.functionType || node.attrs.scaffoldType || undefined };
+                if (text) source = { id: text, text, functionType: scaffoldOf(node) };
             });
             if (!source) { setHover(null); return; }
             const rect = block.getBoundingClientRect();

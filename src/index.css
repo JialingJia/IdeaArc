@@ -3637,7 +3637,7 @@ cite.inline-citation:focus {
 
 /* Scaffold fold title — a soft, caption-like label above a replaced sentence,
    instead of a full heading. Output subsections use <h4> and are unaffected. */
-.tiptap-document .ProseMirror h3[data-scaffold-type] {
+.tiptap-document .ProseMirror h3[data-scaffold-type]:not([data-scaffold-type="auto"]) {
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -4774,7 +4774,7 @@ cite.inline-citation:focus {
     order: 1;
     margin-top: 6px;
     max-width: 680px;
-    max-height: 340px;
+    max-height: 420px;
     border-radius: 8px;
     box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
 }
@@ -5003,7 +5003,7 @@ cite.inline-citation:focus {
 .idea-eval-title { display: flex; align-items: baseline; gap: 8px; font-weight: 600; color: #1e293b; }
 .idea-eval-title span { font-weight: 400; font-size: 13px; color: #64748b; }
 .idea-eval-title .idea-eval-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.idea-eval-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2px 32px; margin: 8px 0 0; }
+.idea-eval-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(260px, 40%), 1fr)); gap: 2px 32px; margin: 8px 0 0; }
 .idea-eval fieldset { display: flex; align-items: center; min-width: 0; margin: 0; padding: 0; border: none; }
 .idea-eval legend { float: left; width: 96px; padding: 0; }
 .idea-eval label { position: relative; width: 28px; padding: 3px 0; border-radius: 6px; text-align: center; color: #64748b; cursor: pointer; }
@@ -5022,3 +5022,36 @@ cite.inline-citation:focus {
 .idea-eval dt { width: 96px; flex-shrink: 0; }
 .idea-eval dd { margin: 0; color: #1e293b; }
 .idea-eval dd span { margin-left: 14px; color: #64748b; }
+
+/* Auto mode in the editor: each run is a block, and its steps then sit on top of
+   the final idea it produced. The document's own list and link styles don't apply to it. */
+.scaffold-result.is-auto { --accent: #94a3b8; background: #fff; }
+.editor-slash-inner.is-auto { --accent: #94a3b8; background: #fff; }
+.auto-result-steps { padding: 8px 14px; }
+.scaffold-result .auto-result-steps { border-bottom: 1px solid #e2e8f0; user-select: none; }
+.auto-result-eval { padding: 0 16px 14px; }
+.tiptap-document .ProseMirror .auto-steps { list-style: none; margin: 2px 0 0 7px; padding: 0 0 0 14px; }
+.tiptap-document .ProseMirror .auto-step { margin: 0; line-height: 1.5; color: inherit; }
+.auto-run-node { margin: 1em 0; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; user-select: none; }
+.auto-run-node.ProseMirror-selectednode,
+.ProseMirror-selectednode > .auto-run-node { outline: 2px solid #94a3b8; }
+.auto-run-ended { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; color: #64748b; }
+.auto-run-ended span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auto-run-ended button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: none; border-radius: 6px; background: none; font: inherit; color: #475569; cursor: pointer; }
+.auto-run-ended button:hover { background: #f1f5f9; }
+/* What the AI thought of an idea, shown once the user has kept or discarded it. */
+.editor-card {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 40;
+    width: min(340px, calc(100vw - 48px));
+    padding: 12px 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+}
+.editor-card .idea-eval { padding: 0; border: none; }
+.editor-card .idea-eval-title { padding-right: 24px; }
+.editor-card-close { position: absolute; top: 12px; right: 12px; padding: 2px; border: none; background: none; color: #64748b; cursor: pointer; }

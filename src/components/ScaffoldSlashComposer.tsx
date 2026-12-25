@@ -121,7 +121,7 @@ export interface ScaffoldSlashComposerProps {
     surface?: 'chat' | 'editor';
     /** Editor: close the composer. `text` is what the user typed that wasn't a skill. */
     onExit?: (text: string) => void;
-    /** Auto mode (chat only, when available): whether it is armed, and how to change that.
+    /** Auto mode (when available): whether it is armed, and how to change that.
         The text box then holds the idea to develop. */
     auto?: { armed: boolean; setArmed: (on: boolean) => void; mode: AutoMode; setMode: (mode: AutoMode) => void };
 }
@@ -675,7 +675,10 @@ export function ScaffoldSlashComposer({
                                     <button key={mode} type="button" aria-pressed={auto.mode === mode} title={hint} onClick={() => auto.setMode(mode)}>{label}</button>
                                 ))}
                             </span>
-                            <button className="slash-token-btn" title="Clear auto mode" onClick={() => auto.setArmed(false)}>
+                            <button className="slash-token-btn" title="Clear auto mode" onClick={() => {
+                                auto.setArmed(false);
+                                if (inEditor) { onChatInput('/'); openSkillMenu(); textareaRef.current?.focus(); }
+                            }}>
                                 <X size={12} />
                             </button>
                         </>
@@ -835,8 +838,8 @@ export function ScaffoldSlashComposer({
                     aria-label={inEditor ? 'Scaffold' : undefined}
                     placeholder={armedSkill
                         ? (inEditor ? editorPlaceholder(armedSkill) : INLINE_PLACEHOLDER[armedSkill] || 'Type…')
-                        : auto?.armed ? (targetSnippet ? 'Add a direction, or leave blank to develop the target…'
-                            : noConversation ? 'Describe the idea to develop…' : 'Describe the idea to develop, or leave blank to use this conversation…')
+                        : auto?.armed ? (targetSnippet ? `Add a direction, or leave blank to develop ${inEditor ? 'the highlighted passage' : 'the target'}…`
+                            : noConversation ? 'Describe the idea to develop…' : 'Describe the idea to develop, or leave blank to use this ' + (inEditor ? 'document…' : 'conversation…'))
                         : (noConversation ? 'Type a message to start…' : 'Type a message, or “/” for a scaffold…')}
                     disabled={busy}
                     rows={1}

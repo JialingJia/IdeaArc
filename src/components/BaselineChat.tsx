@@ -18,7 +18,8 @@ import { scaffoldSelection, scaffoldOutputToHtml } from '../scaffoldRun';
 import { ScaffoldSlashComposer } from './ScaffoldSlashComposer';
 import { AutoRunBlock } from './AutoRunBlock';
 import { AutoEvaluation } from './AutoEvaluation';
-import { autoModeAvailable, runAutoMode, type AutoAnswer, type AutoMode } from '../autoRun';
+import { startAutoRun } from '../autoRunSession';
+import { autoModeAvailable, type AutoAnswer, type AutoMode } from '../autoRun';
 import { useUiStore } from '../store/useUiStore';
 import { apiFetch, runAgentOperation } from '../services/api';
 import { purgeSession, recordSessionTurns } from '../services/session';
@@ -946,37 +947,19 @@ export function BaselineChat() {
         setAutoLiveId(runId);
         setIsLoading(true);
         try {
-            const { run, final } = await runAutoMode({
-                mode,
-                request: typed, messages, title: title === NEW_CHAT_TITLE ? '' : title, nodeId: runId, signal: controller.signal,
-                call: async (body, onStatus, signal) => {
-                    const data = await runAgentOperation(body, onStatus, signal);
-                    if (data.graphDelta) useUiStore.getState().setGraphDelta(data.graphDelta);
-                    return data;
-                },
+            const finalId = uuidv4();
+            const { final } = await startAutoRun({
+                mode, request: typed, messages, title: title === NEW_CHAT_TITLE ? '' : title, nodeId: runId, signal: controller.signal,
+                tabId, tabTitle: title, finalId,
                 onChange: (autoRun, refsStructured) =>
                     setHist(prev => prev.map(m => (m.id === runId ? { ...m, autoRun, refsStructured } : m))),
-                choose: async (choice) => {
-                    const answer = await new Promise<AutoAnswer>(resolve => { autoAnswerRef.current = resolve; });
-                    autoAnswerRef.current = null;
-                    logUserInput(tabId, title, { query: choice.question, scaffold: 'auto', scaffoldAction: { mode, choice, answer } });
-                    return answer;
-                },
-                onBrief: (brief) =>
-                    logOutputRender(tabId, title, { response: brief.idea, resultType: 'auto_brief', scaffold: 'auto', auto: { pick: brief.title, reason: brief.direction } }),
-                onStep: ({ move, pick, reason, result }) =>
-                    logOutputRender(tabId, title, { response: result, resultType: 'auto_step', scaffold: move, auto: { pick, reason } }),
+                waitForAnswer: () => new Promise<AutoAnswer>(resolve => { autoAnswerRef.current = resolve; }),
             });
             if (!final) return;
-            const finalId = uuidv4();
             setHist(prev => prev.some(m => m.id === runId) ? [...prev, {
                 id: finalId, role: 'assistant', content: '', html: final.html, markdown: final.markdown, plainText: final.text, refsStructured: final.refs,
                 evaluation: { runId, aiWeakOn: final.weakOn },
             }] : prev);
-            logOutputRender(tabId, title, {
-                response: final.text, resultType: 'auto_final', resultId: finalId,
-                auto: { pick: '', reason: `${run.status}; ${final.weakOn ? (final.weakOn.length ? `weak on ${final.weakOn.join(', ')}` : 'met all criteria') : 'not critiqued'}` },
-            });
             if (useEditorStore.getState().tabs.some(t => t.id === tabId)) {
                 await recordSessionTurns(tabId, [{ role: 'user', content: displayText }, { role: 'assistant', content: final.text }]);
             }
@@ -1444,7 +1427,7 @@ export function BaselineChat() {
                                                     live={autoLiveId === msg.id}
                                                     hideVerdict={chatHistory.some(m => m.evaluation?.runId === msg.id && !m.evaluation.decision)}
                                                     onStop={stopAuto}
-                                                    onAnswer={(answer) => autoAnswerRef.current?.(answer)}
+                                                    onAnswer={(answer) => { autoAnswerRef.current?.(answer); autoAnswerRef.current = null; }}
                                                     onInspect={() => { followRef.current = false; }}
                                                 />
                                             );
@@ -1474,7 +1457,9 @@ export function BaselineChat() {
                                                 <AutoEvaluation
                                                     id={msg.id}
                                                     ideaTitle={ideaTitle(msg)}
-                                                    evaluation={msg.evaluation}
+                                                    aiWeakOn={msg.evaluation.aiWeakOn}
+                                                    decision={msg.evaluation.decision}
+                                                    ratings={msg.evaluation.ratings}
                                                     onDecide={(decision, ratings) => decideIdea(msg, decision, ratings)}
                                                 />
                                             </Fragment>

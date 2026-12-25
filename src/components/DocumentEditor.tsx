@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TutorialView } from './TutorialView';
+import { AutoRunNode } from '../tiptap/AutoRunNode';
 import { EditorScaffoldLayer, type EditorScaffoldHandlers } from './EditorScaffoldLayer';
 import { ScaffoldSwitch } from './ScaffoldSwitch';
 import { HeaderMenu, HeaderMenuItem } from './HeaderMenu';
@@ -65,7 +66,9 @@ export function DocumentEditor() {
     // The extensions are created once, so they reach the scaffold layer through a ref.
     const scaffoldHandlers = useRef<EditorScaffoldHandlers | null>(null);
     const [scaffoldBusy, setScaffoldBusy] = useState(false);
-    const onScaffoldWrote = useCallback((html: string) => { contentOnFocus.current = html; }, []);
+    const onScaffoldWrote = useCallback((html: string | ((before: string) => string)) => {
+        contentOnFocus.current = typeof html === 'string' ? html : html(contentOnFocus.current);
+    }, []);
 
     const activeTab = tabs.find(t => t.id === activeTabId);
 
@@ -109,7 +112,8 @@ export function DocumentEditor() {
             MermaidExtension,
             SynthPassageDecoration,
             SlashScaffoldExtension.configure({ onSlash: pos => scaffoldHandlers.current?.onSlash(pos) ?? false }),
-            ScaffoldResultNode.configure({ onDecide: (id, decision) => scaffoldHandlers.current?.onDecide(id, decision) }),
+            ScaffoldResultNode.configure({ onDecide: (id, decision, ratings) => scaffoldHandlers.current?.onDecide(id, decision, ratings) }),
+            AutoRunNode.configure({ onAction: (id, action) => scaffoldHandlers.current?.onAutoRun(id, action) }),
             Underline,
             Table.configure({ resizable: false }),
             TableRow,
