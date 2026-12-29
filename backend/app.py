@@ -1,5 +1,5 @@
 import os
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 from dotenv import load_dotenv
 
@@ -8,8 +8,20 @@ load_dotenv()
 
 # Initialize Flask app
 app = Flask(__name__)
+# Sites that may use this backend, separated by commas. Requests from anywhere else,
+# such as a fork's own site, are refused, so they can't spend this server's API keys.
+# Left empty, every site may use it (local development).
+ALLOWED_ORIGINS = [o.strip().rstrip('/') for o in os.environ.get('ALLOWED_ORIGINS', '').split(',') if o.strip()]
+
 # Enable CORS for all API endpoints
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+CORS(app, resources={r"/api/*": {"origins": ALLOWED_ORIGINS or "*"}})
+
+@app.before_request
+def _only_allowed_sites():
+    if not ALLOWED_ORIGINS or request.method == 'OPTIONS' or request.path == '/api/health':
+        return None
+    if request.headers.get('Origin') not in ALLOWED_ORIGINS:
+        return jsonify({'error': 'This site is not allowed to use this backend'}), 403
 
 # Register auth middleware (sets g.uid on every /api/* request)
 from middleware.auth import setup_auth_middleware
