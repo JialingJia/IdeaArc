@@ -67,10 +67,12 @@ export interface AutoChoice {
     preselect: boolean;
     /** The user may write their own answer instead; `initial` is a suggested text. */
     own?: { placeholder: string; initial: string };
+    /** The user may add options of their own to the list; the text is the placeholder. */
+    add?: string;
 }
-/** `text` is the user's own answer and replaces the options; 'auto' leaves this pick and
-    all later ones to the AI. */
-export type AutoAnswer = { indexes: number[]; text?: string } | 'auto';
+/** `text` is the user's own answer and replaces the options; `added` are options of their
+    own, kept alongside the picked ones; 'auto' leaves this pick and all later ones to the AI. */
+export type AutoAnswer = { indexes: number[]; text?: string; added?: string[] } | 'auto';
 
 export interface AutoStep {
     id: string;
@@ -123,7 +125,7 @@ export interface AutoRunOptions {
 
 interface StepResult { move: FunctionType; pick: string; text: string }
 interface Weakness { criterion: string; weakness: string }
-interface Pick { indexes: number[]; text?: string; reason: string }
+interface Pick { indexes: number[]; text?: string; added?: string[]; reason: string }
 
 /** Runs until the idea is done, stopped or failed; never throws. `final` is the best
     version written, or null if the run ended before there was one. */
@@ -209,13 +211,13 @@ export async function runAutoMode(o: AutoRunOptions): Promise<{ run: AutoRun; fi
 
     /** Settle one pick: the AI makes it, and in guided mode that is only a suggestion. */
     const pickFrom = async (stepId: string, question: string, options: AutoChoice['options'], goal: string,
-        { max = 1, own }: { max?: number; own?: string } = {}): Promise<Pick> => {
+        { max = 1, own, add }: { max?: number; own?: string; add?: string } = {}): Promise<Pick> => {
         const out = await decide<{ picks: number[]; reason: string }>('auto-pick', {
             idea: draft ? withDirection(draft.text) : idea, goal, question, max, options: options.map(p => (p.tag ? `${p.tag}: ${p.text}` : p.text)),
         });
         const answer = await askUser({
             id: crypto.randomUUID(), stepId, question, options, multiple: max > 1, suggested: out.picks, preselect: false,
-            own: own ? { placeholder: own, initial: '' } : undefined,
+            own: own ? { placeholder: own, initial: '' } : undefined, add,
         });
         return answer ?? { indexes: out.picks, reason: out.reason };
     };
@@ -279,10 +281,11 @@ export async function runAutoMode(o: AutoRunOptions): Promise<{ run: AutoRun; fi
             for (const [tag, texts] of [...Object.entries(theories), ...Object.entries(domains)]) {
                 for (const text of texts) if (!parts.some(p => p.text === text)) parts.push({ tag, text });
             }
-            const kept = await pickFrom(stepId, `Which parts of "${concept}" matter most for this idea?`, parts, steer, { max: MAX_CONCEPTS });
+            const kept = await pickFrom(stepId, `Which parts of "${concept}" matter most for this idea?`, parts, steer,
+                { max: MAX_CONCEPTS, add: 'Add your own sub-concept…' });
             cfg.focus = subject;
             cfg.activeConcept = concept;
-            cfg.selectedConcepts = kept.indexes.map(i => parts[i].text);
+            cfg.selectedConcepts = [...kept.indexes.map(i => parts[i].text), ...(kept.added ?? [])];
             return { cfg, reason: `${pick.reason} ${kept.reason}`.trim(), summary: `${concept}: ${cfg.selectedConcepts.join(', ')}`, theories };
         }
         // Elaborate has no options: its focus is the part it was chosen to work on.

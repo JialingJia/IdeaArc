@@ -43,7 +43,29 @@ function ChoicePanel({ choice, onAnswer }: { choice: AutoChoice; onAnswer: (answ
     const [picked, setPicked] = useState<number[]>(() => (choice.preselect ? options.map((_, i) => i) : []));
     const [text, setText] = useState(own?.initial ?? '');
     const written = text.trim();
-    const ready = !!written || picked.length > 0;
+    // Options the user added, and the one still being typed.
+    const [added, setAdded] = useState<string[]>([]);
+    const [draft, setDraft] = useState('');
+    const ready = !!written || picked.length > 0 || added.length > 0 || !!draft.trim();
+    /** The picks with the typed text taken in. Commas separate several; one that is
+        already listed is ticked instead of added twice. */
+    const withDraft = () => {
+        const indexes = [...picked];
+        const mine = [...added];
+        const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+        for (const name of draft.split(',').map(s => s.trim()).filter(Boolean)) {
+            const listed = options.findIndex(o => same(o.text, name));
+            if (listed >= 0) { if (!indexes.includes(listed)) indexes.push(listed); }
+            else if (!mine.some(m => same(m, name))) mine.push(name);
+        }
+        return { indexes: indexes.sort((a, b) => a - b), added: mine };
+    };
+    const addDraft = () => {
+        const next = withDraft();
+        setPicked(next.indexes);
+        setAdded(next.added);
+        setDraft('');
+    };
     const pick = (i: number) => {
         if (multiple) { setPicked(cur => (cur.includes(i) ? cur.filter(x => x !== i) : [...cur, i].sort((a, b) => a - b))); return; }
         setPicked([i]);
@@ -69,7 +91,7 @@ function ChoicePanel({ choice, onAnswer }: { choice: AutoChoice; onAnswer: (answ
     return (
         <form
             className="auto-choice"
-            onSubmit={e => { e.preventDefault(); if (ready) onAnswer(written ? { indexes: [], text: written } : { indexes: picked }); }}
+            onSubmit={e => { e.preventDefault(); if (ready) onAnswer(written ? { indexes: [], text: written } : withDraft()); }}
         >
             <fieldset>
                 <legend>{choice.question}{multiple && ' Pick any that fit.'}</legend>
@@ -79,6 +101,35 @@ function ChoicePanel({ choice, onAnswer }: { choice: AutoChoice; onAnswer: (answ
                         <div>{g.items.map(i => option(i, false))}</div>
                     </div>
                 )) : options.map((_, i) => option(i, true))}
+                {choice.add && (
+                    <>
+                        {added.length > 0 && (
+                            <div className="auto-option-group" role="group" aria-label="Your own">
+                                <strong>Your own</strong>
+                                <div>
+                                    {added.map(name => (
+                                        <label key={name} className="auto-option is-picked" title="Untick to remove">
+                                            <input type="checkbox" checked onChange={() => setAdded(cur => cur.filter(x => x !== name))} />
+                                            <span>{name}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        <div className="auto-add">
+                            <input
+                                className="auto-own"
+                                value={draft}
+                                onChange={e => setDraft(e.target.value)}
+                                // Enter adds; it never continues the run by accident.
+                                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addDraft(); } }}
+                                placeholder={choice.add}
+                                aria-label={choice.add}
+                            />
+                            <button type="button" onClick={addDraft} disabled={!draft.trim()}>Add</button>
+                        </div>
+                    </>
+                )}
                 {own && (
                     <input
                         className="auto-own"

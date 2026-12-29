@@ -4994,6 +4994,11 @@ cite.inline-citation:focus {
     font: inherit;
     color: #1e293b;
 }
+.auto-add { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.auto-add .auto-own { flex: 1; min-width: 0; margin-top: 0; }
+.auto-add button { padding: 6px 12px; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; font-size: 13px; color: #334155; cursor: pointer; }
+.auto-add button:hover:not(:disabled) { background: #f8fafc; }
+.auto-add button:disabled { color: #94a3b8; cursor: not-allowed; }
 .auto-own::placeholder { color: #94a3b8; }
 .auto-own:focus { outline: none; border-color: var(--accent); }
 .auto-choice-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
