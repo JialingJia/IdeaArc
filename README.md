@@ -16,9 +16,34 @@ When researchers type a slash (`/`) in the chat, or on an empty line in the docu
 
 Full references are listed at the [end of this page](#references).
 
+The moves can also run on their own: see [Auto mode](#auto-mode).
+
 ## Demo
 
 [![IdeaArc demo](docs/media/demo.gif)](docs/media/demo-speedup.mp4)
+
+## Auto mode
+
+Normally the researcher picks each move and runs it. In **auto mode**, the AI chooses the moves and runs them one after another until the idea holds up. Type `/`, choose **Auto**, and describe an idea. In the chat, it can also carry on with an idea already discussed there.
+
+There are two ways to run it:
+
+- **Auto**: the AI makes every choice.
+- **Guided**: the AI still chooses the moves, but the run pauses so the researcher can make the picks inside them, such as which framing to use or which sub-concepts matter. They can also write their own framing or direction, add their own sub-concepts, or hand the remaining picks back to the AI.
+
+Each run follows the same steps:
+
+1. **Find the idea.** Work out which idea the researcher means.
+2. **Develop it.** Run only the moves the idea needs, each at most once.
+3. **Synthesize.** Write one full version of the idea.
+4. **Critique.** Check that version for novelty, relevance, feasibility and specificity.
+5. **Repair.** If it falls short on one of these, run a move aimed at that weakness, then synthesize and critique again.
+
+A run ends when all four criteria are met, or when one is still not met after two repairs. The result is the strongest version, which is not always the last one. Each step can be opened to see what it produced, and a run can be stopped at any time.
+
+The researcher has the last word: they can rate the final idea, then keep or discard it. The AI's own verdict stays hidden until they decide, so it can't sway them. In the editor, several runs can work at once while the researcher keeps writing; each run uses the document as it was when the run started.
+
+Auto mode is hidden by default. Open `/chat?auto=1` or `/editor?auto=1` once to turn it on in that browser, and `?auto=0` to hide it again. The **Scaffolding skills** switch must be on too.
 
 ## Study purpose
 
@@ -30,6 +55,8 @@ With this tool, we want to learn:
 4. How these skills can support their ideation.
 
 To study this, the app offers two ways of working (a **chat** and a **document editor**) and two conditions (**with scaffolds** and a **plain** baseline with no scaffolds). The chat lives at `/chat` and the editor at `/editor`; the **Scaffolding skills** switch at the top of each turns the thinking moves on or off. In the editor, a move's result appears as a labeled block that the researcher keeps or discards. The switch is shared by both, and each logged event records which condition it happened in. This lets us compare how people ideate with and without the thinking moves.
+
+Auto mode extends the tool and is not part of the current study.
 
 ## How the tool is built
 
@@ -43,6 +70,8 @@ To study this, the app offers two ways of working (a **chat** and a **document e
         │
         └── Firebase login + hosting
 ```
+
+Auto mode's run loop is in the browser (`src/autoRun.ts`) and calls the same scaffolds a person would. The backend (`backend/services/auto_mode.py`) makes the choices in between: which idea, which move next, which option, and whether the idea is good enough.
 
 ## Setup
 
