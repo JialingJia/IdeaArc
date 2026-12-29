@@ -28,12 +28,13 @@ import { mergeReferences, visibleText } from './utils';
 const AUTO_FLAG_KEY = 'autoModeEnabled';
 
 /** Auto mode is an extension of the study tool, so it stays hidden until it is
-    switched on with /chat?auto=1 (?auto=0 hides it again). Remembered across reloads. */
+    switched on with /chat?auto=1 (?auto=0 hides it again). Remembered across reloads.
+    On the separate auto-mode site (scripts/deploy-auto.sh) it is on from the start. */
 export function autoModeAvailable(): boolean {
     try {
         const param = new URLSearchParams(window.location.search).get('auto');
         if (param !== null) localStorage.setItem(AUTO_FLAG_KEY, param === '1' ? '1' : '0');
-        return localStorage.getItem(AUTO_FLAG_KEY) === '1';
+        return (localStorage.getItem(AUTO_FLAG_KEY) ?? import.meta.env.VITE_AUTO_MODE) === '1';
     } catch { return false; }
 }
 

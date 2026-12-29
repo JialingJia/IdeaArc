@@ -10,10 +10,10 @@ export interface ChatMessage {
 }
 
 // Whether the scaffolding AI skills are switched on. Remembered across reloads;
-// off until the user turns them on.
+// off until the user turns them on, except on the auto-mode site, which is all about them.
 const SCAFFOLDS_KEY = 'scaffoldsEnabled';
 function loadScaffoldsEnabled(): boolean {
-    try { return localStorage.getItem(SCAFFOLDS_KEY) === '1'; } catch { return false; }
+    try { return (localStorage.getItem(SCAFFOLDS_KEY) ?? import.meta.env.VITE_AUTO_MODE) === '1'; } catch { return false; }
 }
 
 interface UiState {

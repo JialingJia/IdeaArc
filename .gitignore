@@ -3,6 +3,7 @@ node_modules/
 
 # ─── Build output ────────────────────────────────────────────────────────────
 dist/
+dist-auto/
 build/
 
 # ─── Build / tooling caches (auto-generated) ─────────────────────────────────
