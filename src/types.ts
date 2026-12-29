@@ -176,6 +176,7 @@ export interface EditorState {
     addTab: (tab: Omit<EditorTab, 'colorIndex'>) => void;
     closeTab: (id: string) => void;
     setActiveTab: (id: string) => void;
+    /** Pass `title` only to name the tab; otherwise it follows docTitle.ts. */
     updateTabContent: (id: string, content: string, title?: string) => void;
     updateTabReferences: (id: string, references: RefEntry[]) => void;
     setTabHistoryCursor: (tabId: string, cursorId: string | null) => void;

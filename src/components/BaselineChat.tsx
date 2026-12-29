@@ -21,6 +21,7 @@ import { AutoEvaluation } from './AutoEvaluation';
 import { startAutoRun } from '../autoRunSession';
 import { autoModeAvailable, type AutoAnswer, type AutoMode } from '../autoRun';
 import { useUiStore } from '../store/useUiStore';
+import { NEW_CHAT_TITLE, isUnnamed } from '../docTitle';
 import { apiFetch, runAgentOperation } from '../services/api';
 import { purgeSession, recordSessionTurns } from '../services/session';
 import { logUserInput, logOutputRender, logScaffoldDecision, logFinalContent, downloadLogs } from '../services/logger';
@@ -29,10 +30,8 @@ import { logUserInput, logOutputRender, logScaffoldDecision, logFinalContent, do
 // conversation turns (both sides) instead of the static editor document, so it
 // builds on what was just discussed.
 const RECENT_CONTEXT_MESSAGES = 6;
-// Placeholder title for a fresh conversation; replaced by an auto-generated title
-// once TITLE_AFTER_EXCHANGES replies have come back (a title the user typed is
-// never overwritten).
-const NEW_CHAT_TITLE = 'New chat';
+// An unnamed conversation gets an auto-generated title once this many replies have
+// come back (a title the user typed is never overwritten).
 const TITLE_AFTER_EXCHANGES = 3;
 // How many recent turns each plain-chat message carries so the backend can rebuild
 // its in-memory conversation after a server restart.
@@ -434,7 +433,7 @@ export function BaselineChat() {
         return () => window.removeEventListener('storage', onStorage);
     }, [activeTabId]);
 
-    // Auto-name a "New chat" once TITLE_AFTER_EXCHANGES replies have finished, so the
+    // Auto-name an unnamed conversation once TITLE_AFTER_EXCHANGES replies have finished, so the
     // title reflects where the conversation went rather than just its first line.
     // Asks the backend for a short topic title from those exchanges; falls back to the
     // first line of the user's first message. Re-checks the title before writing so a
@@ -442,7 +441,7 @@ export function BaselineChat() {
     const titledTabsRef = useRef<Set<string>>(new Set());
     useEffect(() => {
         if (!activeTabId || historyTabId !== activeTabId || isLoading) return;
-        if (activeTab?.title !== NEW_CHAT_TITLE || titledTabsRef.current.has(activeTabId)) return;
+        if (!activeTab || !isUnnamed(activeTab.title) || titledTabsRef.current.has(activeTabId)) return;
         const text = (m: ChatMessage) => (m.plainText || m.content || '').trim();
         const replies = chatHistory.filter((m) => !m.intro && m.role === 'assistant' && text(m));
         if (replies.length < TITLE_AFTER_EXCHANGES) return;
@@ -460,7 +459,7 @@ export function BaselineChat() {
             .then((data) => {
                 const title = (data?.title || '').trim() || fallback;
                 const tab = useEditorStore.getState().tabs.find((t) => t.id === tabId);
-                if (tab && tab.title === NEW_CHAT_TITLE && title) updateTabContent(tabId, tab.content, title);
+                if (tab && isUnnamed(tab.title) && title) updateTabContent(tabId, tab.content, title);
             });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [chatHistory, activeTabId, historyTabId, isLoading, activeTab?.title]);
@@ -949,7 +948,7 @@ export function BaselineChat() {
         try {
             const finalId = uuidv4();
             const { final } = await startAutoRun({
-                mode, request: typed, messages, title: title === NEW_CHAT_TITLE ? '' : title, nodeId: runId, signal: controller.signal,
+                mode, request: typed, messages, title: isUnnamed(title) ? '' : title, nodeId: runId, signal: controller.signal,
                 tabId, tabTitle: title, finalId,
                 onChange: (autoRun, refsStructured) =>
                     setHist(prev => prev.map(m => (m.id === runId ? { ...m, autoRun, refsStructured } : m))),

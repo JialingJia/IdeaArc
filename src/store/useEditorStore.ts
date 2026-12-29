@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { EditorState } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { createFirestoreStorage } from './firestoreStorage';
+import { titleAfterEdit } from '../docTitle';
 import { logOutputRender, editorResultType } from '../services/logger';
 
 // Per-user Firestore-backed storage for the editor state (see firestoreStorage.ts).
@@ -34,7 +35,7 @@ export const useEditorStore = create<EditorState>()(
 
             updateTabContent: (id, content, title) => set((state) => ({
                 tabs: state.tabs.map((tab) =>
-                    tab.id === id ? { ...tab, content, title: title ?? tab.title } : tab
+                    tab.id === id ? { ...tab, content, title: title ?? titleAfterEdit(tab.title, tab.content, content) } : tab
                 ),
             })),
             updateTabReferences: (id, references) => set((state) => ({
@@ -113,6 +114,7 @@ export const useEditorStore = create<EditorState>()(
                         tab.id === tabId ? { 
                             ...tab, 
                             content: nodeToRestore.stateAfter,
+                            title: titleAfterEdit(tab.title, tab.content, nodeToRestore.stateAfter),
                             historyCursor: newEventId
                         } : tab
                     )

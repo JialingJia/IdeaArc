@@ -1379,6 +1379,9 @@ body {
     border-bottom: none;
 }
 
+.editor-tab-item:has(.chat-conversation-rename) { min-width: 180px; }
+.editor-tab-item .chat-conversation-rename { min-width: 0; }
+
 .editor-tab-item:hover {
     background: #cbd5e1;
     color: #334155;

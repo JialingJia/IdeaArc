@@ -25,6 +25,7 @@ import { ScaffoldSwitch } from './ScaffoldSwitch';
 import { HeaderMenu, HeaderMenuItem } from './HeaderMenu';
 import { EXAMPLE_IDEAS, exampleToHtml, type ExampleIdea } from '../data/exampleIdeas';
 
+import { BLANK_DOCUMENT, UNTITLED } from '../docTitle';
 import { apiFetch } from '../services/api';
 import { purgeSession } from '../services/session';
 import { AuthButton } from './AuthGate';
@@ -61,6 +62,8 @@ export function DocumentEditor() {
     const trajectoryMarkersVisible = useUiStore(state => state.trajectoryMarkersVisible);
     const scaffoldsEnabled = useUiStore(state => state.scaffoldsEnabled);
     const [showTutorial, setShowTutorial] = useState(false);
+    // The tab being renamed, and the name typed so far.
+    const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const contentOnFocus = useRef<string>('');
     const lastEmitTime = useRef(0);
     // The extensions are created once, so they reach the scaffold layer through a ref.
@@ -81,8 +84,8 @@ export function DocumentEditor() {
             const initialId = uuidv4();
             addTab({
                 id: initialId,
-                title: 'Untitled Document',
-                content: '<h1>Start your research here...</h1><p></p>',
+                title: UNTITLED,
+                content: BLANK_DOCUMENT,
                 historyCursor: null
             });
             setActiveTab(initialId);
@@ -126,14 +129,10 @@ export function DocumentEditor() {
             if (activeTab?.isTutorial) return;
             const html = editor.getHTML();
 
-            // Extract title from first h1
-            const titleMatch = html.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
-            const newTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled Document';
-
             // Throttle store updates slightly
             const now = Date.now();
             if (now - lastEmitTime.current > 500) {
-                updateTabContent(activeTabId, html, newTitle);
+                updateTabContent(activeTabId, html);
                 lastEmitTime.current = now;
             }
         },
@@ -145,11 +144,7 @@ export function DocumentEditor() {
             if (activeTab?.isTutorial) return;
             const finalContent = editor.getHTML();
 
-            // Extract title again to be sure
-            const titleMatch = finalContent.match(/^<h[1-6][^>]*>(.*?)<\/h[1-6]>/s);
-            const newTitle = titleMatch ? titleMatch[1].replace(/<[^>]*>/g, '') : 'Untitled Document';
-
-            updateTabContent(activeTabId, finalContent, newTitle);
+            updateTabContent(activeTabId, finalContent);
 
             // Manual Edit Tracking
             if (finalContent !== contentOnFocus.current) {
@@ -260,6 +255,13 @@ export function DocumentEditor() {
         return () => { root?.removeEventListener('click', onClick); };
     }, [editor]);
 
+    const commitRename = () => {
+        const tab = tabs.find(t => t.id === renaming?.id);
+        const name = renaming?.name.trim();
+        if (tab && name) updateTabContent(tab.id, tab.content, name);
+        setRenaming(null);
+    };
+
     // Opens in a new document, so the current one is untouched.
     const loadExample = (example: ExampleIdea) => {
         const id = uuidv4();
@@ -272,9 +274,8 @@ export function DocumentEditor() {
         if (!activeTabId || !editor) return;
         if (!window.confirm('Clear this document? This will erase its text and the knowledge graph for this idea.')) return;
 
-        const blank = '<h1>Start your research here...</h1><p></p>';
-        editor.commands.setContent(blank);
-        updateTabContent(activeTabId, blank, 'Untitled Document');
+        editor.commands.setContent(BLANK_DOCUMENT);
+        updateTabContent(activeTabId, BLANK_DOCUMENT);
         updateTabReferences(activeTabId, []);
         setActiveReferences([]);
         await purgeSession(activeTabId);
@@ -376,7 +377,29 @@ export function DocumentEditor() {
                         onClick={() => { setActiveTab(tab.id); setShowTutorial(false); }}
                     >
                         {tab.isTutorial ? <BookOpen size={14} className="tab-icon" /> : <FileText size={14} className="tab-icon" />}
-                        <span className="tab-title">{tab.title || 'Untitled'}</span>
+                        {renaming?.id === tab.id ? (
+                            <input
+                                className="chat-conversation-rename"
+                                autoFocus
+                                aria-label="Document name"
+                                value={renaming.name}
+                                onChange={(e) => setRenaming({ id: tab.id, name: e.target.value })}
+                                onClick={(e) => e.stopPropagation()}
+                                onBlur={commitRename}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') commitRename();
+                                    if (e.key === 'Escape') setRenaming(null);
+                                }}
+                            />
+                        ) : (
+                            <span
+                                className="tab-title"
+                                title={`${tab.title || 'Untitled'} (double-click to rename)`}
+                                onDoubleClick={() => setRenaming({ id: tab.id, name: tab.title })}
+                            >
+                                {tab.title || 'Untitled'}
+                            </span>
+                        )}
                         {tabs.length > 1 && (
                             <button
                                 className="tab-close-btn"
